@@ -1,0 +1,31 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/jarvis/browser-urjarvis/README.md
+/:
+  en: eb6541fb45b5a2bb
+  zh: 4ad901918ca922a6
+/urjarvis-dsh-browser-urjarvis:
+  en: 54ca7db1db6af43e
+  zh: b43d77dce5602682
+/urjarvis-dsh-browser-urjarvis/summary:
+  en: 2694681f51f466eb
+  zh: 705a05a4e4e5ed58
+/urjarvis-dsh-browser-urjarvis/table-of-contents:
+  en: 4e53164159b5ce41
+  zh: 89582dc0294d0776
+/urjarvis-dsh-browser-urjarvis/use-this-package:
+  en: 96bd01fa2a3e3e2a
+  zh: bcd6c411017cbc89
+/urjarvis-dsh-browser-urjarvis/model-experience:
+  en: 1711bde963b55b29
+  zh: 402404e1ece3a0f5
+/urjarvis-dsh-browser-urjarvis/model-experience/kv-cache-effect:
+  en: f867dbeaa61938d5
+  zh: 0ea38b8786a5e1f6
+/urjarvis-dsh-browser-urjarvis/known-limitations-and-deferred-work:
+  en: c877ec1070b9519d
+  zh: 7803c4802b6289d7
+/urjarvis-dsh-browser-urjarvis/known-limitations-and-deferred-work/dev-note:
+  en: 3c03d0f0897a2075
+  zh: bb2889090b3e2b6a

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Recepción de tareas desde incidencias",
+    "description": "Muestra las incidencias abiertas de GitHub y Linear de un espacio de trabajo e inicia una sesión en un árbol de trabajo Git aislado."
+  }
+}

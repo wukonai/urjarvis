@@ -1,0 +1,7 @@
+# The pairing lives in the credential store, which the headless profile disables.
+- id: credentials
+  disabled: false
+
+- insert:
+    - id: remote-workers
+      name: '@urjarvis/dsh-remote-workers'

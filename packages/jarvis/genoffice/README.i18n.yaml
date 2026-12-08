@@ -1,0 +1,58 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/jarvis/genoffice/README.md
+/:
+  en: c0a350862d435483
+  zh: 84ba83310c88fdf8
+/urjarvis-dsh-genoffice:
+  en: 57bcce2dbecc0cd5
+  zh: 598e118f2e9b70c3
+/urjarvis-dsh-genoffice/summary:
+  en: 71ff87991dc00c67
+  zh: eeb9ead4b9213d59
+/urjarvis-dsh-genoffice/table-of-contents:
+  en: 76368b6b1da79c80
+  zh: 52384aee991ac542
+/urjarvis-dsh-genoffice/use-this-package:
+  en: f2e280da30666fcb
+  zh: 212f508cdbfc6a26
+/urjarvis-dsh-genoffice/understand-the-implementation:
+  en: bca9078762d05377
+  zh: b61607c64d49e386
+/urjarvis-dsh-genoffice/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/urjarvis-dsh-genoffice/model-experience/genoffice-system-prompt-section:
+  en: 46786d7537b5c77b
+  zh: d541eafc54225416
+/urjarvis-dsh-genoffice/model-experience/genoffice-system-prompt-section/what-the-model-sees:
+  en: c243a1c264ef6b94
+  zh: c9c716bac7015cba
+/urjarvis-dsh-genoffice/model-experience/genoffice-system-prompt-section/what-the-model-sees/genoffice-guidance:
+  en: 02c13cec05b55a1b
+  zh: e519a40f958fdb85
+/urjarvis-dsh-genoffice/model-experience/genoffice-system-prompt-section/token-effect:
+  en: 5b02ce94a7883954
+  zh: 802d6fb43faaa4da
+/urjarvis-dsh-genoffice/model-experience/genoffice-system-prompt-section/kv-cache-effect:
+  en: b04486c1596852e0
+  zh: 821d98ae14aca64e
+/urjarvis-dsh-genoffice/model-experience/genoffice-tools:
+  en: 5ccc3c5a1aeb0a61
+  zh: c516392dad648e5e
+/urjarvis-dsh-genoffice/model-experience/genoffice-tools/what-the-model-sees:
+  en: c953efab775f1b6f
+  zh: b2ace49c931d398f
+/urjarvis-dsh-genoffice/model-experience/genoffice-tools/token-effect:
+  en: 1cff3350824eeb1c
+  zh: deabf6392100ec49
+/urjarvis-dsh-genoffice/model-experience/genoffice-tools/kv-cache-effect:
+  en: 3a8f67b7d7f26f92
+  zh: f1f4712f375f3dfc
+/urjarvis-dsh-genoffice/known-limitations-and-deferred-work:
+  en: d3ae943d2ed8c431
+  zh: 157bdac61692ff43
+/urjarvis-dsh-genoffice/known-limitations-and-deferred-work/dev-note:
+  en: 4313619e61152c23
+  zh: eccf196c5877a166

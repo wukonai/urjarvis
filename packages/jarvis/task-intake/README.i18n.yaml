@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/jarvis/task-intake/README.md
+/:
+  en: bed408e92791c7bc
+  zh: d7edbb27d9e5b1a4
+/urjarvis-dsh-task-intake:
+  en: babaa4339695abc3
+  zh: 3d03f17f1109340a
+/urjarvis-dsh-task-intake/summary:
+  en: 3a856e1ccc2f6a44
+  zh: 016bba49b613615a
+/urjarvis-dsh-task-intake/table-of-contents:
+  en: 2b6f6aafc4422787
+  zh: 89538467f1854d16
+/urjarvis-dsh-task-intake/use-this-package:
+  en: 49e582bfd65a15b4
+  zh: 65c79eb442525689
+/urjarvis-dsh-task-intake/use-this-package/start-on-an-issue:
+  en: b11b7f51e756e2c3
+  zh: 1dacaa1371692b6b
+/urjarvis-dsh-task-intake/use-this-package/linear-issues:
+  en: dedcea115a1620d2
+  zh: 29ad0894b66c2a0f
+/urjarvis-dsh-task-intake/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/urjarvis-dsh-task-intake/model-experience/first-message-of-an-issue-session:
+  en: 6336bd5872c7913b
+  zh: cad9ab9f6c76e31f
+/urjarvis-dsh-task-intake/model-experience/first-message-of-an-issue-session/what-the-model-sees:
+  en: be6a0d381de56e55
+  zh: 0969bf3f6feecf48
+/urjarvis-dsh-task-intake/model-experience/first-message-of-an-issue-session/token-effect:
+  en: f562a6464705e136
+  zh: e503eaf0b4e2a0dc
+/urjarvis-dsh-task-intake/model-experience/first-message-of-an-issue-session/kv-cache-effect:
+  en: d68036b407c3600b
+  zh: 3b300ed5c2ad70fc
+/urjarvis-dsh-task-intake/known-limitations-and-deferred-work:
+  en: 0d9f66ecc59ec589
+  zh: 26365a8b6bdadebe
+/urjarvis-dsh-task-intake/known-limitations-and-deferred-work/dev-note:
+  en: 4d492d06c68496aa
+  zh: 0b18d2f1601512d2

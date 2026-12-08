@@ -1,0 +1,29 @@
+/* Adapted from DeepSeek Harness packages/client/ui-settings-account AccountSection.module.css (MIT): the Account page
+   keeps DeepSeek's identity card, balance card and signed-out card. */
+.section { display: flex; flex-direction: column; gap: 16px; padding: 8px 0; font-size: 13px; line-height: 22px; color: var(--dsw-alias-label-primary); }
+.card, .balanceCard { padding: 12px 16px; border: 0.5px solid var(--dsw-alias-settings-card-stroke); border-radius: var(--dsw-radius-xl); background: var(--dsw-alias-settings-card-fill); }
+.card, .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.identity { display: flex; align-items: center; gap: 10px; min-height: 44px; min-width: 0; }
+.avatar { flex: none; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; corner-shape: round; color: var(--dsw-alias-label-tertiary); background: var(--dsw-alias-bg-skeleton); }
+.identityCopy { display: flex; flex-direction: column; min-width: 0; }
+.name { font-size: 14px; font-weight: 500; }
+.status, .secondary { color: var(--dsw-alias-label-tertiary); }
+.balanceCard { display: flex; flex-direction: column; gap: 8px; }
+.row { min-height: 40px; padding: 6px 0; box-sizing: border-box; }
+.divider { border-top: 0.5px solid var(--dsw-alias-border-l2); }
+.links { display: flex; justify-content: flex-end; align-items: center; gap: 10px; flex-wrap: wrap; }
+.amount { display: flex; flex-wrap: wrap; justify-content: flex-end; font-size: 18px; line-height: 28px; font-weight: 510; }
+.linkButton { flex: none; min-width: 58px; height: 36px; padding: 0 14px; border-radius: var(--dsw-radius-md); font-size: 14px; line-height: 22px; --dsh-button-outline-color: var(--dsw-alias-border-l3); }
+.error { margin: 0; font-size: 13px; line-height: 20px; color: var(--dsw-alias-state-error-primary); }
+/* URJARVIS invite card: the code reads aloud, so it is set wide in a monospace face. */
+/* URJARVIS enterprise card: the invitation code field beside its button; it wraps under the copy on a narrow page. */
+.joinCard { flex-wrap: wrap; }
+.codeInput { box-sizing: border-box; width: 220px; max-width: 100%; height: 36px; }
+.inviteCode { padding: 6px 12px; border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-skeleton); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 14px; font-weight: 600; letter-spacing: 0.08em; user-select: all; }
+
+.signedOut { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: calc(100% + 16px); margin-bottom: -16px; padding-bottom: 8px; box-sizing: border-box; color: var(--dsw-alias-label-primary); }
+.signedOutContent { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; min-height: 60px; padding: 12px 0; gap: 20px; }
+.signedOutCopy { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: center; }
+.signedOutTitle { font-size: 14px; line-height: 22px; }
+.signedOutDescription { color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 18px; }
+.signInButton { min-width: 72px; font-weight: 500; }

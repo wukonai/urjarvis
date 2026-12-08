@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Entrada de tarefas a partir de issues",
+    "description": "Lista issues abertas do GitHub e do Linear de um espaço de trabalho e inicia uma sessão em uma worktree Git isolada."
+  }
+}

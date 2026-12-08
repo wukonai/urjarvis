@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Répartition de tâches entre ordinateurs",
+    "description": "Associe des ordinateurs via TLS mutuel épinglé et répartit des tâches de développement entre machines avec prêt facultatif de modèle."
+  }
+}

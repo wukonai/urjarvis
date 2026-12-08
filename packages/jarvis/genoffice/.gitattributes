@@ -1,0 +1,2 @@
+# The pack is build output with SHA-256 digests in pack/manifest.json: keep its bytes exactly as built.
+pack/** -text -diff

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Aufgabenaufnahme aus Issues",
+    "description": "Listet offene GitHub- und Linear-Issues eines Arbeitsbereichs auf und startet eine Sitzung in einem isolierten Git-Worktree."
+  }
+}

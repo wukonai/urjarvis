@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Local browser automation",
+    "description": "Drives an installed Microsoft Edge or Google Chrome browser on this computer without downloading browser binaries."
+  }
+}

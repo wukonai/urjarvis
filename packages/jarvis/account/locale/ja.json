@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "URJARVIS クラウドアカウント",
+    "description": "wukonai.com の OAuth 2.0 PKCE と wukonai.cn の電話番号 SMS によるデュアルリージョンログイン。"
+  }
+}

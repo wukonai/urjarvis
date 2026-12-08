@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Pull-Request-Review-Schleife",
+    "description": "Zitiert fehlgeschlagene CI-Protokolle, offene Review-Threads und Diff-Kommentare in die aktive Sitzung und entwirft Commits oder Pull Requests."
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Boucle de revue de pull request",
+    "description": "Cite les journaux CI en échec, les fils de revue non résolus et les notes de diff dans la session active et rédige des commits ou des pull requests."
+  }
+}

@@ -1,0 +1,97 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/jarvis/remote-workers/README.md
+/:
+  en: 5a4a6d75ebc25181
+  zh: 5453ce52a9582b97
+/urjarvis-dsh-remote-workers:
+  en: e8d4d979bcfb4ab7
+  zh: 79d4d73a151c55f0
+/urjarvis-dsh-remote-workers/summary:
+  en: 08a7ae9ad8fa9a97
+  zh: 9286f45e64e5a6a3
+/urjarvis-dsh-remote-workers/table-of-contents:
+  en: 7f9f29f1da478851
+  zh: e42589105c595acf
+/urjarvis-dsh-remote-workers/use-this-package:
+  en: 823d6e7e5f34f7d1
+  zh: ff5115e6d1238e4e
+/urjarvis-dsh-remote-workers/use-this-package/settings-page:
+  en: 5bbab0db257e9df7
+  zh: 3f031924782e5bb6
+/urjarvis-dsh-remote-workers/use-this-package/accept-tasks:
+  en: eac43d8e6482562a
+  zh: c8acc52d597fc3cb
+/urjarvis-dsh-remote-workers/use-this-package/pair-from-a-code:
+  en: 00a3e577dd7a10ba
+  zh: 3629b4e09bf41469
+/urjarvis-dsh-remote-workers/use-this-package/unpair:
+  en: 8147bf167fee28be
+  zh: c8976b4496b3309c
+/urjarvis-dsh-remote-workers/use-this-package/send-a-task:
+  en: 6a45ccfdb2bb9d74
+  zh: 9a84988317140745
+/urjarvis-dsh-remote-workers/use-this-package/run-tasks:
+  en: 8d0f2236a8f4a99e
+  zh: a576a6ea38dbf206
+/urjarvis-dsh-remote-workers/use-this-package/borrow-the-sender-s-model:
+  en: 21e216a251c91d5a
+  zh: de1e6c540a3ef07b
+/urjarvis-dsh-remote-workers/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/urjarvis-dsh-remote-workers/model-experience/pairing:
+  en: 87213c0e91e3d97e
+  zh: 6de98e1cd36829a2
+/urjarvis-dsh-remote-workers/model-experience/pairing/what-the-model-sees:
+  en: 541bc6896c5c044d
+  zh: 64f9caefe406e217
+/urjarvis-dsh-remote-workers/model-experience/pairing/token-effect:
+  en: df1bcee77fd87ba9
+  zh: 7ae787c516538d10
+/urjarvis-dsh-remote-workers/model-experience/pairing/kv-cache-effect:
+  en: eaba710feac926d1
+  zh: 24a85ec050dbdde6
+/urjarvis-dsh-remote-workers/model-experience/sending-tasks:
+  en: 4ab5dbc9dcbb11db
+  zh: 2c13fc5f13fd2062
+/urjarvis-dsh-remote-workers/model-experience/sending-tasks/what-the-model-sees:
+  en: 5f9166fd63999641
+  zh: aa94e8e0837e04dc
+/urjarvis-dsh-remote-workers/model-experience/sending-tasks/token-effect:
+  en: 0a2c01e00eed1196
+  zh: ea0b566c7b2c3f31
+/urjarvis-dsh-remote-workers/model-experience/sending-tasks/kv-cache-effect:
+  en: e5835b2d91781f4a
+  zh: a62bc4291c753813
+/urjarvis-dsh-remote-workers/model-experience/running-tasks:
+  en: 4b44a081de59e2cc
+  zh: 4984bf4360f7d7d2
+/urjarvis-dsh-remote-workers/model-experience/running-tasks/what-the-model-sees:
+  en: b49e4aa4db88e308
+  zh: 7abfe389ad1379f9
+/urjarvis-dsh-remote-workers/model-experience/running-tasks/token-effect:
+  en: d02cbd82bac11c0e
+  zh: a88fce961ee8013a
+/urjarvis-dsh-remote-workers/model-experience/running-tasks/kv-cache-effect:
+  en: 224eae57a9c8bfff
+  zh: 50d3b9f5b0369565
+/urjarvis-dsh-remote-workers/model-experience/borrowed-model:
+  en: 79250be1a796358c
+  zh: 544e7f93a1d2e087
+/urjarvis-dsh-remote-workers/model-experience/borrowed-model/what-the-model-sees:
+  en: 8900628c02322da4
+  zh: 5ef95afb8c29c56c
+/urjarvis-dsh-remote-workers/model-experience/borrowed-model/token-effect:
+  en: 60323c133f45bd9d
+  zh: c7700f878527e2a8
+/urjarvis-dsh-remote-workers/model-experience/borrowed-model/kv-cache-effect:
+  en: 13092883f7bcaf04
+  zh: dba307735c2f8f13
+/urjarvis-dsh-remote-workers/known-limitations-and-deferred-work:
+  en: 6354312cbfbf4e74
+  zh: c6b1d1e82eadb9f3
+/urjarvis-dsh-remote-workers/known-limitations-and-deferred-work/dev-note:
+  en: 7e6d29d4d498d04d
+  zh: 43330b611f1fb02d

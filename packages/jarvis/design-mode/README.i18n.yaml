@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/jarvis/design-mode/README.md
+/:
+  en: ef34dda319ac659d
+  zh: 6d18fd76198b5949
+/urjarvis-dsh-design-mode:
+  en: c78f453511cf28e8
+  zh: 7225a8764123e0d7
+/urjarvis-dsh-design-mode/summary:
+  en: 62c2765acfec9891
+  zh: 48d78427809455e8
+/urjarvis-dsh-design-mode/table-of-contents:
+  en: a38ca31a2cbab0b7
+  zh: fb504c63583b0392
+/urjarvis-dsh-design-mode/use-this-package:
+  en: 52fc8633978e450c
+  zh: c67bf11eb3f392bc
+/urjarvis-dsh-design-mode/use-this-package/pick-elements:
+  en: db1c1dd6b924f4fe
+  zh: 5d8796cbe76bfd1f
+/urjarvis-dsh-design-mode/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/urjarvis-dsh-design-mode/model-experience/picked-element-quotes:
+  en: 933a1cf936374fc6
+  zh: 07815bbd7f2c09fa
+/urjarvis-dsh-design-mode/model-experience/picked-element-quotes/what-the-model-sees:
+  en: 0881c3c163719509
+  zh: 5ed0ef7fac257817
+/urjarvis-dsh-design-mode/model-experience/picked-element-quotes/what-the-model-sees/example-sent-message:
+  en: 3bd5b88a7114e7ad
+  zh: 05bc4da686e23452
+/urjarvis-dsh-design-mode/model-experience/picked-element-quotes/token-effect:
+  en: cc04e26cacb74286
+  zh: 8eed2f1dad056911
+/urjarvis-dsh-design-mode/model-experience/picked-element-quotes/kv-cache-effect:
+  en: 8a16b27ad7e22a89
+  zh: 75651abdcca03b31
+/urjarvis-dsh-design-mode/known-limitations-and-deferred-work:
+  en: 045539d24f291c26
+  zh: 2d2ba954201255cc
+/urjarvis-dsh-design-mode/known-limitations-and-deferred-work/dev-note:
+  en: 6cb88e5e784e37c0
+  zh: 8afda517a728c721

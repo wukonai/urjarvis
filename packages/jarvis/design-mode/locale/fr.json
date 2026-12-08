@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Sélecteur d’éléments du mode design",
+    "description": "Sélectionne un élément dans le navigateur latéral de bureau et joint son sélecteur, son emplacement source et son texte au message."
+  }
+}

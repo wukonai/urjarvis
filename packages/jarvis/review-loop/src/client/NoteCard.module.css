@@ -1,0 +1,57 @@
+/* A review note inside the changes view's annotation frame, which draws the card material and the 13px detail size;
+   the content keeps the padding, header, and ghost action row of the view's saved comment cards. */
+.card {
+  padding: 10px 12px;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+  margin-bottom: 8px;
+}
+
+.place {
+  min-width: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* A note is plain text, drawn with its line breaks. */
+.body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.error {
+  margin-top: 8px;
+  color: var(--dsw-alias-state-error-primary);
+  overflow-wrap: anywhere;
+}
+
+/* Ghost buttons pull out by their inline padding, so their labels start at the text's edge. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 10px -8px -4px;
+}
+
+/* Confirming a deletion keeps the note readable above the question. */
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.question {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+}

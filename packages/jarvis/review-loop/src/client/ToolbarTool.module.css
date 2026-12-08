@@ -1,0 +1,55 @@
+/* The review loop's toolbar tools, drawn as the changes view's own: a 15px glyph in a 28px press area with secondary
+   ink that darkens on hover and while its menu is open. */
+.tool {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+.tool svg {
+  width: 15px;
+  height: 15px;
+}
+
+.tool[aria-expanded='true'] {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+@media (hover: hover) {
+  .tool:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+/* While the tool's request runs, the glyph pulses; the tool takes no clicks. */
+.tool:disabled {
+  cursor: progress;
+}
+
+.tool[aria-busy='true'] svg {
+  animation: running 1.2s ease-in-out infinite;
+}
+
+@keyframes running {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tool[aria-busy='true'] svg {
+    animation: none;
+    opacity: 0.5;
+  }
+}

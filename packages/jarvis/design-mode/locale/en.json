@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Design mode element picker",
+    "description": "Picks an element from the Desktop sidebar browser and attaches its selector, source location, and text to the chat composer."
+  }
+}

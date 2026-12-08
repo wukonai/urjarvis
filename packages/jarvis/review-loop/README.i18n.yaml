@@ -1,0 +1,118 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/jarvis/review-loop/README.md
+/:
+  en: 0147c9ba1e03597d
+  zh: f7b103266a3f1e4b
+/urjarvis-dsh-review-loop:
+  en: de704ab65558e3f3
+  zh: b77c65245f29410e
+/urjarvis-dsh-review-loop/summary:
+  en: c783ba8776410369
+  zh: b266f197f158f723
+/urjarvis-dsh-review-loop/table-of-contents:
+  en: adac09107b494142
+  zh: 120b537d1c7d65c4
+/urjarvis-dsh-review-loop/use-this-package:
+  en: 56c8b373c7e389c1
+  zh: e68dff9acd0b956e
+/urjarvis-dsh-review-loop/use-this-package/job-log-excerpts:
+  en: 4aa09a252d416bb6
+  zh: d84fedd06f269e0e
+/urjarvis-dsh-review-loop/use-this-package/draft-commit-messages-and-change-requests:
+  en: 6c83e18af57bcd23
+  zh: de37a1ffe3369556
+/urjarvis-dsh-review-loop/use-this-package/review-notes:
+  en: 4cdd50adc5eaa294
+  zh: 823603b8abe82078
+/urjarvis-dsh-review-loop/use-this-package/session-log-records:
+  en: d7899e9f66244bed
+  zh: 5126f4fadeb1e123
+/urjarvis-dsh-review-loop/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/urjarvis-dsh-review-loop/model-experience/checks-message:
+  en: 3610e5cbf255819d
+  zh: c556f75b075cd856
+/urjarvis-dsh-review-loop/model-experience/checks-message/what-the-model-sees:
+  en: d6b874977a8d6c14
+  zh: 345ab54505e8d884
+/urjarvis-dsh-review-loop/model-experience/checks-message/what-the-model-sees/instructions-after-the-data:
+  en: eabb8959c6e1837f
+  zh: 2cbdc66ad99e7fac
+/urjarvis-dsh-review-loop/model-experience/checks-message/token-effect:
+  en: c92a5e44a4d1ed47
+  zh: a567bebaa6f4dc5c
+/urjarvis-dsh-review-loop/model-experience/checks-message/kv-cache-effect:
+  en: f33c159bdd0899fc
+  zh: 4267af6e2656e9cc
+/urjarvis-dsh-review-loop/model-experience/review-threads-message:
+  en: b07767de73491f0e
+  zh: 46fe875ddcbdb917
+/urjarvis-dsh-review-loop/model-experience/review-threads-message/what-the-model-sees:
+  en: 6542d92f1dc71a92
+  zh: ef41f753f6e585a5
+/urjarvis-dsh-review-loop/model-experience/review-threads-message/what-the-model-sees/rules-after-the-data:
+  en: 0ac864c79f24d072
+  zh: cc3a36f76799fc7f
+/urjarvis-dsh-review-loop/model-experience/review-threads-message/token-effect:
+  en: 8042ae646217a04a
+  zh: 5ae61a7563ac4a13
+/urjarvis-dsh-review-loop/model-experience/review-threads-message/kv-cache-effect:
+  en: f33c159bdd0899fc
+  zh: 4267af6e2656e9cc
+/urjarvis-dsh-review-loop/model-experience/commit-message-draft-request:
+  en: aa66049496a227d6
+  zh: baf64b7a3dd5ce3a
+/urjarvis-dsh-review-loop/model-experience/commit-message-draft-request/what-the-model-sees:
+  en: 523e2bfcc6f29a09
+  zh: dc13019825530fb5
+/urjarvis-dsh-review-loop/model-experience/commit-message-draft-request/what-the-model-sees/prompt-before-the-patch:
+  en: 612b162a72e30a49
+  zh: 68dd982bd0d63401
+/urjarvis-dsh-review-loop/model-experience/commit-message-draft-request/token-effect:
+  en: a198b12665482e8f
+  zh: 082dbd6eb3930666
+/urjarvis-dsh-review-loop/model-experience/commit-message-draft-request/kv-cache-effect:
+  en: ac872022cdd2f649
+  zh: a73a374cb99bf107
+/urjarvis-dsh-review-loop/model-experience/change-request-draft-request:
+  en: 99c961618afd16fd
+  zh: 9cc28ea87fcede6c
+/urjarvis-dsh-review-loop/model-experience/change-request-draft-request/what-the-model-sees:
+  en: fbf57a3c5e56251f
+  zh: efcd800aab1414c0
+/urjarvis-dsh-review-loop/model-experience/change-request-draft-request/what-the-model-sees/prompt-before-the-patch:
+  en: 612b162a72e30a49
+  zh: 68dd982bd0d63401
+/urjarvis-dsh-review-loop/model-experience/change-request-draft-request/what-the-model-sees/prompt-after-the-patch:
+  en: dfab437927de97e9
+  zh: 2d44314134514998
+/urjarvis-dsh-review-loop/model-experience/change-request-draft-request/token-effect:
+  en: 4dc228a647babcdf
+  zh: b9ba078839cfb819
+/urjarvis-dsh-review-loop/model-experience/change-request-draft-request/kv-cache-effect:
+  en: 56f0ef1a90c097ab
+  zh: aee93ede04b1d5b8
+/urjarvis-dsh-review-loop/model-experience/review-notes-message:
+  en: 5c5244b708be99e6
+  zh: 2b95135a1daec36a
+/urjarvis-dsh-review-loop/model-experience/review-notes-message/what-the-model-sees:
+  en: bbc665962081d266
+  zh: 231ef37e140fcff7
+/urjarvis-dsh-review-loop/model-experience/review-notes-message/what-the-model-sees/example-message:
+  en: 1605d989ab26e06b
+  zh: 07651d350ef2a2c0
+/urjarvis-dsh-review-loop/model-experience/review-notes-message/token-effect:
+  en: 818a04771748fc98
+  zh: 3a20b263ba7ffb1a
+/urjarvis-dsh-review-loop/model-experience/review-notes-message/kv-cache-effect:
+  en: f33c159bdd0899fc
+  zh: 4267af6e2656e9cc
+/urjarvis-dsh-review-loop/known-limitations-and-deferred-work:
+  en: 63c5874b9fef4ed8
+  zh: 711cfbdce49d06e8
+/urjarvis-dsh-review-loop/known-limitations-and-deferred-work/dev-note:
+  en: 161c7f9a7902ba5a
+  zh: b9c74403b63d77ab

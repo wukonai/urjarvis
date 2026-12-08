@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Pull request review loop",
+    "description": "Quotes failing CI check logs, unresolved review threads, and diff review notes into the active Session and drafts commits or pull requests."
+  }
+}

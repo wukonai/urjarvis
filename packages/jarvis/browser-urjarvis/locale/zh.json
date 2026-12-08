@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "本地浏览器自动化",
+    "description": "直接驱动本机已安装的 Microsoft Edge 或 Google Chrome 浏览器，无需额外下载浏览器二进制文件。"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Cross-computer task dispatch",
+    "description": "Pairs computers over pinned mutual TLS and dispatches coding tasks across machines with optional model lending."
+  }
+}

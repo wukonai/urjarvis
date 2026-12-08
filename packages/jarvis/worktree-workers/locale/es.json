@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Trabajadores paralelos en árboles de trabajo",
+    "description": "Inicia agentes delegados en árboles de trabajo y ramas Git dedicados para que las tareas paralelas nunca editen la misma copia."
+  }
+}

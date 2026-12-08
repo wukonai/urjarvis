@@ -1,0 +1,11 @@
+version: 1
+scenario: urjarvis-remote-computer-unreachable
+profile: headless
+composition: urjarvis-remote-computer-unreachable
+recording: authored
+header:
+  class: urjarvis-remote-computer
+  pin: true
+  systemPromptSource: text-turn
+workspace:
+  setup: urjarvis-remote-computer

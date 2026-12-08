@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "议题任务导入",
+    "description": "列出工作区关联仓库的 GitHub 与 Linear 未结议题，并基于所选议题在独立 Git 工作树中启动新会话。"
+  }
+}

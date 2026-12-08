@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Parallele Worktree-Worker",
+    "description": "Startet delegierte Worker-Agenten in eigenen Git-Worktrees und Branches, damit parallele Aufgaben nie dasselbe Checkout bearbeiten."
+  }
+}

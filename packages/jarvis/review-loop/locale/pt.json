@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Ciclo de revisão de pull requests",
+    "description": "Cita logs de CI com falha, tópicos de revisão pendentes e notas de diff na sessão ativa e rascunha commits ou pull requests."
+  }
+}

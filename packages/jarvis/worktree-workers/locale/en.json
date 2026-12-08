@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Parallel worktree workers",
+    "description": "Starts delegated worker agents in dedicated Git worktrees and branches so parallel tasks never edit the same checkout."
+  }
+}

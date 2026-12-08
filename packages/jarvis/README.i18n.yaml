@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/jarvis/README.md
+/:
+  en: 2537e7ed5a7ce67a
+  zh: 8dd79f7ea933192f
+/jarvis-urjarvis-edition:
+  en: 6d4a699e50f1e1a1
+  zh: eb12a4e048a27293
+/jarvis-urjarvis-edition/summary:
+  en: 3126dd7fac4fda0d
+  zh: 0a94e068a5cf9704
+/jarvis-urjarvis-edition/table-of-contents:
+  en: 1eb35b015a6c423f
+  zh: a8a3dceee2c9e943
+/jarvis-urjarvis-edition/packages:
+  en: 51fe94d8fd79d304
+  zh: 21857c4bb37b6263
+/jarvis-urjarvis-edition/related-documentation:
+  en: 69aad4816e768b43
+  zh: 20901a65f5e61410
+/jarvis-urjarvis-edition/dev-note:
+  en: cd563920e8f00bd2
+  zh: e3cc9832b8113e19

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Selector de elementos del modo de diseño",
+    "description": "Selecciona un elemento del navegador lateral de escritorio y adjunta su selector, ubicación de origen y texto al cuadro de chat."
+  }
+}

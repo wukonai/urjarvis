@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Issue task intake",
+    "description": "Lists open GitHub and Linear issues for a Workspace and starts an isolated Git worktree Session drafted from the selected issue."
+  }
+}

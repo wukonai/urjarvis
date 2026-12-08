@@ -1,0 +1,136 @@
+name: CI
+# Continuous integration for Harness, URJARVIS plugins, Bot, and WinBridge.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  DSH_TELEMETRY_DISABLED: '1'
+
+jobs:
+  changes:
+    name: Detect changed areas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      dsh: ${{ steps.filter.outputs.dsh }}
+      bot: ${{ steps.filter.outputs.bot }}
+      winbridge: ${{ steps.filter.outputs.winbridge }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: filter
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git diff --name-only "origin/${{ github.base_ref }}...HEAD" | bash jarvis/scripts/ci-changed-areas.sh >> "$GITHUB_OUTPUT"
+          else
+            printf 'dsh=true\nbot=true\nwinbridge=true\n' >> "$GITHUB_OUTPUT"
+          fi
+
+  dsh:
+    name: Harness & URJARVIS Plugins
+    needs: changes
+    if: needs.changes.outputs.dsh == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DSH_GATE_CONCURRENCY: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build native host addon
+        run: pnpm run build:native-system
+      - name: Run URJARVIS & brand unit tests
+        env:
+          DSH_COVERAGE_TEST_TIMEOUT_MS: '90000'
+        run: pnpm exec vitest run packages/jarvis apps/desktop/tests/jarvis-brand.spec.ts packages/client/locale/tests/jarvis-text-transform.client.spec.ts
+      - name: Lint URJARVIS packages and brand layer
+        run: |
+          pnpm exec tsx scripts/compile-referenced-projects.ts host-contracts
+          pnpm exec tsx scripts/run-oxlint.ts packages/jarvis apps/desktop/src/jarvis-brand.ts apps/desktop/src/jarvis-brand-environment.ts apps/desktop/src/jarvis-profile-bundles.ts
+      - name: Build artifacts and typecheck
+        run: pnpm run build
+      - name: Verify architecture, licenses, i18n, and bilingual pairing
+        run: |
+          pnpm run verify-cordis-config
+          pnpm run verify-dsh-package-licenses
+          pnpm run verify-translation-pairing
+          pnpm run check:i18n
+          pnpm exec tsx scripts/verify-plugin-entry-exports.ts
+          pnpm exec tsx scripts/verify-no-unknown-casts.ts
+
+  bot:
+    name: URJARVIS Bot
+    needs: changes
+    if: needs.changes.outputs.bot == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: jarvis/bot
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: jarvis/bot/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: jarvis/bot/pnpm-lock.yaml
+      - name: Install Bot dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Lint and typecheck Bot packages
+        run: |
+          pnpm run lint
+          pnpm run check
+
+  winbridge:
+    name: WinBridge (Go)
+    needs: changes
+    if: needs.changes.outputs.winbridge == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: jarvis/winbridge
+    env:
+      GOFLAGS: -buildvcs=false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: jarvis/winbridge/go.mod
+          cache: false
+      - name: Vet and test urj-winbridge
+        run: |
+          go vet ./...
+          go test -v ./...

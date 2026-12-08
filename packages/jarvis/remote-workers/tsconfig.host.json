@@ -1,0 +1,44 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types",
+    "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo"
+  },
+  "files": [
+    "src/dispatch.ts",
+    "src/git.ts",
+    "src/index.ts",
+    "src/model-borrow.ts",
+    "src/model-lend.ts",
+    "src/model-wire.ts",
+    "src/pairing.ts",
+    "src/sender.ts",
+    "src/serial.ts",
+    "src/session-host.ts",
+    "src/store.ts",
+    "src/task-wire.ts",
+    "src/tls.ts",
+    "src/types.ts",
+    "src/wire.ts",
+    "src/worker-tasks.ts",
+    "src/worker.ts"
+  ],
+  "references": [
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../../vendor/schemastery" },
+    { "path": "../../api/session-controller/tsconfig.host.json" },
+    { "path": "../../core/agent" },
+    { "path": "../../core/session" },
+    { "path": "../../core/tools" },
+    { "path": "../../credentials/credentials" },
+    { "path": "../../experimental/worktree" },
+    { "path": "../../llm/llm" },
+    { "path": "../../subagent/subagent" },
+    { "path": "../../typert/protocol" },
+    { "path": "../../util/brand" },
+    { "path": "../../util/error" },
+    { "path": "../../util/timeout" },
+    { "path": "../../workspace/workspace" }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "listen": ":8765",
+  "public_base": "http://192.0.2.20:8765",
+  "full_token": "<openssl rand -hex 32>",
+  "review_token": "<another openssl rand -hex 32>",
+  "cadcraft_cli": "C:\\URJ\\cadcraft\\0.20.1\\cadcraft-cli.exe",
+  "cadcraft_app": "C:\\URJ\\cadcraft\\0.20.1\\cadcraft.exe",
+  "work_root": "C:\\URJ\\work",
+  "log_dir": "C:\\URJ\\logs",
+  "idle_minutes": 60
+}

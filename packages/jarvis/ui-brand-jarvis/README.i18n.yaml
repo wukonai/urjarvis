@@ -1,0 +1,31 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/jarvis/ui-brand-jarvis/README.md
+/:
+  en: 9abbaac41b336497
+  zh: b6b7fc759bec6968
+/urjarvis-dsh-client-ui-brand-jarvis:
+  en: ab668bf5d24739a8
+  zh: 6eb72321c642e1b3
+/urjarvis-dsh-client-ui-brand-jarvis/summary:
+  en: a9548b255345f221
+  zh: b94869ec3c2372a1
+/urjarvis-dsh-client-ui-brand-jarvis/table-of-contents:
+  en: 4e53164159b5ce41
+  zh: 89582dc0294d0776
+/urjarvis-dsh-client-ui-brand-jarvis/use-this-package:
+  en: b4ed428619a51055
+  zh: 364566aa8f5a60c6
+/urjarvis-dsh-client-ui-brand-jarvis/model-experience:
+  en: 1eedc2e6c8bc09af
+  zh: 3cf79d28eb118c33
+/urjarvis-dsh-client-ui-brand-jarvis/model-experience/kv-cache-effect:
+  en: ca75c51c89c2c9b0
+  zh: f57cc48a1b5cbfa9
+/urjarvis-dsh-client-ui-brand-jarvis/known-limitations-and-deferred-work:
+  en: f5c09329306b82c0
+  zh: 9ca04e112fa29fd2
+/urjarvis-dsh-client-ui-brand-jarvis/known-limitations-and-deferred-work/dev-note:
+  en: 360f5aecd5158103
+  zh: e7129fdaa7fa80a3

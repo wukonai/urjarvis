@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Automatisation du navigateur local",
+    "description": "Pilote un navigateur Microsoft Edge ou Google Chrome installé sur cet ordinateur sans télécharger de binaires supplémentaires."
+  }
+}

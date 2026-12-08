@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Rechnerübergreifende Aufgabenverteilung",
+    "description": "Koppelt Computer über gepinntes gegenseitiges TLS und verteilt Entwicklungsaufgaben mit optionaler Modellleihe über mehrere Rechner."
+  }
+}

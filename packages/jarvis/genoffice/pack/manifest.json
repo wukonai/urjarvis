@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "name": "urjarvis-genoffice-mcp",
+  "version": "0.10.0-urjarvis-mcp",
+  "entry": "genoffice-mcp.cjs",
+  "upstream": {
+    "repository": "https://github.com/genspark-ai/genoffice.git",
+    "commit": "f6c2358c133d294f02827f9a57a5394c6ecdb941",
+    "spdx_license": "Apache-2.0",
+    "excluded": [
+      "ee/"
+    ],
+    "source_files": 751,
+    "source_sha256": "ae80ed84ba5af0cfeed76718819a5def9ba527c73fff6003519a259e64e313c3",
+    "third_party_packages": 126,
+    "xlsx_sidecar": "xlsx-sidecar.wasm and xlsx-sidecar-wasi.cjs copied from the --wasm-from directory"
+  },
+  "dropped_tools": [
+    "capabilities",
+    "create_pdf",
+    "image",
+    "media",
+    "open",
+    "render",
+    "search",
+    "selection",
+    "slides_render"
+  ],
+  "tools": [
+    "convert",
+    "create_docx",
+    "create_pptx",
+    "create_xlsx",
+    "deck_build",
+    "deck_page",
+    "deck_replace",
+    "deck_start",
+    "docs_apply",
+    "docs_check",
+    "docs_read",
+    "guide",
+    "info",
+    "merge",
+    "pdf_read",
+    "sheet_apply",
+    "sheet_check",
+    "sheet_read",
+    "slides_apply",
+    "slides_audit",
+    "slides_check",
+    "slides_read",
+    "slides_replace"
+  ],
+  "files": [
+    {
+      "path": "genoffice-mcp.cjs",
+      "size_bytes": 14431736,
+      "sha256": "b4e770b05ad4e3f396d76aea654fd12ab7dee18a41123238764c281dadc8e51b"
+    },
+    {
+      "path": "xlsx-sidecar-wasi.cjs",
+      "size_bytes": 10948,
+      "sha256": "7e15de0dffc53b2e1e23c413c7b4e7213c3ae8cb8e08bdb25660c82075d63b37"
+    },
+    {
+      "path": "wasm/xlsx-sidecar.wasm",
+      "size_bytes": 5158188,
+      "sha256": "7dae61cf7508f9d6e749c2cf845dce4d77e87727e76a4f242bc9c5dd7b128a5c"
+    },
+    {
+      "path": "wasm/pdfium.wasm",
+      "size_bytes": 4646932,
+      "sha256": "5e4cd023c3dad4a895b3571ca573d3fc51bac6de48360d95283134385b954eaa"
+    },
+    {
+      "path": "THIRD_PARTY_NOTICES.md",
+      "size_bytes": 10331,
+      "sha256": "cd5c8a3c935a729e7efc07c5eeb62277d5dc6e71eaf007a5b2971d4d63187c3b"
+    },
+    {
+      "path": "LICENSE.genoffice",
+      "size_bytes": 11345,
+      "sha256": "68e32334df324ef4fc79fad3a26487e5abac36055a484bb6c8d7ecf9d8350885"
+    },
+    {
+      "path": "NOTICE.genoffice",
+      "size_bytes": 2489,
+      "sha256": "26fa7a458f2463af07f96af3d4b26b3cc3b4de688340838e3c9b3b958d390882"
+    }
+  ]
+}

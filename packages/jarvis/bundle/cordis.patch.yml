@@ -1,0 +1,116 @@
+# The @urjarvis/dsh-jarvis-bundle patch: the URJARVIS (贾维斯) layer over dsh-base and dsh-web-app.
+# Applied after both bundles' patches; rows here override theirs by id, with the profile's own
+# cordis.patch.yml and any --patch overlays still to come. Desktop lists this bundle last
+# (apps/desktop/src/jarvis-brand.ts, `bundles`).
+
+# ── brand ───────────────────────────────────────────────────────────────────────
+
+# The URJARVIS occupants replace the official DeepSeek sidebar artwork and home whale,
+# and rename the product in every interface text.
+- id: ui-brand-official
+  disabled: true
+
+- id: system-prompt
+  config:
+    includeHarnessIdentity: false
+    personaPrefix: >-
+      You are 贾维斯智能体 (URJARVIS Agent), a coding agent. The selected model is `{{model}}`.
+      When asked what you are or what model you use, name the selected model and explain that
+      贾维斯智能体 provides the service. Do not guess the upstream model or provider behind a model alias.
+
+# ── hidden views ─────────────────────────────────────────────────────────────────
+
+# The run trajectory view (轨迹) is hidden; ui-brand-jarvis drops it from the developer-tools description.
+# Nothing else reads its trajectory hook, and ui-attachment's trajectory image slot is not declared without it.
+- id: ui-trajectory
+  disabled: true
+
+# ── telemetry: nothing goes to DeepSeek's collector ─────────────────────────────
+
+# Session-log export after explicit feedback (dsh-base); its default endpoint is
+# dsh-otel-collector.deepseeksvc.com.
+- id: session-telemetry-otel
+  disabled: true
+
+# Desktop product analytics (dsh-web-app): the Host exporter and its browser recorder.
+- id: desktop-product-telemetry
+  disabled: true
+- id: product-analytics
+  disabled: true
+
+# ── account and models: OpenCode-style BYOK + optional dual-region Cloud ────────
+
+# Users can run immediately with zero forced sign-in and bring their own API keys or local providers
+# on the Models page (ui-settings-models, llm-pi-ai, llm-deepseek, web-deepseek-api), or sign into
+# URJARVIS Cloud (Global OAuth 2.0 PKCE on wukonai.com, Mainland China SMS/phone on wukonai.cn).
+# DeepSeek's phone-account sign-in, account model route, and account-coupled legacy search stay off.
+- id: deepseek-account
+  disabled: true
+- id: llm-deepseek-account
+  disabled: true
+- id: web-search-deepseek
+  disabled: true
+- id: ui-settings-account
+  disabled: true
+- id: ui-account-notifications
+  disabled: true
+- id: ui-settings-models
+  config:
+    credentialOnboarding: false
+
+# Replace dsh-base's disabled deepseek-official placeholder; llm-urjarvis upgrades this placeholder
+# after sign-in without ever overwriting a user-configured BYOK default model.
+- id: agent-default-model
+  config:
+    provider: urjarvis
+    model: urjarvis
+
+# ── URJARVIS rows ───────────────────────────────────────────────────────────────
+
+- insert:
+    - id: ui-brand-jarvis
+      name: '@urjarvis/dsh-client-ui-brand-jarvis'
+    # Dual-region URJARVIS Cloud account (wukonai.com Global OAuth + wukonai.cn Mainland China SMS/phone).
+    - id: urjarvis-account
+      name: '@urjarvis/dsh-account'
+    # URJARVIS Cloud model route (/api/urjarvis/model-catalog + /v1/messages), coexisting with BYOK routes.
+    - id: llm-urjarvis
+      name: '@urjarvis/dsh-llm-urjarvis'
+    # Browser tools: the browser-use registry and DeepSeek's Playwright provider on the computer's
+    # own Edge or Chrome (nothing is downloaded); no browser tools when it has neither.
+    - id: browser-use
+      name: '@deepseek-ai/dsh-browser-use'
+    - id: browser-urjarvis
+      name: '@urjarvis/dsh-browser-urjarvis'
+    # GenOffice, the Office engine built in (packages/jarvis/genoffice): GenOffice's own tools for
+    # docx, xlsx and pptx from its bundled pack, on this computer. DeepSeek's office_render and
+    # office_convert stay the way to look at pages and to convert to PDF.
+    - id: genoffice
+      name: '@urjarvis/dsh-genoffice'
+    # Parallel workers (packages/jarvis/worktree-workers): the delegate_in_worktree tool starts a
+    # worker agent in its own Git worktree and branch, on the delegating agent's model. It needs the
+    # forge bundle's worktree service; with the forge bundle off, the tool is not offered.
+    - id: worktree-workers
+      name: '@urjarvis/dsh-worktree-workers'
+    # Review loop (packages/jarvis/review-loop): a button on each open pull request card of the Session
+    # panel hands the broken checks, with excerpts of the failed GitHub Actions job logs, or the
+    # unresolved review threads to the Session's agent as a quote in the chat input. It needs the forge
+    # bundle's forge and forge-session services; with the forge bundle off, it does not load.
+    - id: review-loop
+      name: '@urjarvis/dsh-review-loop'
+    # Task intake (packages/jarvis/task-intake): an Issues page in the sidebar lists the open GitHub
+    # issues of a Workspace's repository; Start opens the Workspace's new Session with a worktree request
+    # on a branch named after the issue and the first message drafted. It needs the forge bundle's forge
+    # and forge panel services; with the forge bundle off, it does not load.
+    - id: task-intake
+      name: '@urjarvis/dsh-task-intake'
+    # Design mode (packages/jarvis/design-mode): in the Desktop app, a composer button picks an element
+    # in the right sidebar browser's page and adds it to the message as a quote with its selector,
+    # source location, and text. The Web app's sidebar browser can't be reached, so it adds nothing there.
+    - id: design-mode
+      name: '@urjarvis/dsh-design-mode'
+    # Remote workers (packages/jarvis/remote-workers): pairs this computer with others on the local
+    # network or the user's own overlay network and sends them tasks with dispatch_to_computer. Accepting
+    # tasks from paired computers stays off until the user turns it on; only then does it listen, on port 47615.
+    - id: remote-workers
+      name: '@urjarvis/dsh-remote-workers'

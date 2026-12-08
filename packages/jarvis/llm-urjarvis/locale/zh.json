@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "贾维斯云端模型",
+    "description": "将已登录的贾维斯云端账号（wukonai.com 与 wukonai.cn）接入官方模型目录，并与本地模型及自有 API Key (BYOK) 共存运行。"
+  }
+}

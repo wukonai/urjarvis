@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Ciclo de revisión de solicitudes de cambio",
+    "description": "Cita registros de CI fallidos, hilos de revisión pendientes y notas de diferencias en la sesión activa y redacta confirmaciones o solicitudes de cambio."
+  }
+}

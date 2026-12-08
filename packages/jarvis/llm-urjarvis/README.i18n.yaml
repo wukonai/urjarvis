@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/jarvis/llm-urjarvis/README.md
+/:
+  en: 90f0edfb6cf946d4
+  zh: 0c6e301a251b0cf4
+/urjarvis-dsh-llm-urjarvis:
+  en: caeff30f3320f12f
+  zh: a9d38b11cce9601b
+/urjarvis-dsh-llm-urjarvis/summary:
+  en: f316fa0d13cce77e
+  zh: 6717cbb35dfb78dd
+/urjarvis-dsh-llm-urjarvis/table-of-contents:
+  en: 76368b6b1da79c80
+  zh: 52384aee991ac542
+/urjarvis-dsh-llm-urjarvis/use-this-package:
+  en: 1622e643627a23d2
+  zh: 38a0467d802af31e
+/urjarvis-dsh-llm-urjarvis/understand-the-implementation:
+  en: 66d93dedea5acdf4
+  zh: 90b78ea1a16a85b3
+/urjarvis-dsh-llm-urjarvis/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/urjarvis-dsh-llm-urjarvis/model-experience/urjarvis-request:
+  en: 5c7fa9a9f9c2632b
+  zh: 01d5578607aab3db
+/urjarvis-dsh-llm-urjarvis/model-experience/urjarvis-request/what-the-model-sees:
+  en: 80163ff9989b7b2a
+  zh: 7c2e43624080d3f3
+/urjarvis-dsh-llm-urjarvis/model-experience/urjarvis-request/token-effect:
+  en: 804426187e5449da
+  zh: 5d07607244a8c4e3
+/urjarvis-dsh-llm-urjarvis/model-experience/urjarvis-request/kv-cache-effect:
+  en: c7f607411445d96d
+  zh: 7578bfab0268f0a4
+/urjarvis-dsh-llm-urjarvis/known-limitations-and-deferred-work:
+  en: d778dd04bb433cb2
+  zh: 4a62b2023492baf9
+/urjarvis-dsh-llm-urjarvis/known-limitations-and-deferred-work/dev-note:
+  en: d6a1f990c097e6d1
+  zh: d1c72bfc0966a508

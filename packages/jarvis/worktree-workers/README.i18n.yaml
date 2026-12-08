@@ -1,0 +1,58 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/jarvis/worktree-workers/README.md
+/:
+  en: ec30000259ca0036
+  zh: 073d3d64f6b1c446
+/urjarvis-dsh-worktree-workers:
+  en: 008230000c621eb9
+  zh: 97b0983b3d82f0d7
+/urjarvis-dsh-worktree-workers/summary:
+  en: 2c98b13c9fb822d8
+  zh: 3cf309bc2320782a
+/urjarvis-dsh-worktree-workers/table-of-contents:
+  en: 4e53164159b5ce41
+  zh: 89582dc0294d0776
+/urjarvis-dsh-worktree-workers/use-this-package:
+  en: 8b82ee549ed3201c
+  zh: d4e2bdb4fbcead4a
+/urjarvis-dsh-worktree-workers/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/urjarvis-dsh-worktree-workers/model-experience/delegate-in-worktree-tool:
+  en: 60736e03fe3e8bf8
+  zh: 4a2786ad04a1f246
+/urjarvis-dsh-worktree-workers/model-experience/delegate-in-worktree-tool/what-the-model-sees:
+  en: b2b95f74b510affc
+  zh: 5a36275ec20c85b3
+/urjarvis-dsh-worktree-workers/model-experience/delegate-in-worktree-tool/what-the-model-sees/tool-description:
+  en: 163f477a7dd52e3f
+  zh: 489ef7ec88dee135
+/urjarvis-dsh-worktree-workers/model-experience/delegate-in-worktree-tool/token-effect:
+  en: d38727c06e8553cd
+  zh: bcca544649db5a4d
+/urjarvis-dsh-worktree-workers/model-experience/delegate-in-worktree-tool/kv-cache-effect:
+  en: 6aa8c4061b18effc
+  zh: db3413ecbf0f140b
+/urjarvis-dsh-worktree-workers/model-experience/worker-s-first-message:
+  en: 2ef8923ccabfc789
+  zh: 69c5223f08df0a8a
+/urjarvis-dsh-worktree-workers/model-experience/worker-s-first-message/what-the-model-sees:
+  en: 90d0ad5c140b9ce8
+  zh: c1ce38d658dea503
+/urjarvis-dsh-worktree-workers/model-experience/worker-s-first-message/what-the-model-sees/worktree-instructions:
+  en: 3ee0c2f305bba642
+  zh: ec09d933d5b620c9
+/urjarvis-dsh-worktree-workers/model-experience/worker-s-first-message/token-effect:
+  en: 7bafbb1809344778
+  zh: 617b6a8291b0b75c
+/urjarvis-dsh-worktree-workers/model-experience/worker-s-first-message/kv-cache-effect:
+  en: 4e6dc42271b79f19
+  zh: 1adb4e888da2e44c
+/urjarvis-dsh-worktree-workers/known-limitations-and-deferred-work:
+  en: 61c98d7bd00e735a
+  zh: a25e6cb64b75c349
+/urjarvis-dsh-worktree-workers/known-limitations-and-deferred-work/dev-note:
+  en: 931a2b5fbd9c668f
+  zh: b394188889e47994

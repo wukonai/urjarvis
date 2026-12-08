@@ -1,0 +1,71 @@
+/* Dialog chrome adapted from DeepSeek Harness packages/client/ui-settings-account SignInDialog.module.css (MIT),
+   so the URJARVIS sign-in and sign-out dialogs match DeepSeek's account dialogs; the form rules are ours. */
+.dialog { user-select: none; box-sizing: border-box; border: 0.5px solid var(--dsw-alias-border-inverted); }
+.content { display: flex; flex-direction: column; width: 100%; }
+.header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 22px 24px 12px; }
+.title { margin: 0; font-size: 16px; line-height: 24px; font-weight: 500; color: var(--dsw-alias-label-primary); }
+.close { box-sizing: border-box; display: inline-flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 6px; border: 0; border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-primary); cursor: pointer; }
+@media (hover: hover) {
+  .close:hover { background: var(--dsw-alias-interactive-bg-hover); }
+}
+.actions { box-sizing: border-box; display: flex; justify-content: flex-end; align-items: center; width: 100%; padding: 0 24px; gap: 8px; }
+.primaryButton, .secondaryButton { box-sizing: border-box; min-width: 72px; height: 36px; border-radius: var(--dsw-radius-md); font-size: 14px; line-height: 22px; }
+.primaryButton { padding: 0 16px; font-weight: 500; }
+.secondaryButton { padding: 0 14px; --dsh-button-outline-color: var(--dsw-alias-border-l2); }
+.description { margin: 0; padding: 0 24px; font-size: 14px; line-height: 22px; color: var(--dsw-alias-label-primary); }
+.link { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.spinner { flex: none; animation: spin 1s linear infinite; }
+.primaryButton:has(.spinner) { opacity: 1; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation: none; }
+}
+
+/* Dual-region segmented switcher (Global wukonai.com / Mainland China wukonai.cn). */
+.regionRow { padding: 0 24px 12px; }
+.regionTabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 3px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-2, transparent); }
+.regionTab { box-sizing: border-box; height: 30px; padding: 0 10px; border: 0; border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 12.5px; line-height: 18px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.regionTab[aria-pressed='true'] { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); font-weight: 500; }
+@media (hover: hover) {
+  .regionTab:hover:not(:disabled) { color: var(--dsw-alias-label-primary); }
+}
+
+/* Global OAuth provider buttons and prepaid policy callout. */
+.oauthBody { display: flex; flex-direction: column; gap: 12px; padding: 14px 24px 0; user-select: text; }
+.oauthButtons { display: flex; flex-direction: column; gap: 8px; }
+.oauthButton { width: 100%; height: 38px; justify-content: center; border-radius: var(--dsw-radius-md); font-size: 13.5px; font-weight: 500; --dsh-button-outline-color: var(--dsw-alias-border-l2); }
+.prepaidNotice { margin: 0; padding: 10px 12px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); font-size: 12.5px; line-height: 19px; color: var(--dsw-alias-label-secondary); }
+.oauthPendingBox { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 12px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); text-align: center; }
+
+/* URJARVIS form inside the dialog body. */
+.form { display: flex; flex-direction: column; gap: 12px; padding: 16px 24px 0; user-select: text; }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
+.input { box-sizing: border-box; width: 100%; height: 36px; }
+.smsRow { display: flex; gap: 8px; align-items: center; }
+.smsRow .input { flex: 1; min-width: 0; }
+.smsButton { flex: none; min-width: 108px; height: 36px; border-radius: var(--dsw-radius-md); --dsh-button-outline-color: var(--dsw-alias-border-l2); }
+.error { margin: 0; font-size: 13px; line-height: 20px; color: var(--dsw-alias-state-error-primary); }
+.notice { margin: 0; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
+.footer { box-sizing: border-box; display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; padding: 0 24px; }
+.switches { display: flex; align-items: center; gap: 12px; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-tertiary); }
+.switches .link { color: var(--dsw-alias-label-secondary); text-underline-offset: 3px; }
+@media (hover: hover) {
+  .switches .link:hover { color: var(--dsw-alias-label-primary); }
+}
+.footer .actions { width: auto; padding: 0; }
+/* The form and its mode links need more room than DeepSeek's 380px two-button dialog. */
+.formDialog { width: min(432px, 100%); }
+
+/* Top-up: amount choices, and the payment step. */
+.amounts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.amount { box-sizing: border-box; height: 40px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); background: transparent; color: var(--dsw-alias-label-primary); font: inherit; font-size: 14px; cursor: pointer; }
+.amount[aria-checked='true'] { border: 1px solid var(--dsw-alias-state-business-primary); color: var(--dsw-alias-state-business-primary); font-weight: 500; }
+@media (hover: hover) {
+  .amount:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
+}
+.payment { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px 24px 0; text-align: center; user-select: text; }
+.qr { box-sizing: border-box; width: 180px; height: 180px; border-radius: 12px; }
+.qrText { max-width: 100%; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; line-height: 18px; word-break: break-all; color: var(--dsw-alias-label-secondary); }
+.caption { margin: 0; font-size: 14px; line-height: 22px; color: var(--dsw-alias-label-primary); }
+.waiting { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
+.payment .link { font-size: 13px; color: var(--dsw-alias-label-secondary); text-underline-offset: 3px; }

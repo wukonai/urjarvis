@@ -1,0 +1,55 @@
+{
+  "name": "@urjarvis/dsh-jarvis-bundle",
+  "description": "URJARVIS (贾维斯) profile bundle: the patch layer over dsh-base and dsh-web-app that applies the URJARVIS brand, enables BYOK model configuration, mounts URJARVIS workflow plugins and turns off telemetry",
+  "version": "0.4.2",
+  "private": true,
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "cordis.patch.yml",
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "src"
+  ],
+  "license": "MIT",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-browser-use": "workspace:*",
+    "@deepseek-ai/dsh-web-app": "workspace:*",
+    "@urjarvis/dsh-account": "workspace:*",
+    "@urjarvis/dsh-browser-urjarvis": "workspace:*",
+    "@urjarvis/dsh-client-ui-brand-jarvis": "workspace:*",
+    "@urjarvis/dsh-design-mode": "workspace:*",
+    "@urjarvis/dsh-genoffice": "workspace:*",
+    "@urjarvis/dsh-llm-urjarvis": "workspace:*",
+    "@urjarvis/dsh-remote-workers": "workspace:*",
+    "@urjarvis/dsh-review-loop": "workspace:*",
+    "@urjarvis/dsh-task-intake": "workspace:*",
+    "@urjarvis/dsh-worktree-workers": "workspace:*"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "workspace:~"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "workspace:~",
+    "@deepseek-ai/cordis-plugin-include": "workspace:~",
+    "@deepseek-ai/dsh-app-boot": "workspace:*",
+    "@deepseek-ai/dsh-base": "workspace:*"
+  }
+}

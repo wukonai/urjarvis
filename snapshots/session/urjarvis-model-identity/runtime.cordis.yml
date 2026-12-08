@@ -1,0 +1,7 @@
+- id: llm-replay
+  config:
+    providers:
+      - id: urjarvis
+        name: URJARVIS
+        models:
+          - id: gpt-6.1-sol

@@ -1,0 +1,32 @@
+/* The card's head button, drawn as the card's actions menu button: a 16px glyph in a 24px press area that takes 16px
+   of the row, tertiary ink that darkens on hover. */
+.trigger {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin: -4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-xs);
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+}
+
+.trigger:focus-visible {
+  outline-offset: -2px;
+}
+
+.trigger:disabled {
+  cursor: progress;
+  opacity: 0.5;
+}
+
+@media (hover: hover) {
+  .trigger:enabled:hover {
+    color: var(--dsw-alias-label-primary);
+  }
+}

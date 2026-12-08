@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/jarvis/bundle/README.md
+/:
+  en: 98a9a5ebd00d9fc4
+  zh: 69e7212b34fd71bb
+/urjarvis-dsh-jarvis-bundle:
+  en: 087263e2593065e8
+  zh: 0e08b3f936931374
+/urjarvis-dsh-jarvis-bundle/summary:
+  en: d59025a1d00de484
+  zh: 7e400606752a33e9
+/urjarvis-dsh-jarvis-bundle/table-of-contents:
+  en: 4e53164159b5ce41
+  zh: 89582dc0294d0776
+/urjarvis-dsh-jarvis-bundle/use-this-package:
+  en: bcb32cdc47be6e03
+  zh: 0a826cbf1af44250
+/urjarvis-dsh-jarvis-bundle/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/urjarvis-dsh-jarvis-bundle/model-experience/service-and-model-identity:
+  en: f87ac3516340ad21
+  zh: ead49353867e8058
+/urjarvis-dsh-jarvis-bundle/model-experience/service-and-model-identity/what-the-model-sees:
+  en: f6f0e089754d252d
+  zh: f63d2b4ecfec1dba
+/urjarvis-dsh-jarvis-bundle/model-experience/service-and-model-identity/what-the-model-sees/urjarvis-persona:
+  en: caa2b102978588e3
+  zh: 5214175cce801691
+/urjarvis-dsh-jarvis-bundle/model-experience/service-and-model-identity/token-effect:
+  en: 31be18475fb0f7c6
+  zh: 244acaf327bbc292
+/urjarvis-dsh-jarvis-bundle/model-experience/service-and-model-identity/kv-cache-effect:
+  en: 4f5a10fce3795af1
+  zh: 287235a40194398a
+/urjarvis-dsh-jarvis-bundle/known-limitations-and-deferred-work:
+  en: dcf4001d93a6dad2
+  zh: e6ad080ccd557e6d
+/urjarvis-dsh-jarvis-bundle/known-limitations-and-deferred-work/dev-note:
+  en: b28981ff4a8b1274
+  zh: a61e02a3e6de8875

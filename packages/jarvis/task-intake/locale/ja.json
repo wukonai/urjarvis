@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "イシューからのタスク取り込み",
+    "description": "ワークスペースの未解決 GitHub・Linear イシューを一覧表示し、選択したイシューから独立した Git worktree セッションを開始します。"
+  }
+}

@@ -1,0 +1,28 @@
+/* Card treatment for the URJARVIS Remote Workers settings and dispatch page. */
+.section { display: flex; flex-direction: column; gap: 16px; padding: 8px 0; font-size: 13px; line-height: 22px; color: var(--dsw-alias-label-primary); }
+.card { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px; border: 0.5px solid var(--dsw-alias-settings-card-stroke); border-radius: var(--dsw-radius-xl); background: var(--dsw-alias-settings-card-fill); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; }
+.copy { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.title { font-size: 14px; font-weight: 500; }
+.secondary { color: var(--dsw-alias-label-tertiary); }
+.divider { border-top: 0.5px solid var(--dsw-alias-border-l2); }
+.list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.actions { display: flex; flex: none; justify-content: flex-end; align-items: center; gap: 10px; flex-wrap: wrap; }
+.button { flex: none; min-width: 58px; height: 36px; padding: 0 14px; border-radius: var(--dsw-radius-md); font-size: 14px; line-height: 22px; --dsh-button-outline-color: var(--dsw-alias-border-l3); }
+.error { margin: 0; font-size: 13px; line-height: 20px; color: var(--dsw-alias-state-error-primary); }
+
+/* The pairing code is long base64 text that the user copies whole, so it wraps anywhere and selects as one unit. */
+.codeBlock { display: flex; flex-direction: column; gap: 8px; }
+.code { display: block; padding: 8px 12px; border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-skeleton); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; line-height: 18px; word-break: break-all; user-select: all; }
+
+.form { display: flex; flex-direction: column; gap: 12px; }
+.field { display: flex; flex-direction: column; gap: 4px; }
+.input { box-sizing: border-box; width: 100%; height: 36px; }
+
+.loading { display: flex; align-items: center; justify-content: center; min-height: 160px; color: var(--dsw-alias-label-tertiary); }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.spinner { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation: none; }
+}

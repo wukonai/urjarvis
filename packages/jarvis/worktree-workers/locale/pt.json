@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Agentes paralelos em worktrees",
+    "description": "Inicia agentes delegados em worktrees e branches Git dedicados para que tarefas paralelas nunca editem a mesma cópia de trabalho."
+  }
+}

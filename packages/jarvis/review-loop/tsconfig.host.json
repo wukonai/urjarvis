@@ -1,0 +1,34 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types",
+    "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo"
+  },
+  "files": [
+    "src/draft-model.ts",
+    "src/drafts.ts",
+    "src/index.ts",
+    "src/jobs.ts",
+    "src/log-tail.ts",
+    "src/notes.ts",
+    "src/prompts.ts",
+    "src/types.ts"
+  ],
+  "references": [
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../../vendor/schemastery" },
+    { "path": "../../core/agent" },
+    { "path": "../../core/session" },
+    { "path": "../../experimental/client-ui-forge/tsconfig.host.json" },
+    { "path": "../../experimental/forge" },
+    { "path": "../../experimental/forge-session" },
+    { "path": "../../llm/llm" },
+    { "path": "../../session/session-projection" },
+    { "path": "../../subprocess/subprocess" },
+    { "path": "../../typert/protocol" },
+    { "path": "../../util/brand" },
+    { "path": "../../util/timeout" },
+    { "path": "../../util/values" }
+  ]
+}

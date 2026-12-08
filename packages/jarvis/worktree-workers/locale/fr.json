@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Agents parallèles en arbres de travail",
+    "description": "Lance des agents délégués dans des arbres de travail et branches Git dédiés afin que les tâches parallèles ne modifient jamais la même copie."
+  }
+}

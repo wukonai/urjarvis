@@ -1,0 +1,9 @@
+version: 1
+scenario: urjarvis-model-identity
+profile: headless
+composition: default
+recording: authored
+header:
+  class: urjarvis-model-identity
+  pin: true
+  toolSchemasSource: text-turn

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Automação do navegador local",
+    "description": "Controla um navegador Microsoft Edge ou Google Chrome instalado neste computador sem baixar binários adicionais."
+  }
+}

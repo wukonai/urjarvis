@@ -1,0 +1,3 @@
+# The root .gitignore drops every lib/ as build output; in the gateway and the Bot, lib/ folders are source.
+!gateway/**/lib/
+!bot/**/lib/

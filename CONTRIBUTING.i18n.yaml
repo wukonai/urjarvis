@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for CONTRIBUTING.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write CONTRIBUTING.md
+/contributing-to-urjarvis:
+  en: 80b9bb4800c9d34f
+  zh: 9ad6104ce7e79ed7
+/contributing-to-urjarvis/ways-to-contribute:
+  en: 15fdf3faa0b492cc
+  zh: efaf490b26729abf
+/contributing-to-urjarvis/local-development-workflow:
+  en: 790f495fb1dfe2e0
+  zh: 8bd2c88d2635a177
+/contributing-to-urjarvis/pull-request-guidelines:
+  en: 1ee2d60929b13b5f
+  zh: 91a9a077b5a59ee4

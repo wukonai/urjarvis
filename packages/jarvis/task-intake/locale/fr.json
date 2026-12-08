@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Importation de tâches depuis les tickets",
+    "description": "Liste les tickets GitHub et Linear ouverts d’un espace de travail et démarre une session dans un arbre de travail Git isolé."
+  }
+}

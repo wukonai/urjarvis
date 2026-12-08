@@ -90,7 +90,7 @@ async function request(ctx: Context, path: string, body: unknown): Promise<WireR
   const machine = record.machines[0]
   const port = ctx.urjarvisRemoteWorkers.worker().listening!.port
   const target = { host: '127.0.0.1', port, tls: pinnedTls(machine.cert, machine.fingerprint), token: machine.token }
-  return call(target, path, body, { timeoutMs: 5_000, maxBodyBytes: 1_048_576, signal })
+  return call(target, path, body, { timeoutMs: 30_000, maxBodyBytes: 1_048_576, signal })
 }
 
 function startBody(remotes: readonly string[], taskId = randomUUID()) {

@@ -65,7 +65,7 @@ jobs:
       - name: Run URJARVIS & brand unit tests
         env:
           DSH_COVERAGE_TEST_TIMEOUT_MS: '90000'
-        run: pnpm exec vitest run packages/jarvis apps/desktop/tests/jarvis-brand.spec.ts packages/client/locale/tests/jarvis-text-transform.client.spec.ts
+        run: pnpm exec vitest run --maxWorkers=2 packages/jarvis apps/desktop/tests/jarvis-brand.spec.ts packages/client/locale/tests/jarvis-text-transform.client.spec.ts
       - name: Lint URJARVIS packages and brand layer
         run: |
           pnpm exec tsx scripts/compile-referenced-projects.ts host-contracts

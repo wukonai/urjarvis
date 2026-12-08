@@ -6,7 +6,9 @@
  *   Microsoft, and Apple accounts.
  * - Both regions: session status/renewal (`POST /status`) and model catalog (`GET /model-catalog`).
  */
-import type { UrjarvisEnterprise, UrjarvisOAuthProvider, UrjarvisRechargeOrder, UrjarvisSmsScene } from './types.ts'
+import type {
+  UrjarvisEnterprise, UrjarvisOAuthProvider, UrjarvisRechargeOrder, UrjarvisRegion, UrjarvisSmsScene,
+} from './types.ts'
 
 /** A session the gateway issued, with its expiry rebased on the local clock. */
 export interface GatewaySession {
@@ -63,6 +65,42 @@ export const ENTERPRISE_CODE = /^[\w-]{8,128}$/u
 
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]'])
 const OAUTH_PROVIDERS: ReadonlySet<string> = new Set(['google', 'microsoft', 'apple'])
+const MAINLAND_CHINA_TIMEZONES: ReadonlySet<string> = new Set([
+  'Asia/Shanghai',
+  'Asia/Chongqing',
+  'Asia/Chungking',
+  'Asia/Harbin',
+  'Asia/Kashgar',
+  'Asia/Urumqi',
+  'PRC',
+])
+const NEUTRAL_UTC_TIMEZONES: ReadonlySet<string> = new Set(['', 'UTC', 'Etc/UTC', 'Etc/GMT', 'GMT'])
+
+/** Optional host environment hints for {@link detectDefaultRegion}. */
+export interface RegionDetectionHint {
+  /** IANA timezone identifier, such as `Asia/Shanghai` or `America/Los_Angeles`. */
+  readonly timeZone?: string | undefined
+  /** System or runtime locale tag, such as `zh-CN`, `zh_CN.UTF-8`, or `en-US`. */
+  readonly locale?: string | undefined
+}
+
+/**
+ * Pick the initial URJARVIS Cloud region from local OS timezone and locale without any network request:
+ * Mainland China IANA timezones (or Simplified Chinese `zh-CN` / `zh-Hans` on an unset/UTC clock) select `cn`
+ * (`https://wukonai.cn`); every other timezone/locale selects `global` (`https://wukonai.com`).
+ * @param hint - explicit timezone/locale override; omitted fields read the local runtime defaults.
+ * @returns `cn` for Mainland China environments, otherwise `global`.
+ */
+export function detectDefaultRegion(hint: RegionDetectionHint = {}): UrjarvisRegion {
+  const resolvedOptions = Intl.DateTimeFormat().resolvedOptions()
+  const timeZone = (hint.timeZone ?? resolvedOptions.timeZone).trim()
+  if (MAINLAND_CHINA_TIMEZONES.has(timeZone)) return 'cn'
+  if (!NEUTRAL_UTC_TIMEZONES.has(timeZone)) return 'global'
+  const rawLocale = hint.locale ?? process.env.LC_ALL ?? process.env.LANG ?? resolvedOptions.locale
+  const baseTag = rawLocale.trim().toLowerCase().replaceAll('_', '-').split('.')[0] ?? ''
+  if (baseTag === 'zh' || baseTag.startsWith('zh-cn') || baseTag.startsWith('zh-hans')) return 'cn'
+  return 'global'
+}
 const QR_IMAGE = /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/u
 const MAX_QR_IMAGE_LENGTH = 512 * 1024
 /** Longest session lifetime accepted from the gateway; a larger value is treated as a clock or protocol fault. */

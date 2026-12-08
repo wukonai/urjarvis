@@ -32,7 +32,7 @@ Host 插件注入凭据存储并注册 `urjarvisAccount`；`@urjarvis/dsh-jarvis
 | `origin` | `''` | 本地测试或自托管单网关部署的单 origin 覆盖项；为空时分别使用 `cnOrigin` 与 `globalOrigin`。 |
 | `cnOrigin` | `https://wukonai.cn` | 提供 `/api/urjarvis` 与 `/v1/messages` 的中国大陆网关 origin。 |
 | `globalOrigin` | `https://wukonai.com` | 提供 `/api/urjarvis`（OAuth 2.0 + PKCE）与 `/v1/messages` 的国际网关 origin。 |
-| `defaultRegion` | `'global'` | 未登录时的初始服务区域（`'global'` 或 `'cn'`）。 |
+| `defaultRegion` | `'auto'` | 未登录时的初始服务区域（`'auto'` 根据本机时区与语言自动识别中国大陆或国际区并记住手动切换，也可固定为 `'global'` 或 `'cn'`）。 |
 | `globalBillingUrl` | `''` | 国际区预充值额度管理网页地址；默认取 `${globalOrigin}/billing`。 |
 | `allowLoopbackHttp` | `false` | 本地开发与测试期间允许回环地址使用 `http:`。 |
 | `requestTimeoutMs` | `15000` | 每次网关 HTTP 请求的超时时间（毫秒）。 |

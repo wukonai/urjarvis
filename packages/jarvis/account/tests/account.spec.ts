@@ -7,7 +7,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { credentialKey } from '@deepseek-ai/dsh-credentials'
 import { LocalCredentialProvider } from '@deepseek-ai/dsh-credentials-local'
 import { afterEach, describe, expect, it } from 'vitest'
-import { gatewayOrigin, publicOrder } from '../src/gateway.ts'
+import { detectDefaultRegion, gatewayOrigin, publicOrder } from '../src/gateway.ts'
 import { UrjarvisAccount, type Config } from '../src/index.ts'
 import type { UrjarvisAccountView } from '../src/types.ts'
 import { INVITE, PASSWORD, PHONE, QR_PNG, TOKENS_PER_YUAN, startFakeGateway, type FakeGateway } from './fake-gateway.ts'
@@ -35,7 +35,7 @@ async function bench(config: Partial<Config> = {}, gateway?: FakeGateway) {
   const events: string[] = []
   ctx.on('urjarvis-account/signed-in', () => { events.push('signed-in') })
   ctx.on('urjarvis-account/signed-out', () => { events.push('signed-out') })
-  const account = ctx.plugin(UrjarvisAccount, { origin: fake.origin, allowLoopbackHttp: true, ...config })
+  const account = ctx.plugin(UrjarvisAccount, { origin: fake.origin, allowLoopbackHttp: true, defaultRegion: 'global', ...config })
   await account
   cleanups.push(async () => { await account.dispose(); await credentials.dispose() })
   return { ctx, fake, home, events, service: ctx.urjarvisAccount }
@@ -383,6 +383,58 @@ describe('URJARVIS account', () => {
     const second = await service.startOAuth('apple')
     expect(second.ok).toBe(true)
     expect((await service.cancelOAuth()).oauthPending).toBeUndefined()
+  })
+
+  it('auto-detects Mainland China vs Global from OS timezone/locale and remembers manual region switches across restarts', async () => {
+    expect(detectDefaultRegion({ timeZone: 'Asia/Shanghai', locale: 'en-US' })).toBe('cn')
+    expect(detectDefaultRegion({ timeZone: 'Asia/Chongqing', locale: 'zh-CN' })).toBe('cn')
+    expect(detectDefaultRegion({ timeZone: 'UTC', locale: 'zh_CN.UTF-8' })).toBe('cn')
+    expect(detectDefaultRegion({ timeZone: 'Etc/UTC', locale: 'zh-Hans-CN' })).toBe('cn')
+    expect(detectDefaultRegion({ timeZone: 'Asia/Hong_Kong', locale: 'zh-HK' })).toBe('global')
+    expect(detectDefaultRegion({ timeZone: 'Asia/Taipei', locale: 'zh-TW' })).toBe('global')
+    expect(detectDefaultRegion({ timeZone: 'Asia/Tokyo', locale: 'ja-JP' })).toBe('global')
+    expect(detectDefaultRegion({ timeZone: 'America/Los_Angeles', locale: 'zh-CN' })).toBe('global')
+    expect(detectDefaultRegion({ timeZone: 'UTC', locale: 'en-US' })).toBe('global')
+
+    const cnGateway = await startFakeGateway()
+    const globalGateway = await startFakeGateway()
+    cleanups.push(() => cnGateway.close(), () => globalGateway.close())
+    const home = await mkdtemp(join(tmpdir(), 'urjarvis-region-pref-'))
+    cleanups.push(() => rm(home, { recursive: true, force: true }))
+
+    const firstCtx = new Context()
+    const firstCreds = firstCtx.plugin(LocalCredentialProvider, { path: join(home, 'credentials.yaml'), watch: false })
+    await firstCreds
+    const firstAccount = firstCtx.plugin(UrjarvisAccount, {
+      cnOrigin: cnGateway.origin,
+      globalOrigin: globalGateway.origin,
+      defaultRegion: 'auto',
+      allowLoopbackHttp: true,
+    })
+    await firstAccount
+    expect(await firstCtx.urjarvisAccount.setRegion('cn')).toMatchObject({
+      ok: true,
+      view: { status: 'signed-out', region: 'cn', origin: cnGateway.origin },
+    })
+    await firstAccount.dispose()
+    await firstCreds.dispose()
+
+    const secondCtx = new Context()
+    const secondCreds = secondCtx.plugin(LocalCredentialProvider, { path: join(home, 'credentials.yaml'), watch: false })
+    await secondCreds
+    const secondAccount = secondCtx.plugin(UrjarvisAccount, {
+      cnOrigin: cnGateway.origin,
+      globalOrigin: globalGateway.origin,
+      defaultRegion: 'auto',
+      allowLoopbackHttp: true,
+    })
+    await secondAccount
+    cleanups.push(async () => { await secondAccount.dispose(); await secondCreds.dispose() })
+    expect(await secondCtx.urjarvisAccount.getState()).toMatchObject({
+      status: 'signed-out',
+      region: 'cn',
+      origin: cnGateway.origin,
+    })
   })
 
   it('accepts only an HTTPS gateway origin, or loopback HTTP when allowed', () => {

@@ -14,9 +14,9 @@ import { credentialKey } from '@deepseek-ai/dsh-credentials'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import Schema from '@deepseek-ai/schemastery'
 import {
-  AccountGateway, billingUrl, ENTERPRISE_CODE, GatewayError, gatewayOrigin, INVITE_CODE, maskPhone, ORDER_ID,
-  publicOrder, readEnterprise, RECHARGE_MAX_YUAN, RECHARGE_MIN_YUAN, validOAuthProvider, validPassword, validPhone,
-  type GatewayRechargeResult, type GatewaySession,
+  AccountGateway, billingUrl, detectDefaultRegion, ENTERPRISE_CODE, GatewayError, gatewayOrigin, INVITE_CODE, maskPhone,
+  ORDER_ID, publicOrder, readEnterprise, RECHARGE_MAX_YUAN, RECHARGE_MIN_YUAN, validOAuthProvider, validPassword,
+  validPhone, type GatewayRechargeResult, type GatewaySession,
 } from './gateway.ts'
 import { startOAuthLoopback, type RunningOAuthLoopback } from './oauth.ts'
 import type {
@@ -42,6 +42,8 @@ declare module '@deepseek-ai/cordis' {
 
 /** Credential record storing the active session in this plugin's format. */
 const KEY = credentialKey('urjarvis-account', 'default')
+/** Credential record remembering the user's preferred cloud region across restarts while signed out. */
+const REGION_KEY = credentialKey('urjarvis-account', 'region')
 /** Longest delay `setTimeout` accepts. */
 const MAX_TIMER_DELAY_MS = 2_147_483_647
 
@@ -72,8 +74,8 @@ export interface Config {
   cnOrigin?: string
   /** Global URJARVIS gateway origin serving `/api/urjarvis` (OAuth 2.0 + PKCE) and `/v1/messages`. */
   globalOrigin?: string
-  /** Initial cloud region selected while signed out (`global` or `cn`). */
-  defaultRegion?: UrjarvisRegion
+  /** Initial cloud region selected while signed out (`auto` detects Mainland China vs Global from OS timezone/locale). */
+  defaultRegion?: UrjarvisRegion | 'auto'
   /** Web billing page for Global prepaid credit top-ups; defaults to `${globalOrigin}/billing`. */
   globalBillingUrl?: string
   /** Allow `http:` for a loopback origin during local development and tests. */
@@ -95,7 +97,7 @@ const Config: Schema<Config> = Schema.object({
   origin: Schema.string().default(''),
   cnOrigin: Schema.string().default(''),
   globalOrigin: Schema.string().default(''),
-  defaultRegion: Schema.union(['cn', 'global'] as const).default('global'),
+  defaultRegion: Schema.union(['auto', 'cn', 'global'] as const).default('auto'),
   globalBillingUrl: Schema.string().default(''),
   allowLoopbackHttp: Schema.boolean().default(false),
   requestTimeoutMs: Schema.number().min(1).max(120_000).default(15_000),
@@ -143,6 +145,12 @@ function readStored(payload: unknown, globalOrigin: string): StoredSession | und
   }
 }
 
+function readStoredRegion(payload: unknown): UrjarvisRegion | undefined {
+  if (typeof payload !== 'object' || payload === null) return undefined
+  const region = (payload as Record<string, unknown>).region
+  return region === 'cn' || region === 'global' ? region : undefined
+}
+
 /** Map a gateway failure to the code and text the interface shows. */
 function failure(error: unknown): { ok: false; code: UrjarvisAccountFailureCode; message: string } {
   if (error instanceof GatewayError) {
@@ -163,6 +171,7 @@ export class UrjarvisAccount extends TypertRemoteService {
   static Config = Config
 
   private readonly gateways: Readonly<Record<UrjarvisRegion, AccountGateway>>
+  private readonly configuredRegion: UrjarvisRegion | 'auto'
   private readonly globalBilling: string
   private readonly renewBefore: number
   private readonly renewRetry: number
@@ -194,7 +203,8 @@ export class UrjarvisAccount extends TypertRemoteService {
       cn: new AccountGateway({ origin: cnOrigin, timeoutMs: resolved.requestTimeoutMs }),
       global: new AccountGateway({ origin: globalOrigin, timeoutMs: resolved.requestTimeoutMs }),
     }
-    this.selectedRegion = resolved.defaultRegion
+    this.configuredRegion = resolved.defaultRegion
+    this.selectedRegion = resolved.defaultRegion === 'auto' ? detectDefaultRegion() : resolved.defaultRegion
     this.lastKnownOrigin = this.gateways[this.selectedRegion].origin
     this.globalBilling = resolved.globalBillingUrl.trim() === ''
       ? `${globalOrigin}/billing`
@@ -202,7 +212,7 @@ export class UrjarvisAccount extends TypertRemoteService {
     this.renewBefore = resolved.renewBeforeMs
     this.renewRetry = resolved.renewRetryMs
     this.oauthTimeout = resolved.oauthTimeoutMs
-    ctx.on('credentials/record-updated', (key) => { if (key === KEY) this.changed() })
+    ctx.on('credentials/record-updated', (key) => { if (key === KEY || key === REGION_KEY) this.changed() })
     ctx.on('urjarvis-account/sign-in-required', () => {
       this.signInRequestCount++
       for (const listener of this.requestListeners) listener()
@@ -237,7 +247,19 @@ export class UrjarvisAccount extends TypertRemoteService {
     }
   }
 
+  private async rememberRegion(region: UrjarvisRegion): Promise<void> {
+    await this.ctx.credentials.modifyRecord(REGION_KEY, () => Promise.resolve({ kind: 'grant', payload: { region } }))
+  }
+
   async [Service.init](): Promise<void> {
+    if (this.configuredRegion === 'auto') {
+      const savedRegionRecord = await this.ctx.credentials.readRecord(REGION_KEY)
+      const savedRegion = savedRegionRecord?.kind === 'grant' ? readStoredRegion(savedRegionRecord.payload) : undefined
+      if (savedRegion !== undefined) {
+        this.selectedRegion = savedRegion
+        this.lastKnownOrigin = this.gateways[savedRegion].origin
+      }
+    }
     const record = await this.ctx.credentials.readRecord(KEY)
     const stored = record !== undefined && record.kind === 'grant' ? readStored(record.payload, this.gateways.global.origin) : undefined
     if (stored === undefined) return
@@ -272,6 +294,11 @@ export class UrjarvisAccount extends TypertRemoteService {
       this.oauthFailure = undefined
       this.selectedRegion = region
       this.lastKnownOrigin = this.gateways[region].origin
+      try {
+        await this.rememberRegion(region)
+      } catch (error) {
+        return failure(error)
+      }
       this.changed()
     }
     return { ok: true, view: this.view(stored) }
@@ -729,6 +756,7 @@ export class UrjarvisAccount extends TypertRemoteService {
     this.selectedRegion = stored.region
     this.lastKnownOrigin = stored.origin
     await this.ctx.credentials.modifyRecord(KEY, () => Promise.resolve({ kind: 'grant', payload: stored }))
+    await this.rememberRegion(stored.region)
     this.schedule(stored)
     this.changed()
   }

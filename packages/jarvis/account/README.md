@@ -32,7 +32,7 @@ The Host plugin injects the credential store and registers `urjarvisAccount`; `@
 | `origin` | `''` | Single-origin override for local tests or self-hosted gateways; empty uses `cnOrigin` and `globalOrigin`. |
 | `cnOrigin` | `https://wukonai.cn` | Mainland China gateway origin serving `/api/urjarvis` and `/v1/messages`. |
 | `globalOrigin` | `https://wukonai.com` | Global gateway origin serving `/api/urjarvis` (OAuth 2.0 + PKCE) and `/v1/messages`. |
-| `defaultRegion` | `'global'` | Initial region while signed out (`'global'` or `'cn'`). |
+| `defaultRegion` | `'auto'` | Initial region while signed out (`'auto'` detects Mainland China vs Global from local timezone/locale and remembers manual switches, or pin `'global'` / `'cn'`). |
 | `globalBillingUrl` | `''` | Web billing URL for Global prepaid credit top-ups; defaults to `${globalOrigin}/billing`. |
 | `allowLoopbackHttp` | `false` | Allow `http:` for a loopback origin during local development and tests. |
 | `requestTimeoutMs` | `15000` | Deadline of each gateway HTTP request in milliseconds. |

@@ -90,14 +90,12 @@ jobs:
 
   macos-x64:
     name: Package macOS (Intel x64)
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Ensure Rosetta 2 is available
-        run: arch -x86_64 /usr/bin/true || sudo softwareupdate --install-rosetta --agree-to-license
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:

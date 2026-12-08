@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Conta na nuvem URJARVIS",
-    "description": "Login em nuvem de dupla região via OAuth 2.0 PKCE em wukonai.com e SMS telefônico em wukonai.cn."
+    "description": "Gerencia o login da conta URJARVIS Cloud, a cota de tokens e a associação corporativa."
   }
 }

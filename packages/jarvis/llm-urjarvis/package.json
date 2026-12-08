@@ -1,7 +1,7 @@
 {
   "name": "@urjarvis/dsh-llm-urjarvis",
   "description": "URJARVIS Cloud model route: connects signed-in dual-region URJARVIS accounts (wukonai.com and wukonai.cn) to /v1/messages while coexisting with BYOK providers",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

@@ -107,14 +107,15 @@ export function createElectronBuilderConfig(
   const productVersion = JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')).version
   const buildVersion = resolveDesktopBuildVersion(env, productVersion)
   const packaged = resolveDesktopBuildCommit(env)
-  // Product identity comes from src/jarvis-brand.ts (process-wide, not the packaging env).
-  const brand = activeDesktopBrand()
+  // Product identity comes from src/jarvis-brand.ts, respecting any edition/brand in the packaging env.
+  const brand = activeDesktopBrand({ ...process.env, ...env })
   return {
     appId,
     protocols: [{ name: brand.productName, schemes: [brand.protocolScheme] }],
     extraMetadata: {
       dshDesktopAppId: appId,
       dshDesktopUpdateChannel: update?.channel ?? 'nightly',
+      ...(brand.edition === undefined ? {} : { dshJarvisEdition: brand.edition }),
       ...(policy === undefined ? {} : { dshMandatoryUpdatePolicy: policy }),
       ...buildVersion === productVersion ? {} : { version: buildVersion },
       ...packaged === undefined ? {} : { dshBuildCommit: packaged.commit, dshBuildDirty: packaged.dirty },

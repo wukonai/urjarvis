@@ -16,9 +16,11 @@ import {
   desktopCopyright,
   desktopExecutableName,
   JARVIS_BRAND,
+  JARVIS_CN_BRAND,
   renameProduct,
   UPSTREAM_BRAND,
 } from '../src/jarvis-brand.ts'
+import { desktopJarvisEdition } from '../src/update-channel.ts'
 import { applyBrandHome } from '../src/jarvis-brand-environment.ts'
 import { OFFERED_BRAND_BUNDLES_FILE, offerBrandBundles } from '../src/jarvis-profile-bundles.ts'
 import { connectDesktopWelcome } from '../src/welcome-backend.ts'
@@ -52,8 +54,12 @@ describe('brand selection', () => {
     expect(activeDesktopBrand({ VITEST: 'true' })).toBe(UPSTREAM_BRAND)
     expect(activeDesktopBrand({ VITEST: 'true', JARVIS_BRAND: '' })).toBe(UPSTREAM_BRAND)
     expect(activeDesktopBrand({ VITEST: 'true', JARVIS_BRAND: 'jarvis' })).toBe(JARVIS_BRAND)
+    expect(activeDesktopBrand({ VITEST: 'true', JARVIS_BRAND: 'jarvis', URJARVIS_EDITION: 'cn' })).toBe(JARVIS_CN_BRAND)
+    expect(activeDesktopBrand({ VITEST: 'true', JARVIS_BRAND: 'jarvis-cn' })).toBe(JARVIS_CN_BRAND)
+    expect(activeDesktopBrand({ URJARVIS_EDITION: 'cn' })).toBe(JARVIS_CN_BRAND)
     expect(activeDesktopBrand({ JARVIS_BRAND: 'upstream' })).toBe(UPSTREAM_BRAND)
-    expect(() => activeDesktopBrand({ JARVIS_BRAND: 'deepseek' })).toThrow('JARVIS_BRAND must be "jarvis" or "upstream"')
+    expect(() => activeDesktopBrand({ JARVIS_BRAND: 'deepseek' })).toThrow('JARVIS_BRAND must be "jarvis", "jarvis-cn" or "upstream"')
+    expect(() => activeDesktopBrand({ JARVIS_BRAND: 'jarvis', URJARVIS_EDITION: 'auto' })).toThrow('URJARVIS_EDITION must be "cn" or "global"')
   })
 
   it('reads the process environment by default', () => {
@@ -77,6 +83,16 @@ describe('brand selection', () => {
     }
     expect(desktopCopyright(JARVIS_BRAND, 2026)).toBe('Copyright © 2026 WukonAI')
     expect(desktopCopyright(UPSTREAM_BRAND, 2026)).toBe('Copyright © 2026 ${productName}')
+    expect(JARVIS_BRAND.edition).toBe('global')
+    expect(JARVIS_CN_BRAND).toMatchObject({
+      edition: 'cn',
+      appId: 'cn.urjarvis.agent',
+      artifactPrefix: 'urjarvis-agent-cn',
+      updateOrigin: 'https://wukonai.cn',
+    })
+    expect(desktopJarvisEdition({ dshJarvisEdition: 'cn' }, {})).toBe('cn')
+    expect(desktopJarvisEdition({ dshJarvisEdition: 'global' }, {})).toBe('global')
+    expect(() => desktopJarvisEdition({ dshJarvisEdition: 'auto' }, {})).toThrow(/invalid packaged edition/u)
   })
 })
 
@@ -189,8 +205,13 @@ describe('packaging identity', () => {
     expect(config.protocols).toEqual([{ name: '贾维斯', schemes: ['urjarvis-agent'] }])
     expect(config.artifactName).toMatch(/^urjarvis-agent-\$\{version\}-\$\{os\}-\$\{arch\}/u)
     expect(metadata.author).toEqual({ name: 'WukonAI' })
+    expect(metadata.dshJarvisEdition).toBe('global')
     // Electron's app.name, user-data directory and single-instance lock; installer names still use productName.
     expect(metadata.productName).toBe('URJARVIS Agent')
+
+    const cnConfig = createElectronBuilderConfig({ ...env, DSH_DESKTOP_APP_ID: 'cn.urjarvis.agent', URJARVIS_EDITION: 'cn' }, platform, 'x64')
+    expect(cnConfig.artifactName).toMatch(/^urjarvis-agent-cn-\$\{version\}-\$\{os\}-\$\{arch\}/u)
+    expect(({ ...cnConfig.extraMetadata } as Readonly<Record<string, unknown>>).dshJarvisEdition).toBe('cn')
 
     const packager = new Packager({ projectDir: tmpdir() })
     const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as Record<string, unknown>
@@ -224,6 +245,7 @@ describe('packaging identity', () => {
     vi.stubEnv('JARVIS_BRAND', 'jarvis')
     const { localMacOSPackageEnvironment } = await import('../scripts/desktop-package-environment.mjs')
     expect(localMacOSPackageEnvironment({}).DSH_DESKTOP_APP_ID).toBe('com.wukonai.urjarvis')
+    expect(localMacOSPackageEnvironment({ URJARVIS_EDITION: 'cn' }).DSH_DESKTOP_APP_ID).toBe('cn.urjarvis.agent')
   })
 })
 
@@ -322,7 +344,15 @@ describe('profile, update feed and command ownership', () => {
 
   it('keeps the publisher update destination equal to the active brand in every selection', async () => {
     const { activeUpdateBrand } = await import('@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs')
-    for (const env of [{ JARVIS_BRAND: 'jarvis' }, { JARVIS_BRAND: 'upstream' }, { VITEST: 'true' }, {}]) {
+    for (const env of [
+      { JARVIS_BRAND: 'jarvis' },
+      { JARVIS_BRAND: 'jarvis', URJARVIS_EDITION: 'cn' },
+      { JARVIS_BRAND: 'jarvis-cn' },
+      { JARVIS_BRAND: 'upstream' },
+      { VITEST: 'true' },
+      {},
+      { URJARVIS_EDITION: 'cn' },
+    ]) {
       const { updateOrigin, updatePathPrefix } = activeDesktopBrand(env)
       expect(activeUpdateBrand(env)).toEqual({ updateOrigin, updatePathPrefix })
     }

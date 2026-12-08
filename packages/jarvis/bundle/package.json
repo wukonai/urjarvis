@@ -1,7 +1,7 @@
 {
   "name": "@urjarvis/dsh-jarvis-bundle",
   "description": "URJARVIS (贾维斯) profile bundle: the patch layer over dsh-base and dsh-web-app that applies the URJARVIS brand, enables BYOK model configuration, mounts URJARVIS workflow plugins and turns off telemetry",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

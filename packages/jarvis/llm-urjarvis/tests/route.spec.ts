@@ -1,4 +1,4 @@
-/** The URJARVIS Cloud model route against a loopback gateway, verifying dual-region routing and BYOK coexistence. */
+/** The URJARVIS Cloud model route against a loopback gateway, verifying edition-locked routing and BYOK coexistence. */
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -28,7 +28,7 @@ async function bench(saved: Selection = { provider: 'urjarvis', model: 'urjarvis
   let current = saved
   const saveSelection = vi.fn((next: Selection) => { current = next; return Promise.resolve() })
   ctx.provide('agentDefaultModel', { currentSelection: () => current, saveSelection } as never)
-  await ctx.plugin(UrjarvisAccount, { origin: fake.origin, allowLoopbackHttp: true })
+  await ctx.plugin(UrjarvisAccount, { origin: fake.origin, region: 'cn', allowLoopbackHttp: true })
   const updates: string[] = []
   ctx.on('llm/models-updated', (provider: string) => { updates.push(provider) })
   await ctx.plugin(Route, {})

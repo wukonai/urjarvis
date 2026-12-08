@@ -1,7 +1,7 @@
 {
   "name": "@urjarvis/dsh-account",
   "description": "URJARVIS dual-region cloud account: Mainland China SMS/phone sign-in (wukonai.cn) and Global OAuth 2.0 PKCE sign-in with Google, Microsoft, and Apple (wukonai.com)",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

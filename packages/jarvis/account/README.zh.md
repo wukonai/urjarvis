@@ -1,5 +1,5 @@
 ---
-description: "贾维斯双区云端账号：国际区 OAuth 2.0 + PKCE 登录（wukonai.com 的 Google、Microsoft、Apple）与中国大陆短信手机号登录（wukonai.cn），启动零强制弹窗。"
+description: "贾维斯分版本隔离云端账号：独立的国际版 OAuth 2.0 + PKCE 登录（wukonai.com）与中国大陆版短信手机号登录（wukonai.cn），启动零强制弹窗。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本插件提供 `urjarvisAccount` 服务，在不向开源二进制内置任何 OAuth 客户端密钥的前提下连接双区贾维斯云网关：国际区（`https://wukonai.com`，支持 Google、Microsoft、Apple 的 OAuth 2.0 + PKCE 浏览器登录，严格采用预充值额度制且不提供免费试用）与中国大陆区（`https://wukonai.cn`，支持手机号密码登录、短信验证注册与改密、人民币扫码充值与企业邀请码加入）。启动时绝不强制弹出登录框，本地工作区与 BYOK 自有密钥可立即使用。
+本插件提供 `urjarvisAccount` 服务，在不向开源二进制内置任何 OAuth 客户端密钥的前提下按发行版本（`URJARVIS_EDITION`）严格隔离连接贾维斯云网关：国际版（`https://wukonai.com`，支持 Google、Microsoft、Apple 的 OAuth 2.0 + PKCE 浏览器登录，严格采用预充值额度制且不提供免费试用）与中国大陆版（`https://wukonai.cn`，支持手机号密码登录、短信验证注册与改密、人民币扫码充值与企业邀请码加入）。启动时绝不强制弹出登录框，本地工作区与 BYOK 自有密钥可立即使用。
 
 ## 目录
 
@@ -32,7 +32,7 @@ Host 插件注入凭据存储并注册 `urjarvisAccount`；`@urjarvis/dsh-jarvis
 | `origin` | `''` | 本地测试或自托管单网关部署的单 origin 覆盖项；为空时分别使用 `cnOrigin` 与 `globalOrigin`。 |
 | `cnOrigin` | `https://wukonai.cn` | 提供 `/api/urjarvis` 与 `/v1/messages` 的中国大陆网关 origin。 |
 | `globalOrigin` | `https://wukonai.com` | 提供 `/api/urjarvis`（OAuth 2.0 + PKCE）与 `/v1/messages` 的国际网关 origin。 |
-| `defaultRegion` | `'auto'` | 未登录时的初始服务区域（`'auto'` 根据本机时区与语言自动识别中国大陆或国际区并记住手动切换，也可固定为 `'global'` 或 `'cn'`）。 |
+| `region` | `undefined` | 锁定的发行版本（`'global'` 或 `'cn'`）；默认读取安装包封入的 `URJARVIS_EDITION`，未设置时取 `'global'`。 |
 | `globalBillingUrl` | `''` | 国际区预充值额度管理网页地址；默认取 `${globalOrigin}/billing`。 |
 | `allowLoopbackHttp` | `false` | 本地开发与测试期间允许回环地址使用 `http:`。 |
 | `requestTimeoutMs` | `15000` | 每次网关 HTTP 请求的超时时间（毫秒）。 |
@@ -40,7 +40,7 @@ Host 插件注入凭据存储并注册 `urjarvisAccount`；`@urjarvis/dsh-jarvis
 | `renewRetryMs` | `60000` | 无法连上网关时重试续期前的等待毫秒数。 |
 | `oauthTimeoutMs` | `300000` | 本地回环 OAuth 回调监听器保持等待的最大毫秒数。 |
 
-Remote 方法包括 `getState`、`setRegion`、`startOAuth`、`cancelOAuth`、`signIn`、`register`、`sendSmsCode`、`resetPassword`、`changePassword`、`joinEnterprise`、`refresh`、`recharge`、`rechargeStatus` 与 `signOut`，外加 `watch` 与 `signInRequests` 流。Host 插件调用 `requestCredential` 获取单次请求的 Bearer 请求头，并调用 `modelCatalog` 读取当前区域的模型目录。
+Remote 方法包括 `getState`、`startOAuth`、`cancelOAuth`、`signIn`、`register`、`sendSmsCode`、`resetPassword`、`changePassword`、`joinEnterprise`、`refresh`、`recharge`、`rechargeStatus` 与 `signOut`，外加 `watch` 与 `signInRequests` 流。Host 插件调用 `requestCredential` 获取单次请求的 Bearer 请求头，并调用 `modelCatalog` 读取锁定版本的模型目录。
 
 -----
 
@@ -61,7 +61,7 @@ Remote 方法包括 `getState`、`setRegion`、`startOAuth`、`cancelOAuth`、`s
 - `src/gateway.ts` 封装双区 `/api/urjarvis/*` 请求，并将拒绝响应转换为带错误码的 `GatewayError`。
 - `src/oauth.ts` 生成 PKCE 校验对并运行临时 `127.0.0.1` 回调 HTTP 服务，负责严格 `state` 校验与自动释放。
 - `src/index.ts` 保存携带 `region` 与 `origin` 的版本化会话记录（`urjarvis-account/default`），到期前自动续期，并在退出登录或收到 HTTP 401 时中止 `revoked` 信号。
-- `src/client/` 提供支持区域切换的登录对话框、侧边栏账号入口与账号设置页，内置八语种界面文案（`src/client/locales.ts`）。
+- `src/client/` 提供按发行版本锁定的登录对话框、侧边栏账号入口与账号设置页，内置八语种界面文案（`src/client/locales.ts`），绝不跨版本展示另一区网关或区域切换开关。
 
 -----
 
@@ -78,7 +78,7 @@ Remote 方法包括 `getState`、`setRegion`、`startOAuth`、`cancelOAuth`、`s
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **同一时刻仅保持一个云端会话。** 登录国际区会替换已保存的中国大陆会话（反之亦然），而 BYOK 自有密钥提供方不受云端登录状态影响始终可用。
+- **发行版本严格隔离。** 每个安装包在构建时封死为 `'global'`（`wukonai.com`）或 `'cn'`（`wukonai.cn`），以 `edition_locked` 拒绝跨版本 RPC 请求并丢弃异区会话缓存；BYOK 自有密钥提供方不受云端登录状态影响始终可用。
 - **国际区通过外部网页充值。** 国际区账号在系统浏览器打开 `wukonai.com/billing` 管理预充值额度，不使用应用内人民币扫码充值弹窗。
 
 -----
@@ -86,4 +86,4 @@ Remote 方法包括 `getState`、`setRegion`、`startOAuth`、`cancelOAuth`、`s
 <a id="dev-note"></a>
 ### 开发备注
 
-`tests/fake-gateway.ts` 在回环端口上同时模拟中国大陆手机号短信路由与国际区 `/api/urjarvis/oauth/exchange`。`tests/account.spec.ts`、`tests/gateway.spec.ts`、`tests/membership.spec.ts` 与 `tests/client.spec.tsx` 覆盖 PKCE 置换、state 不匹配拒绝、零弹窗启动、人民币充值轮询、企业邀请码与双区切换。
+`tests/fake-gateway.ts` 在回环端口上同时模拟中国大陆手机号短信路由与国际区 `/api/urjarvis/oauth/exchange`。`tests/account.spec.ts`、`tests/gateway.spec.ts`、`tests/membership.spec.ts` 与 `tests/client.spec.tsx` 覆盖 PKCE 置换、state 不匹配拒绝、零弹窗启动、人民币充值轮询、企业邀请码与跨版本隔离。

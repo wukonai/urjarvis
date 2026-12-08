@@ -18,7 +18,7 @@ export type AccountOverlayInjected = {
   operations: AccountOperations
   dialogs: Pick<AccountStore, 'showLogin' | 'clearNotice' | 'showRecharge' | 'clearRecharge' | 'showPassword' | 'passwordChanged'>
   tracker: RechargeTracker
-  /** Active locale id, for number formatting and default region selection. */
+  /** Active locale id, for number formatting. */
   locale: () => string
   hooks: { account: ObservableSnapshot<AccountSnapshot> }
 }
@@ -48,7 +48,7 @@ export function AccountOverlay({ useAccount, operations, dialogs, tracker, local
   const maskedPhone = view?.phone ?? ''
   return <>
     {notice !== undefined && <Toast key={notice.id} text={t(NOTICE_TEXT[notice.kind])} onDone={() => { dialogs.clearNotice(notice.id) }} />}
-    {loginVisible && <SignInDialog view={view} locale={locale} operations={operations} close={() => { dialogs.showLogin(false) }} t={t} />}
+    {loginVisible && <SignInDialog view={view} operations={operations} close={() => { dialogs.showLogin(false) }} t={t} />}
     {rechargeVisible && <RechargeDialog order={order} operations={operations} tracker={tracker} locale={locale} t={t}
       dismissOrder={() => { dialogs.clearRecharge() }} close={() => { dialogs.showRecharge(false) }} />}
     {passwordVisible && <PasswordDialog maskedPhone={maskedPhone} operations={operations} t={t}

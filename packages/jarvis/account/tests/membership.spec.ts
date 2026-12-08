@@ -26,7 +26,7 @@ async function start(fake: FakeGateway, home: string, signIn = true) {
   const events: string[] = []
   ctx.on('urjarvis-account/signed-in', () => { events.push('signed-in') })
   ctx.on('urjarvis-account/signed-out', () => { events.push('signed-out') })
-  const account = ctx.plugin(UrjarvisAccount, { origin: fake.origin, allowLoopbackHttp: true })
+  const account = ctx.plugin(UrjarvisAccount, { origin: fake.origin, allowLoopbackHttp: true, region: 'cn' })
   await account
   const stop = async () => { await account.dispose(); await credentials.dispose() }
   if (signIn) await ctx.urjarvisAccount.signIn(PHONE, PASSWORD)

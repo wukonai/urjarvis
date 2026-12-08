@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Облачный аккаунт URJARVIS",
-    "description": "Двухрегиональный вход в облако через OAuth 2.0 PKCE на wukonai.com и телефонный SMS на wukonai.cn."
+    "description": "Управляет входом в URJARVIS Cloud, квотой токенов и корпоративным членством."
   }
 }

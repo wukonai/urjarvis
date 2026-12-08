@@ -1,7 +1,8 @@
 /**
- * The URJARVIS dual-region sign-in dialog:
- * - Global (`wukonai.com`): OAuth 2.0 + PKCE browser sign-in with Google, Microsoft, and Apple (prepaid credits only, no free trial).
- * - Mainland China (`wukonai.cn`): phone/password sign-in, SMS registration, and password reset.
+ * The URJARVIS sign-in dialog, strictly scoped to the installer's locked distribution edition:
+ * - Mainland China edition (`cn`): phone/password sign-in, SMS registration, and password reset ONLY.
+ * - Global edition (`global`): OAuth 2.0 + PKCE browser sign-in with Google, Microsoft, and Apple ONLY.
+ * Neither edition renders a cross-region switcher or exposes the other edition's login surface.
  */
 import { useEffect, useState, type FormEvent } from 'react'
 import { Button, IconCloseOutlineRegular, IconLoadingOutlineRegular, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -34,15 +35,6 @@ export function openExternalUrl(url: string): void {
 }
 
 /**
- * Resolve the default sign-in region from the active UI locale when the user has not explicitly picked one yet.
- * @param locale - active locale identifier (e.g. `zh`, `en`).
- * @returns `cn` for Chinese locales, `global` otherwise.
- */
-export function defaultRegionForLocale(locale?: string): UrjarvisRegion {
-  return locale !== undefined && /^zh(?:-|$)/iu.test(locale) ? 'cn' : 'global'
-}
-
-/**
  * The text for one failed outcome.
  * @param code - failure code from the Host.
  * @param message - the gateway's own text for `rejected`, or the invalid field for `invalid-input`.
@@ -54,7 +46,7 @@ export function failureText(code: UrjarvisAccountFailureCode, message: string, t
     case 'invalid-input': {
       const keys: Record<string, AccountKey> = {
         phone: 'error.phone', sms: 'error.sms', amount: 'error.amount', order: 'error.order', invite: 'error.invite',
-        phoneMismatch: 'error.phoneMismatch', enterprise: 'error.enterprise', oauthProvider: 'error.failed', region: 'error.failed',
+        phoneMismatch: 'error.phoneMismatch', enterprise: 'error.enterprise', oauthProvider: 'error.failed',
       }
       return t(keys[message] ?? 'error.password')
     }
@@ -78,24 +70,20 @@ export interface SignInDialogProps {
   close: () => void
   /** Localized copy accessor. */
   t: Translate
-  /** Latest Host account view, used for OAuth pending/error status. */
+  /** Latest Host account view; its `region` determines the single locked login surface shown. */
   view?: UrjarvisAccountView | undefined
-  /** Active UI locale code; defaults Chinese locales to Mainland China (`cn`) and others to Global (`global`). */
-  locale?: (() => string) | undefined
-  /** Optional explicit initial region override. */
-  initialRegion?: UrjarvisRegion | undefined
+  /** Explicit locked edition override used in isolated component tests when `view` is omitted. */
+  edition?: UrjarvisRegion | undefined
 }
 
 /**
- * Sign in via Global OAuth (`wukonai.com`) or Mainland China phone/SMS (`wukonai.cn`).
+ * Render the single locked sign-in surface for this URJARVIS edition (`cn` phone/SMS or `global` OAuth).
  * Closing keeps the app usable signed out with local workspaces and BYOK models.
- * @param props - account operations, optional view/locale, copy, and close callback.
+ * @param props - account operations, Host view, copy, and close callback.
  * @returns the dialog.
  */
-export function SignInDialog({ operations, close, t, view, locale, initialRegion }: SignInDialogProps) {
-  const [region, setRegion] = useState<UrjarvisRegion>(() =>
-    initialRegion ?? (view?.oauthPending !== undefined ? 'global' : defaultRegionForLocale(locale?.())),
-  )
+export function SignInDialog({ operations, close, t, view, edition }: SignInDialogProps) {
+  const region: UrjarvisRegion = edition ?? view?.region ?? 'global'
   const [mode, setMode] = useState<Mode>('signIn')
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
@@ -116,14 +104,6 @@ export function SignInDialog({ operations, close, t, view, locale, initialRegion
   const activeError = error ?? (region === 'global' && view?.oauthError !== undefined
     ? failureText(view.oauthError.code, view.oauthError.message, t)
     : undefined)
-
-  const switchRegion = (next: UrjarvisRegion) => {
-    if (busy || next === region) return
-    setRegion(next)
-    setError(undefined)
-    setNotice(undefined)
-    void operations.setRegion(next)
-  }
 
   const switchMode = (next: Mode) => {
     setMode(next)
@@ -212,28 +192,6 @@ export function SignInDialog({ operations, close, t, view, locale, initialRegion
         <button type="button" className={clsx(css.close)} aria-label={t('action.close')} disabled={busy} onClick={dismiss}>
           <IconCloseOutlineRegular size={14} />
         </button>
-      </div>
-      <div className={clsx(css.regionRow)}>
-        <div className={clsx(css.regionTabs)} role="group" aria-label={t('region.label')}>
-          <button
-            type="button"
-            className={clsx(css.regionTab)}
-            aria-pressed={region === 'global'}
-            disabled={busy}
-            onClick={() => { switchRegion('global') }}
-          >
-            {t('region.global')}
-          </button>
-          <button
-            type="button"
-            className={clsx(css.regionTab)}
-            aria-pressed={region === 'cn'}
-            disabled={busy}
-            onClick={() => { switchRegion('cn') }}
-          >
-            {t('region.cn')}
-          </button>
-        </div>
       </div>
       <p className={clsx(css.description)}>{description}</p>
       {region === 'global'

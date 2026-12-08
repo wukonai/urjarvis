@@ -201,6 +201,7 @@ interface DesktopPackageInvocation {
   readonly unsigned: boolean
   readonly skipNotarization: boolean
   readonly check: boolean
+  readonly reusePrepared: boolean
   /** Build identifier to publish under, when this build does not publish the product version. */
   readonly requestedBuildVersion: string | undefined
 }
@@ -234,6 +235,7 @@ export function parseDesktopPackageInvocation(
       unsigned: { type: 'boolean', default: false },
       'skip-notarization': { type: 'boolean', default: false },
       check: { type: 'boolean', default: false },
+      'reuse-prepared': { type: 'boolean', default: false },
       'build-version': { type: 'string' },
     },
   })
@@ -254,6 +256,7 @@ export function parseDesktopPackageInvocation(
     unsigned: values.unsigned,
     skipNotarization: values['skip-notarization'],
     check: values.check,
+    reusePrepared: values['reuse-prepared'],
     requestedBuildVersion,
   }
 }
@@ -403,7 +406,7 @@ async function main(): Promise<void> {
   if (success && target.platform === 'darwin' && !invocation.directory && !invocation.prepareOnly) {
     const paths = desktopTargetBuildPaths(target.name, environment)
     const output = desktopArtifactOutput(paths, invocation)
-    const filename = `${activeDesktopBrand().artifactPrefix}-${buildVersion}-mac-${target.arch}${output.suffix}.dmg`
+    const filename = `${activeDesktopBrand(environment).artifactPrefix}-${buildVersion}-mac-${target.arch}${output.suffix}.dmg`
     console.log(`DMG: ${join(output.directory, filename)}`)
   }
 }
@@ -479,57 +482,59 @@ export async function packageTarget(
         { cwd: APP_ROOT, env: electronBuilderEnv, timeoutMs: 60_000 })
     })
   }
-  await execute(invocation.unsigned ? ['run', 'build', '--profile', 'local'] : ['run', 'build:official'], buildEnv, REPOSITORY_ROOT)
-  let preparationFailure: { error: unknown } | undefined
-  const executePreparation = async (args: readonly string[], env: NodeJS.ProcessEnv, cwd?: string): Promise<void> => {
-    if (preparationFailure !== undefined) throw preparationFailure.error
-    try { await execute(args, env, cwd) }
-    catch (error) { preparationFailure ??= { error }; throw error }
+  if (!invocation.reusePrepared) {
+    await execute(invocation.unsigned ? ['run', 'build', '--profile', 'local'] : ['run', 'build:official'], buildEnv, REPOSITORY_ROOT)
+    let preparationFailure: { error: unknown } | undefined
+    const executePreparation = async (args: readonly string[], env: NodeJS.ProcessEnv, cwd?: string): Promise<void> => {
+      if (preparationFailure !== undefined) throw preparationFailure.error
+      try { await execute(args, env, cwd) }
+      catch (error) { preparationFailure ??= { error }; throw error }
+    }
+    const pack = async (): Promise<void> => {
+      await executePreparation([
+        ...(invocation.unsigned
+          ? ['exec', 'tsx', 'apps/desktop/scripts/pack-local-packages.ts']
+          : ['run', 'release:pack', '--family', 'dsh']),
+        '--out', buildPaths.packedDsh, ...packArguments,
+      ], buildEnv, REPOSITORY_ROOT)
+      await executePreparation([
+        '--dir',
+        'apps/desktop-host',
+        'pack',
+        '--pack-destination',
+        buildPaths.packedDsh,
+      ], buildEnv, REPOSITORY_ROOT)
+      // The private Desktop Host depends on the URJARVIS workspace packages, which are not npm releases.
+      await executePreparation([
+        '--filter', '@urjarvis/*', '--fail-if-no-match', 'pack', '--recursive',
+        '--workspace-concurrency', String(packConcurrency), '--pack-destination', buildPaths.packedDsh,
+      ], buildEnv, REPOSITORY_ROOT)
+      await executePreparation(['run', 'release:pack', '--family', 'vendor', '--out', buildPaths.packedVendor, ...packArguments], buildEnv, REPOSITORY_ROOT)
+      rmSync(buildPaths.packedLandlock, { recursive: true, force: true })
+      mkdirSync(buildPaths.packedLandlock, { recursive: true })
+      await executePreparation(['--dir', 'native/system', 'run', 'build:ts'], buildEnv, REPOSITORY_ROOT)
+      await executePreparation([
+        '--dir',
+        'native/system/packages/entry',
+        'pack',
+        '--pack-destination',
+        buildPaths.packedLandlock,
+      ], buildEnv, REPOSITORY_ROOT)
+    }
+    const prepareRuntime = () => executePreparation(
+      ['run', 'prepare:runtime', ...(signPrimaryRuntime ? ['--defer-primary-runtime-smoke'] : [])], downloadEnv)
+    if (target.platform === 'win32') {
+      const results = await Promise.allSettled([pack(), prepareRuntime()])
+      for (const result of results) if (result.status === 'rejected') throw result.reason
+    } else {
+      await pack()
+      await prepareRuntime()
+    }
+    if (signPrimaryRuntime) await execute(['run', 'sign:primary-runtime'], electronBuilderEnv)
+    await execute(['run', 'prepare:packages'], targetEnv)
+    await execute(['run', 'prepare:dsh', ...(signPrimaryRuntime ? ['--defer-runtime-smoke'] : [])], downloadEnv)
+    if (signPrimaryRuntime) await execute(['run', 'sign:primary-runtime', '--dsh'], electronBuilderEnv)
   }
-  const pack = async (): Promise<void> => {
-    await executePreparation([
-      ...(invocation.unsigned
-        ? ['exec', 'tsx', 'apps/desktop/scripts/pack-local-packages.ts']
-        : ['run', 'release:pack', '--family', 'dsh']),
-      '--out', buildPaths.packedDsh, ...packArguments,
-    ], buildEnv, REPOSITORY_ROOT)
-    await executePreparation([
-      '--dir',
-      'apps/desktop-host',
-      'pack',
-      '--pack-destination',
-      buildPaths.packedDsh,
-    ], buildEnv, REPOSITORY_ROOT)
-    // The private Desktop Host depends on the URJARVIS workspace packages, which are not npm releases.
-    await executePreparation([
-      '--filter', '@urjarvis/*', '--fail-if-no-match', 'pack', '--recursive',
-      '--workspace-concurrency', String(packConcurrency), '--pack-destination', buildPaths.packedDsh,
-    ], buildEnv, REPOSITORY_ROOT)
-    await executePreparation(['run', 'release:pack', '--family', 'vendor', '--out', buildPaths.packedVendor, ...packArguments], buildEnv, REPOSITORY_ROOT)
-    rmSync(buildPaths.packedLandlock, { recursive: true, force: true })
-    mkdirSync(buildPaths.packedLandlock, { recursive: true })
-    await executePreparation(['--dir', 'native/system', 'run', 'build:ts'], buildEnv, REPOSITORY_ROOT)
-    await executePreparation([
-      '--dir',
-      'native/system/packages/entry',
-      'pack',
-      '--pack-destination',
-      buildPaths.packedLandlock,
-    ], buildEnv, REPOSITORY_ROOT)
-  }
-  const prepareRuntime = () => executePreparation(
-    ['run', 'prepare:runtime', ...(signPrimaryRuntime ? ['--defer-primary-runtime-smoke'] : [])], downloadEnv)
-  if (target.platform === 'win32') {
-    const results = await Promise.allSettled([pack(), prepareRuntime()])
-    for (const result of results) if (result.status === 'rejected') throw result.reason
-  } else {
-    await pack()
-    await prepareRuntime()
-  }
-  if (signPrimaryRuntime) await execute(['run', 'sign:primary-runtime'], electronBuilderEnv)
-  await execute(['run', 'prepare:packages'], targetEnv)
-  await execute(['run', 'prepare:dsh', ...(signPrimaryRuntime ? ['--defer-runtime-smoke'] : [])], downloadEnv)
-  if (signPrimaryRuntime) await execute(['run', 'sign:primary-runtime', '--dsh'], electronBuilderEnv)
   if (invocation.prepareOnly) return
   const buildMacArtifact = (artifact: DesktopPrepackagedArtifact) => execute(
     desktopElectronBuilderArguments(target, false, artifact), artifact.format === 'zip'

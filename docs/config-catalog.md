@@ -5394,19 +5394,19 @@ export interface Config {
 ## `@urjarvis/dsh-account`
 
 - `inject`: `credentials`
-- `source`: [`packages/jarvis/account/src/index.ts:68`](../packages/jarvis/account/src/index.ts)
+- `source`: [`packages/jarvis/account/src/index.ts:70`](../packages/jarvis/account/src/index.ts)
 
 ```ts config-catalog
-/** Dual-region deployment configuration. */
+/** Single-edition deployment configuration (`cn` for Mainland China, `global` for Global). */
 export interface Config {
-  /** Single-origin override used by local tests or self-hosted single-gateway deployments; empty uses region origins. */
+  /** Single-origin override used by local tests or self-hosted single-gateway deployments; empty uses edition origin. */
   origin?: string
   /** Mainland China URJARVIS gateway origin serving `/api/urjarvis` and `/v1/messages`. */
   cnOrigin?: string
   /** Global URJARVIS gateway origin serving `/api/urjarvis` (OAuth 2.0 + PKCE) and `/v1/messages`. */
   globalOrigin?: string
-  /** Initial cloud region selected while signed out (`global` or `cn`). */
-  defaultRegion?: UrjarvisRegion
+  /** Locked cloud edition (`cn` or `global`); omitted reads `URJARVIS_EDITION` (defaulting to `global`). */
+  region?: UrjarvisRegion
   /** Web billing page for Global prepaid credit top-ups; defaults to `${globalOrigin}/billing`. */
   globalBillingUrl?: string
   /** Allow `http:` for a loopback origin during local development and tests. */

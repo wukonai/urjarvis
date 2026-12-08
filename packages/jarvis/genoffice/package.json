@@ -1,7 +1,7 @@
 {
   "name": "@urjarvis/dsh-genoffice",
   "description": "URJARVIS (贾维斯) Office engine: GenOffice's own tools for docx, xlsx and pptx, served on this computer from a bundled pack through DeepSeek Harness's MCP manager",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

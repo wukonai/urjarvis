@@ -1,7 +1,7 @@
 {
   "name": "@urjarvis/dsh-browser-urjarvis",
   "description": "URJARVIS (贾维斯) browser tools: DeepSeek Harness's Playwright provider on the computer's own Edge or Chrome, so no browser is downloaded",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

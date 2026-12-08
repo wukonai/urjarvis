@@ -2,7 +2,7 @@
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type {
   UrjarvisAccountOutcome, UrjarvisAccountView, UrjarvisActionOutcome, UrjarvisOAuthProvider, UrjarvisOAuthStartOutcome,
-  UrjarvisRechargeOrder, UrjarvisRechargeOutcome, UrjarvisRegion, UrjarvisSmsScene,
+  UrjarvisRechargeOrder, UrjarvisRechargeOutcome, UrjarvisSmsScene,
 } from '../types.ts'
 
 /** A passing notice the account launcher shows as a toast. */
@@ -38,7 +38,6 @@ export type RemoteCall<T> = Promise<{ ok: true; value: T } | { ok: false; error:
 
 /** The generated `urjarvisAccount` client methods this interface calls. */
 export interface UrjarvisAccountRemote {
-  setRegion(region: UrjarvisRegion): RemoteCall<UrjarvisAccountOutcome>
   startOAuth(provider: UrjarvisOAuthProvider): RemoteCall<UrjarvisOAuthStartOutcome>
   cancelOAuth(): RemoteCall<UrjarvisAccountView>
   signIn(phone: string, password: string): RemoteCall<UrjarvisAccountOutcome>
@@ -55,7 +54,6 @@ export interface UrjarvisAccountRemote {
 
 /** Account operations offered to the sign-in overlay and the settings page. */
 export interface AccountOperations {
-  setRegion: (region: UrjarvisRegion) => Promise<UrjarvisAccountOutcome>
   startOAuth: (provider: UrjarvisOAuthProvider) => Promise<UrjarvisOAuthStartOutcome>
   cancelOAuth: () => Promise<UrjarvisAccountView | undefined>
   signIn: (phone: string, password: string) => Promise<UrjarvisAccountOutcome>
@@ -238,7 +236,6 @@ export function accountOperations(remote: UrjarvisAccountRemote, store: AccountS
     return outcome
   }
   return {
-    setRegion: async region => published(await reach(() => remote.setRegion(region))),
     startOAuth: async provider => published(await reach(() => remote.startOAuth(provider))),
     cancelOAuth: async () => {
       try {

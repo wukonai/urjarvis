@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "URJARVIS-Cloud-Konto",
-    "description": "Dual-Region-Cloud-Anmeldung per OAuth 2.0 PKCE auf wukonai.com und Telefon-SMS auf wukonai.cn."
+    "description": "Verwaltet URJARVIS-Cloud-Anmeldung, Token-Kontingent und Unternehmensmitgliedschaft."
   }
 }

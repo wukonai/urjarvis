@@ -1,7 +1,7 @@
 {
   "name": "@urjarvis/dsh-remote-workers",
   "description": "URJARVIS (贾维斯) cross-computer dispatch: pairs computers over the local network or the user's own overlay network, sends them tasks, and, once its user turns accepting on, runs their tasks as Sessions in new worktrees",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

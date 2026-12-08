@@ -3,26 +3,26 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/jarvis/account/README.md
 /:
-  en: 974c962f16b23e3f
-  zh: 0bfa0158f9038a24
+  en: 497f1b73bd9743ed
+  zh: 6565f52e23cfd895
 /urjarvis-dsh-account:
   en: 143b3789c3b28e20
   zh: 032311ce9844545f
 /urjarvis-dsh-account/summary:
-  en: b9c8b435c2953ccc
-  zh: a614c7da8d13bd88
+  en: 49e7db1f5a10b1bb
+  zh: abf22f34dd646925
 /urjarvis-dsh-account/table-of-contents:
   en: 18795db00c73d417
   zh: 4d07e53bdd0790c5
 /urjarvis-dsh-account/use-this-package:
-  en: daa163d6d819ffd9
-  zh: e27b9bd40267934b
+  en: 0c34ffb91692800b
+  zh: caa6118a1c461f9b
 /urjarvis-dsh-account/gateway-oauth-2-0-pkce-protocol:
   en: 939df2e835db47b6
   zh: dae592af8289c635
 /urjarvis-dsh-account/understand-the-implementation:
-  en: b5bcac19d341218b
-  zh: bdaf9d8700c79179
+  en: c0b8a06ff6f74c83
+  zh: 13ad554a2104d4f3
 /urjarvis-dsh-account/model-experience:
   en: 245f9cef406d73a9
   zh: f36bc63e302c539b
@@ -30,8 +30,8 @@
   en: 330de7b6eeb86068
   zh: 5d9522e2aeeb6045
 /urjarvis-dsh-account/known-limitations-and-deferred-work:
-  en: b905e62c7c512ef6
-  zh: 2c2b035b4834e038
+  en: 2860430749c0cbda
+  zh: a7a33099cddff5a6
 /urjarvis-dsh-account/known-limitations-and-deferred-work/dev-note:
-  en: 25a1fe2ec481ace0
-  zh: 102a7e08b28b4615
+  en: 6735dc6a36fce31c
+  zh: d9df29a05e41d5bd

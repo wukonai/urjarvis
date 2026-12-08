@@ -1,7 +1,7 @@
 {
   "name": "@urjarvis/dsh-task-intake",
   "description": "URJARVIS (贾维斯) task intake: an Issues page that lists the open GitHub issues of a Workspace's repository and starts a Session on one with a new worktree branch named after the issue and a drafted first message",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

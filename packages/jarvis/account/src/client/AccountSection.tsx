@@ -126,7 +126,6 @@ export function AccountSection({ useAccount, operations, dialogs, tracker, local
   )
   const isGlobal = view.region === 'global'
   const enterprise = view.accountKind !== undefined && view.accountKind !== 'personal'
-  const regionBadge = isGlobal ? t('region.global') : t('region.cn')
   const planText = enterprise ? t('plan.enterprise') : t('plan.personal')
   const refresh = async () => {
     setBusy(true)
@@ -143,7 +142,7 @@ export function AccountSection({ useAccount, operations, dialogs, tracker, local
           <span className={clsx(css.avatar)}><IconUserOutlineMedium size={16} /></span>
           <div className={clsx(css.identityCopy)}>
             <span className={clsx(css.name)}>{accountIdentityLabel(view)}</span>
-            <span className={clsx(css.status)} role="status">{`${planText} · ${regionBadge}`}</span>
+            <span className={clsx(css.status)} role="status">{planText}</span>
           </div>
         </div>
       </div>

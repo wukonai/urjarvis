@@ -7,7 +7,7 @@ import { AccountOverlay } from '../src/client/AccountOverlay.tsx'
 import { AccountSection } from '../src/client/AccountSection.tsx'
 import { RechargeDialog } from '../src/client/RechargeDialog.tsx'
 import { RECHARGE_FOLLOW_MS, rechargeDelay, rechargeTracker, type RechargeClock } from '../src/client/recharge.ts'
-import type { UrjarvisOAuthProvider, UrjarvisRechargeOrder, UrjarvisRegion } from '../src/types.ts'
+import type { UrjarvisOAuthProvider, UrjarvisRechargeOrder } from '../src/types.ts'
 import { failureText, SignInDialog } from '../src/client/SignInDialog.tsx'
 import { PasswordDialog } from '../src/client/PasswordDialog.tsx'
 import { zh, en } from '../src/client/locales.ts'
@@ -57,7 +57,6 @@ const idleTracker = () => ({
 
 function operations(overrides: Partial<AccountOperations> = {}): AccountOperations {
   return {
-    setRegion: vi.fn((region: UrjarvisRegion) => Promise.resolve({ ok: true as const, view: { ...SIGNED_OUT, region, origin: region === 'global' ? 'https://wukonai.com' : 'https://wukonai.cn' } })),
     startOAuth: vi.fn((provider: UrjarvisOAuthProvider) => Promise.resolve({
       ok: true as const,
       authorizeUrl: `https://wukonai.com/api/urjarvis/oauth/start?provider=${provider}`,
@@ -86,7 +85,7 @@ function hookOf(store: AccountStore) {
 describe('sign-in dialog', () => {
   it('signs in with the phone and password and clears the password field', async () => {
     const ops = operations()
-    render(<SignInDialog initialRegion="cn" operations={ops} close={() => {}} t={t} />)
+    render(<SignInDialog edition="cn" operations={ops} close={() => {}} t={t} />)
     expect(screen.getByRole('heading', { name: zh['dialog.signInTitle'] })).toBeTruthy()
     fireEvent.change(screen.getByPlaceholderText(zh['placeholder.phone']), { target: { value: '138-0000-1234' } })
     fireEvent.change(screen.getByPlaceholderText(zh['placeholder.password']), { target: { value: 'correct-horse-1' } })
@@ -102,7 +101,7 @@ describe('sign-in dialog', () => {
         .mockResolvedValueOnce({ ok: false, code: 'invalid-input', message: 'phone' })
         .mockResolvedValueOnce({ ok: false, code: 'network', message: 'remote call failed' }),
     })
-    render(<SignInDialog initialRegion="cn" operations={ops} close={() => {}} t={t} />)
+    render(<SignInDialog edition="cn" operations={ops} close={() => {}} t={t} />)
     const submit = () => { fireEvent.click(screen.getByRole('button', { name: zh['action.signIn'] })) }
     submit()
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', '手机号或密码错误')
@@ -115,7 +114,7 @@ describe('sign-in dialog', () => {
 
   it('registers with an SMS code and counts down before another code', async () => {
     const ops = operations()
-    render(<SignInDialog initialRegion="cn" operations={ops} close={() => {}} t={t} />)
+    render(<SignInDialog edition="cn" operations={ops} close={() => {}} t={t} />)
     fireEvent.click(screen.getByRole('button', { name: zh['link.register'] }))
     expect(screen.getByRole('heading', { name: zh['dialog.registerTitle'] })).toBeTruthy()
     fireEvent.change(screen.getByPlaceholderText(zh['placeholder.phone']), { target: { value: '13800001234' } })
@@ -130,7 +129,7 @@ describe('sign-in dialog', () => {
 
   it("sends a friend's invite code with a registration", async () => {
     const ops = operations()
-    render(<SignInDialog initialRegion="cn" operations={ops} close={() => {}} t={t} />)
+    render(<SignInDialog edition="cn" operations={ops} close={() => {}} t={t} />)
     expect(screen.queryByPlaceholderText(zh['placeholder.invite'])).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: zh['link.register'] }))
     fireEvent.change(screen.getByPlaceholderText(zh['placeholder.phone']), { target: { value: '13800001234' } })
@@ -143,7 +142,7 @@ describe('sign-in dialog', () => {
 
   it('returns to sign-in after a password reset', async () => {
     const ops = operations()
-    render(<SignInDialog initialRegion="cn" operations={ops} close={() => {}} t={t} />)
+    render(<SignInDialog edition="cn" operations={ops} close={() => {}} t={t} />)
     fireEvent.click(screen.getByRole('button', { name: zh['link.reset'] }))
     fireEvent.change(screen.getByPlaceholderText(zh['placeholder.phone']), { target: { value: '13800001234' } })
     fireEvent.change(screen.getByPlaceholderText(zh['placeholder.sms']), { target: { value: '246810' } })
@@ -166,24 +165,28 @@ describe('sign-in dialog', () => {
 
   it('closes from the close button and from Cancel', () => {
     const close = vi.fn()
-    render(<SignInDialog initialRegion="cn" operations={operations()} close={close} t={t} />)
+    render(<SignInDialog edition="cn" operations={operations()} close={close} t={t} />)
     fireEvent.click(screen.getByRole('button', { name: zh['action.close'] }))
     fireEvent.click(screen.getByRole('button', { name: zh['action.cancel'] }))
     expect(close).toHaveBeenCalledTimes(2)
   })
 
-  it('starts Global OAuth in the system browser, displays the prepaid no-trial policy, and switches regions', async () => {
+  it('renders only Global OAuth in the global edition and only Mainland China phone login in the cn edition, with zero cross-region switcher', async () => {
     const opened = vi.spyOn(window, 'open').mockReturnValue(null)
     const ops = operations()
-    render(<SignInDialog initialRegion="global" operations={ops} close={() => {}} t={t} />)
+    render(<SignInDialog edition="global" operations={ops} close={() => {}} t={t} />)
     expect(screen.getByText(zh['global.prepaidNotice'])).toBeTruthy()
+    expect(screen.queryByPlaceholderText(zh['placeholder.phone'])).toBeNull()
+    expect(screen.queryByText(/wukonai\.cn/iu)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: zh['global.google'] }))
     await waitFor(() => { expect(ops.startOAuth).toHaveBeenCalledWith('google') })
     expect(opened).toHaveBeenCalledWith('https://wukonai.com/api/urjarvis/oauth/start?provider=google', '_blank', 'noopener,noreferrer')
+    cleanup()
 
-    fireEvent.click(screen.getByRole('button', { name: zh['region.cn'] }))
-    expect(ops.setRegion).toHaveBeenCalledWith('cn')
+    render(<SignInDialog edition="cn" operations={ops} close={() => {}} t={t} />)
     expect(screen.getByPlaceholderText(zh['placeholder.phone'])).toBeTruthy()
+    expect(screen.queryByRole('button', { name: zh['global.google'] })).toBeNull()
+    expect(screen.queryByText(/wukonai\.com/iu)).toBeNull()
     opened.mockRestore()
   })
 })
@@ -295,7 +298,7 @@ describe('account page', () => {
     render(<AccountSection {...({ useAccount: hookOf(store), operations: ops, dialogs: { showLogin: () => {}, showRecharge: () => {} }, tracker: idleTracker(), locale: () => 'zh', t } as never)} />)
     expect(screen.getByText('138****1234')).toBeTruthy()
     expect(screen.getByText('500 万 Token')).toBeTruthy()
-    expect(screen.getByText(`${zh['plan.personal']} · ${zh['region.cn']}`)).toBeTruthy()
+    expect(screen.getByText(zh['plan.personal'])).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: zh['section.refresh'] }))
     await waitFor(() => { expect(ops.refresh).toHaveBeenCalled() })
   })
@@ -514,7 +517,6 @@ describe('account store', () => {
     const listener = vi.fn()
     store.subscribe(listener)
     const remote = {
-      setRegion: vi.fn(() => Promise.resolve({ ok: true as const, value: { ok: true as const, view: SIGNED_OUT } })),
       startOAuth: vi.fn(() => Promise.resolve({ ok: true as const, value: { ok: true as const, authorizeUrl: 'https://wukonai.com/api/urjarvis/oauth/start', view: SIGNED_OUT } })),
       cancelOAuth: vi.fn(() => Promise.resolve({ ok: true as const, value: SIGNED_OUT })),
       signIn: vi.fn(() => Promise.resolve({ ok: true as const, value: { ok: true as const, view: SIGNED_IN } })),

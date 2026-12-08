@@ -7,7 +7,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { credentialKey } from '@deepseek-ai/dsh-credentials'
 import { LocalCredentialProvider } from '@deepseek-ai/dsh-credentials-local'
 import { afterEach, describe, expect, it } from 'vitest'
-import { detectDefaultRegion, gatewayOrigin, publicOrder } from '../src/gateway.ts'
+import { gatewayOrigin, publicOrder, resolveEdition } from '../src/gateway.ts'
 import { UrjarvisAccount, type Config } from '../src/index.ts'
 import type { UrjarvisAccountView } from '../src/types.ts'
 import { INVITE, PASSWORD, PHONE, QR_PNG, TOKENS_PER_YUAN, startFakeGateway, type FakeGateway } from './fake-gateway.ts'
@@ -35,7 +35,7 @@ async function bench(config: Partial<Config> = {}, gateway?: FakeGateway) {
   const events: string[] = []
   ctx.on('urjarvis-account/signed-in', () => { events.push('signed-in') })
   ctx.on('urjarvis-account/signed-out', () => { events.push('signed-out') })
-  const account = ctx.plugin(UrjarvisAccount, { origin: fake.origin, allowLoopbackHttp: true, defaultRegion: 'global', ...config })
+  const account = ctx.plugin(UrjarvisAccount, { origin: fake.origin, allowLoopbackHttp: true, region: 'cn', ...config })
   await account
   cleanups.push(async () => { await account.dispose(); await credentials.dispose() })
   return { ctx, fake, home, events, service: ctx.urjarvisAccount }
@@ -46,9 +46,9 @@ describe('URJARVIS account', () => {
     const { fake, home, events, service } = await bench()
     expect(await service.getState()).toEqual({
       status: 'signed-out',
-      region: 'global',
+      region: 'cn',
       origin: fake.origin,
-      globalBillingUrl: `${fake.origin}/billing`,
+      globalBillingUrl: '',
     })
 
     const outcome = await service.signIn(PHONE, PASSWORD)
@@ -58,7 +58,7 @@ describe('URJARVIS account', () => {
         status: 'signed-in',
         region: 'cn',
         origin: fake.origin,
-        globalBillingUrl: `${fake.origin}/billing`,
+        globalBillingUrl: '',
         phone: '138****1234',
         authProvider: 'phone',
         plan: 'free',
@@ -290,7 +290,7 @@ describe('URJARVIS account', () => {
       const ctx = new Context()
       const credentials = ctx.plugin(LocalCredentialProvider, { path: join(home, 'credentials.yaml'), watch: false })
       await credentials
-      const account = ctx.plugin(UrjarvisAccount, { origin, allowLoopbackHttp: true })
+      const account = ctx.plugin(UrjarvisAccount, { origin, allowLoopbackHttp: true, region: 'cn' })
       await account
       return { service: ctx.urjarvisAccount, ctx, stop: async () => { await account.dispose(); await credentials.dispose() } }
     }
@@ -308,22 +308,16 @@ describe('URJARVIS account', () => {
     await elsewhere.stop()
   })
 
-  it('completes Global OAuth 2.0 + PKCE over the loopback callback and switches regions cleanly', async () => {
-    const cnGateway = await startFakeGateway()
+  it('completes Global OAuth 2.0 + PKCE over the loopback callback in the locked global edition', async () => {
     const globalGateway = await startFakeGateway()
-    cleanups.push(() => cnGateway.close(), () => globalGateway.close())
+    cleanups.push(() => globalGateway.close())
     const { events, service } = await bench({
       origin: '',
-      cnOrigin: cnGateway.origin,
       globalOrigin: globalGateway.origin,
-      defaultRegion: 'cn',
-    }, cnGateway)
+      region: 'global',
+    }, globalGateway)
 
-    expect(service.origin).toBe(cnGateway.origin)
-    const switched = await service.setRegion('global')
-    expect(switched).toMatchObject({ ok: true, view: { region: 'global', origin: globalGateway.origin } })
     expect(service.origin).toBe(globalGateway.origin)
-
     const started = await service.startOAuth('google')
     expect(started.ok).toBe(true)
     if (!started.ok) return
@@ -364,7 +358,7 @@ describe('URJARVIS account', () => {
   })
 
   it('rejects an OAuth callback with a mismatched state parameter and cancels pending listeners', async () => {
-    const { service } = await bench()
+    const { service } = await bench({ region: 'global' })
     const started = await service.startOAuth('microsoft')
     expect(started.ok).toBe(true)
     if (!started.ok) return
@@ -385,56 +379,58 @@ describe('URJARVIS account', () => {
     expect((await service.cancelOAuth()).oauthPending).toBeUndefined()
   })
 
-  it('auto-detects Mainland China vs Global from OS timezone/locale and remembers manual region switches across restarts', async () => {
-    expect(detectDefaultRegion({ timeZone: 'Asia/Shanghai', locale: 'en-US' })).toBe('cn')
-    expect(detectDefaultRegion({ timeZone: 'Asia/Chongqing', locale: 'zh-CN' })).toBe('cn')
-    expect(detectDefaultRegion({ timeZone: 'UTC', locale: 'zh_CN.UTF-8' })).toBe('cn')
-    expect(detectDefaultRegion({ timeZone: 'Etc/UTC', locale: 'zh-Hans-CN' })).toBe('cn')
-    expect(detectDefaultRegion({ timeZone: 'Asia/Hong_Kong', locale: 'zh-HK' })).toBe('global')
-    expect(detectDefaultRegion({ timeZone: 'Asia/Taipei', locale: 'zh-TW' })).toBe('global')
-    expect(detectDefaultRegion({ timeZone: 'Asia/Tokyo', locale: 'ja-JP' })).toBe('global')
-    expect(detectDefaultRegion({ timeZone: 'America/Los_Angeles', locale: 'zh-CN' })).toBe('global')
-    expect(detectDefaultRegion({ timeZone: 'UTC', locale: 'en-US' })).toBe('global')
+  it('strictly isolates the cn and global editions and discards cross-edition sessions', async () => {
+    expect(resolveEdition(undefined, undefined)).toBe('global')
+    expect(resolveEdition(undefined, 'cn')).toBe('cn')
+    expect(resolveEdition(undefined, 'global')).toBe('global')
+    expect(resolveEdition('cn', 'global')).toBe('cn')
+    expect(() => resolveEdition(undefined, 'auto')).toThrow(/URJARVIS_EDITION/u)
 
     const cnGateway = await startFakeGateway()
     const globalGateway = await startFakeGateway()
     cleanups.push(() => cnGateway.close(), () => globalGateway.close())
-    const home = await mkdtemp(join(tmpdir(), 'urjarvis-region-pref-'))
+    const home = await mkdtemp(join(tmpdir(), 'urjarvis-edition-lock-'))
     cleanups.push(() => rm(home, { recursive: true, force: true }))
 
-    const firstCtx = new Context()
-    const firstCreds = firstCtx.plugin(LocalCredentialProvider, { path: join(home, 'credentials.yaml'), watch: false })
-    await firstCreds
-    const firstAccount = firstCtx.plugin(UrjarvisAccount, {
+    const cnCtx = new Context()
+    const cnCreds = cnCtx.plugin(LocalCredentialProvider, { path: join(home, 'credentials.yaml'), watch: false })
+    await cnCreds
+    const cnAccount = cnCtx.plugin(UrjarvisAccount, {
       cnOrigin: cnGateway.origin,
       globalOrigin: globalGateway.origin,
-      defaultRegion: 'auto',
-      allowLoopbackHttp: true,
-    })
-    await firstAccount
-    expect(await firstCtx.urjarvisAccount.setRegion('cn')).toMatchObject({
-      ok: true,
-      view: { status: 'signed-out', region: 'cn', origin: cnGateway.origin },
-    })
-    await firstAccount.dispose()
-    await firstCreds.dispose()
-
-    const secondCtx = new Context()
-    const secondCreds = secondCtx.plugin(LocalCredentialProvider, { path: join(home, 'credentials.yaml'), watch: false })
-    await secondCreds
-    const secondAccount = secondCtx.plugin(UrjarvisAccount, {
-      cnOrigin: cnGateway.origin,
-      globalOrigin: globalGateway.origin,
-      defaultRegion: 'auto',
-      allowLoopbackHttp: true,
-    })
-    await secondAccount
-    cleanups.push(async () => { await secondAccount.dispose(); await secondCreds.dispose() })
-    expect(await secondCtx.urjarvisAccount.getState()).toMatchObject({
-      status: 'signed-out',
       region: 'cn',
-      origin: cnGateway.origin,
+      allowLoopbackHttp: true,
     })
+    await cnAccount
+    // Domestic edition cannot start Global OAuth.
+    expect(await cnCtx.urjarvisAccount.startOAuth('google')).toEqual({ ok: false, code: 'rejected', message: 'edition_locked' })
+    expect((await cnCtx.urjarvisAccount.signIn(PHONE, PASSWORD)).ok).toBe(true)
+    await cnAccount.dispose()
+    await cnCreds.dispose()
+
+    // Global edition booting over the same home discards the cn session and blocks cn phone/SMS/recharge methods.
+    const globalCtx = new Context()
+    const globalCreds = globalCtx.plugin(LocalCredentialProvider, { path: join(home, 'credentials.yaml'), watch: false })
+    await globalCreds
+    const globalAccount = globalCtx.plugin(UrjarvisAccount, {
+      cnOrigin: cnGateway.origin,
+      globalOrigin: globalGateway.origin,
+      region: 'global',
+      allowLoopbackHttp: true,
+    })
+    await globalAccount
+    cleanups.push(async () => { await globalAccount.dispose(); await globalCreds.dispose() })
+    expect(await globalCtx.urjarvisAccount.getState()).toEqual({
+      status: 'signed-out',
+      region: 'global',
+      origin: globalGateway.origin,
+      globalBillingUrl: `${globalGateway.origin}/billing`,
+    })
+    expect(await globalCtx.urjarvisAccount.signIn(PHONE, PASSWORD)).toEqual({ ok: false, code: 'rejected', message: 'edition_locked' })
+    expect(await globalCtx.urjarvisAccount.register(PHONE, '246810', PASSWORD)).toEqual({ ok: false, code: 'rejected', message: 'edition_locked' })
+    expect(await globalCtx.urjarvisAccount.sendSmsCode(PHONE, 'register')).toEqual({ ok: false, code: 'rejected', message: 'edition_locked' })
+    expect(await globalCtx.urjarvisAccount.resetPassword(PHONE, '246810', PASSWORD)).toEqual({ ok: false, code: 'rejected', message: 'edition_locked' })
+    expect(await globalCtx.urjarvisAccount.recharge(100)).toEqual({ ok: false, code: 'rejected', message: 'edition_locked' })
   })
 
   it('accepts only an HTTPS gateway origin, or loopback HTTP when allowed', () => {

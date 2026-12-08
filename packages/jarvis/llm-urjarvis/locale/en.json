@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "URJARVIS cloud models",
-    "description": "Connects signed-in URJARVIS Cloud accounts (wukonai.com and wukonai.cn) to the managed model catalog alongside local and BYOK providers."
+    "description": "Connects a signed-in URJARVIS Cloud account to the managed model catalog alongside local and BYOK providers."
   }
 }

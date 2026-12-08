@@ -1,5 +1,5 @@
 ---
-description: "URJARVIS dual-region cloud account: Global OAuth 2.0 + PKCE sign-in (Google, Microsoft, Apple on wukonai.com) and Mainland China SMS/phone sign-in (wukonai.cn), with zero forced startup login."
+description: "URJARVIS edition-locked cloud account: separate Global OAuth 2.0 + PKCE edition (wukonai.com) and Mainland China SMS/phone edition (wukonai.cn), with zero forced startup login."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This plugin provides the `urjarvisAccount` service for optional URJARVIS Cloud access across two regional gateways without embedding any OAuth client secrets in the open-source binary: Global (`https://wukonai.com`, OAuth 2.0 + PKCE with Google, Microsoft, and Apple; strictly prepaid credits with no free trial) and Mainland China (`https://wukonai.cn`, phone/password login, SMS verification, CNY QR top-up, and enterprise invitation redeem). Startup never forces a sign-in modal open, leaving local workspaces and BYOK providers usable immediately.
+This plugin provides the `urjarvisAccount` service for optional URJARVIS Cloud access sealed per distribution edition (`URJARVIS_EDITION`) without embedding any OAuth client secrets in the open-source binary: the Global edition (`https://wukonai.com`, OAuth 2.0 + PKCE with Google, Microsoft, and Apple; strictly prepaid credits with no free trial) and the Mainland China edition (`https://wukonai.cn`, phone/password login, SMS verification, CNY QR top-up, and enterprise invitation redeem). Startup never forces a sign-in modal open, leaving local workspaces and BYOK providers usable immediately.
 
 ## Table of Contents
 
@@ -32,7 +32,7 @@ The Host plugin injects the credential store and registers `urjarvisAccount`; `@
 | `origin` | `''` | Single-origin override for local tests or self-hosted gateways; empty uses `cnOrigin` and `globalOrigin`. |
 | `cnOrigin` | `https://wukonai.cn` | Mainland China gateway origin serving `/api/urjarvis` and `/v1/messages`. |
 | `globalOrigin` | `https://wukonai.com` | Global gateway origin serving `/api/urjarvis` (OAuth 2.0 + PKCE) and `/v1/messages`. |
-| `defaultRegion` | `'auto'` | Initial region while signed out (`'auto'` detects Mainland China vs Global from local timezone/locale and remembers manual switches, or pin `'global'` / `'cn'`). |
+| `region` | `undefined` | Locked edition (`'global'` or `'cn'`); defaults to `URJARVIS_EDITION` (sealed into each installer) or `'global'` when unset. |
 | `globalBillingUrl` | `''` | Web billing URL for Global prepaid credit top-ups; defaults to `${globalOrigin}/billing`. |
 | `allowLoopbackHttp` | `false` | Allow `http:` for a loopback origin during local development and tests. |
 | `requestTimeoutMs` | `15000` | Deadline of each gateway HTTP request in milliseconds. |
@@ -40,7 +40,7 @@ The Host plugin injects the credential store and registers `urjarvisAccount`; `@
 | `renewRetryMs` | `60000` | Wait before retrying a renewal that could not reach the gateway. |
 | `oauthTimeoutMs` | `300000` | Maximum milliseconds to keep the local loopback OAuth callback listener open. |
 
-The Remote methods are `getState`, `setRegion`, `startOAuth`, `cancelOAuth`, `signIn`, `register`, `sendSmsCode`, `resetPassword`, `changePassword`, `joinEnterprise`, `refresh`, `recharge`, `rechargeStatus`, and `signOut`, plus the `watch` and `signInRequests` streams. Host plugins call `requestCredential` for per-request bearer headers and `modelCatalog` for the active region's model catalog.
+The Remote methods are `getState`, `startOAuth`, `cancelOAuth`, `signIn`, `register`, `sendSmsCode`, `resetPassword`, `changePassword`, `joinEnterprise`, `refresh`, `recharge`, `rechargeStatus`, and `signOut`, plus the `watch` and `signInRequests` streams. Host plugins call `requestCredential` for per-request bearer headers and `modelCatalog` for the locked edition's model catalog.
 
 -----
 
@@ -61,7 +61,7 @@ Global sign-in uses RFC 7636 (`S256`) and an ephemeral `127.0.0.1` loopback HTTP
 - `src/gateway.ts` speaks `/api/urjarvis/*` for both regions and normalizes refusals into coded `GatewayError` values.
 - `src/oauth.ts` generates PKCE verifiers/challenges and runs the ephemeral `127.0.0.1` callback HTTP server with strict `state` validation and automatic teardown.
 - `src/index.ts` stores one versioned session record (`urjarvis-account/default`) carrying its `region` and `origin`, renews it before expiry, and aborts `revoked` signals on sign-out or HTTP 401.
-- `src/client/` renders the region-switching sign-in dialog, sidebar launcher, and Account settings page across eight UI languages (`src/client/locales.ts`).
+- `src/client/` renders the edition-locked sign-in dialog, sidebar launcher, and Account settings page across eight UI languages (`src/client/locales.ts`), never exposing cross-edition gateways or region switchers.
 
 -----
 
@@ -78,7 +78,7 @@ None; the plugin assembles no provider request.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **One active cloud session at a time.** Signing into Global replaces a stored Mainland China session (and vice versa), while BYOK providers remain active regardless of cloud sign-in state.
+- **Strict edition isolation.** Each packaged installer is sealed to either `'global'` (`wukonai.com`) or `'cn'` (`wukonai.cn`), refuses cross-edition RPC calls with `edition_locked`, and discards stored sessions from another edition; BYOK providers remain active regardless of cloud sign-in state.
 - **External billing for Global accounts.** Global accounts manage prepaid credits in the system browser at `wukonai.com/billing` rather than through an in-app CNY QR order dialog.
 
 -----
@@ -86,4 +86,4 @@ None; the plugin assembles no provider request.
 <a id="dev-note"></a>
 ### Dev Note
 
-`tests/fake-gateway.ts` serves both Mainland China phone/SMS routes and Global `/api/urjarvis/oauth/exchange` on loopback ports. `tests/account.spec.ts`, `tests/gateway.spec.ts`, `tests/membership.spec.ts`, and `tests/client.spec.tsx` cover PKCE code exchange, state-mismatch rejection, zero-popup startup, CNY recharge polling, enterprise redeem, and region switching.
+`tests/fake-gateway.ts` serves both Mainland China phone/SMS routes and Global `/api/urjarvis/oauth/exchange` on loopback ports. `tests/account.spec.ts`, `tests/gateway.spec.ts`, `tests/membership.spec.ts`, and `tests/client.spec.tsx` cover PKCE code exchange, state-mismatch rejection, zero-popup startup, CNY recharge polling, enterprise redeem, and cross-edition isolation.

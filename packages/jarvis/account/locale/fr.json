@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Compte cloud URJARVIS",
-    "description": "Connexion cloud double région via OAuth 2.0 PKCE sur wukonai.com et SMS téléphonique sur wukonai.cn."
+    "description": "Gère la connexion au compte URJARVIS Cloud, le quota de jetons et l’appartenance d’entreprise."
   }
 }

@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "贾维斯云端账号",
-    "description": "支持通过 wukonai.com 的 OAuth 2.0 PKCE 与 wukonai.cn 的手机号 SMS 进行双区云端登录。"
+    "description": "管理贾维斯云端账号登录、额度查询与企业成员身份。"
   }
 }

@@ -10,8 +10,16 @@ export const DESKTOP_AUTO_UPDATE_ENV = 'DSH_DESKTOP_AUTO_UPDATE_ENV'
 // the brands in apps/desktop/src/jarvis-brand.ts.
 const BRAND_UPDATES = Object.freeze({
   jarvis: Object.freeze({ updateOrigin: 'https://wukonai.com', updatePathPrefix: 'downloads/urjarvis-agent' }),
+  'jarvis-cn': Object.freeze({ updateOrigin: 'https://wukonai.cn', updatePathPrefix: 'downloads/urjarvis-agent' }),
   upstream: Object.freeze({ updateOrigin: 'https://download.deepseek.com', updatePathPrefix: 'dsh-desk' }),
 })
+
+function selectJarvisUpdateEdition(env) {
+  const edition = env.URJARVIS_EDITION?.trim()
+  if (edition === undefined || edition === '' || edition === 'global') return BRAND_UPDATES.jarvis
+  if (edition === 'cn') return BRAND_UPDATES['jarvis-cn']
+  throw new Error(`URJARVIS_EDITION must be "cn" or "global", not "${edition}"`)
+}
 
 /**
  * Resolve the update destination of the brand for this process, by the rule of `activeDesktopBrand()`.
@@ -20,11 +28,13 @@ const BRAND_UPDATES = Object.freeze({
  */
 export function activeUpdateBrand(env) {
   const selected = env.JARVIS_BRAND
-  if (selected === 'jarvis' || selected === 'upstream') return BRAND_UPDATES[selected]
+  if (selected === 'jarvis-cn') return BRAND_UPDATES['jarvis-cn']
+  if (selected === 'jarvis') return selectJarvisUpdateEdition(env)
+  if (selected === 'upstream') return BRAND_UPDATES.upstream
   if (selected !== undefined && selected !== '') {
-    throw new Error(`JARVIS_BRAND must be "jarvis" or "upstream", not "${selected}"`)
+    throw new Error(`JARVIS_BRAND must be "jarvis", "jarvis-cn" or "upstream", not "${selected}"`)
   }
-  return env.VITEST !== undefined && env.VITEST !== '' ? BRAND_UPDATES.upstream : BRAND_UPDATES.jarvis
+  return env.VITEST !== undefined && env.VITEST !== '' ? BRAND_UPDATES.upstream : selectJarvisUpdateEdition(env)
 }
 
 /**
@@ -188,14 +198,15 @@ export function resolveDesktopAutoUpdateConfig(env, platform, arch) {
   const environment = resolveDesktopAutoUpdateEnvironment(env)
   const target = resolveDesktopAutoUpdateTarget(platform, arch)
   const deployment = UPDATE_ENVIRONMENTS[environment]
-  let origin = deployment.fixedOrigin
+  const activeBrand = activeUpdateBrand({ ...process.env, ...env })
+  let origin = environment === 'production' ? activeBrand.updateOrigin : deployment.fixedOrigin
   if (origin === undefined) {
     const { originEnvName } = deployment
     if (originEnvName === undefined) throw new Error('desktop auto-update: selected deployment has no origin')
     origin = httpsOrigin(requiredEnvironmentValue(env, originEnvName), originEnvName)
   }
   // Feeds and binaries live under the active brand's path prefix.
-  let releasePrefix = activeUpdateBrand(process.env).updatePathPrefix
+  let releasePrefix = activeBrand.updatePathPrefix
   if (environment === 'test') {
     const releaseId = requiredEnvironmentValue(env, 'DOWNLOAD_TEST_RELEASE_ID')
     if (!/^[a-f0-9]{32}$/u.test(releaseId)) {

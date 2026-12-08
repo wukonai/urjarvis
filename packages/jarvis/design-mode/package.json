@@ -1,7 +1,7 @@
 {
   "name": "@urjarvis/dsh-design-mode",
   "description": "URJARVIS (贾维斯) design mode: pick an element in the Desktop sidebar browser and add it to the message with its selector, source location, and text",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

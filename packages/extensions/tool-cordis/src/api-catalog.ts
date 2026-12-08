@@ -4982,14 +4982,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the stored session\'s account facts, without its token.',
       },
       {
-        signature: '@Remote async setRegion(region: UrjarvisRegion): Promise<UrjarvisAccountOutcome>',
-        description: 'Switch the active cloud region (`cn` or `global`) while signed out.',
-        parameters: [{ name: 'region', description: 'target region.' }],
-        returns: 'the updated account view.',
-      },
-      {
         signature: '@Remote async startOAuth(provider: UrjarvisOAuthProvider): Promise<UrjarvisOAuthStartOutcome>',
-        description: 'Start an OAuth 2.0 + PKCE browser sign-in flow against the Global gateway (`wukonai.com`).',
+        description: 'Start an OAuth 2.0 + PKCE browser sign-in flow against the Global gateway (`wukonai.com`). Refused when this runtime is locked to the Mainland China (`cn`) edition.',
         parameters: [{ name: 'provider', description: 'identity provider (`google`, `microsoft`, or `apple`).' }],
         returns: 'the gateway authorization URL for the system browser and the updated view.',
       },

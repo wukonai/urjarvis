@@ -228,14 +228,8 @@ URJARVIS dual-region account service and its `urjarvisAccount` Remote namespace.
 @Remote async getState(): Promise<UrjarvisAccountView>
 
 /**
- * Switch the active cloud region (`cn` or `global`) while signed out.
- * @param region - target region.
- * @returns the updated account view.
- */
-@Remote async setRegion(region: UrjarvisRegion): Promise<UrjarvisAccountOutcome>
-
-/**
  * Start an OAuth 2.0 + PKCE browser sign-in flow against the Global gateway (`wukonai.com`).
+ * Refused when this runtime is locked to the Mainland China (`cn`) edition.
  * @param provider - identity provider (`google`, `microsoft`, or `apple`).
  * @returns the gateway authorization URL for the system browser and the updated view.
  */

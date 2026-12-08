@@ -12,9 +12,17 @@
  * Keep this module free of Node imports: `locale.ts` reaches it from sandboxed preload bundles.
  */
 
+/** Sealed URJARVIS distribution edition (`cn` for Mainland China, `global` for Global). */
+export type JarvisEdition = 'cn' | 'global'
+
+/** Environment variable that selects a URJARVIS distribution edition (`cn` or `global`). */
+export const EDITION_ENV = 'URJARVIS_EDITION'
+
 /** One complete product identity the shell can present. */
 export interface DesktopBrand {
   readonly id: 'jarvis' | 'upstream'
+  /** Sealed URJARVIS distribution edition (`cn` or `global`), or undefined for upstream DeepSeek Harness. */
+  readonly edition: JarvisEdition | undefined
   /** Name the operating system shows: install folder, Start menu, Dock, uninstall list, installer pages. */
   readonly productName: string
   /** ASCII executable and bundle file name; undefined keeps electron-builder's productName default. */
@@ -76,6 +84,7 @@ export interface DesktopBrand {
  */
 export const JARVIS_BRAND: DesktopBrand = Object.freeze({
   id: 'jarvis',
+  edition: 'global',
   productName: '贾维斯',
   executableName: 'URJARVIS',
   applicationName: 'URJARVIS Agent',
@@ -96,9 +105,22 @@ export const JARVIS_BRAND: DesktopBrand = Object.freeze({
   nativeWelcome: false,
 })
 
+/**
+ * Mainland China URJARVIS identity (`wukonai.cn` only). Emits separate `-cn-` installer artifacts, points
+ * auto-updates at `https://wukonai.cn`, and seals `dshJarvisEdition: "cn"` so no overseas gateway or OAuth UI appears.
+ */
+export const JARVIS_CN_BRAND: DesktopBrand = Object.freeze({
+  ...JARVIS_BRAND,
+  edition: 'cn',
+  appId: 'cn.urjarvis.agent',
+  artifactPrefix: 'urjarvis-agent-cn',
+  updateOrigin: 'https://wukonai.cn',
+})
+
 /** The identity upstream DeepSeek Harness ships, kept so upstream tests and comparisons stay exact. */
 export const UPSTREAM_BRAND: DesktopBrand = Object.freeze({
   id: 'upstream',
+  edition: undefined,
   productName: 'DeepSeek Harness',
   executableName: undefined,
   applicationName: undefined,
@@ -118,7 +140,7 @@ export const UPSTREAM_BRAND: DesktopBrand = Object.freeze({
   nativeWelcome: true,
 })
 
-/** Environment variable that selects a brand explicitly: `jarvis` or `upstream`. */
+/** Environment variable that selects a brand explicitly: `jarvis`, `jarvis-cn`, or `upstream`. */
 export const BRAND_ENV = 'JARVIS_BRAND'
 
 type BrandEnvironment = Readonly<Record<string, string | undefined>>
@@ -128,20 +150,28 @@ function processEnvironment(): BrandEnvironment | undefined {
   return (globalThis as { readonly process?: { readonly env?: BrandEnvironment } }).process?.env
 }
 
+function selectJarvisEditionBrand(env: BrandEnvironment | undefined): DesktopBrand {
+  const edition = env?.[EDITION_ENV]?.trim()
+  if (edition === undefined || edition === '' || edition === 'global') return JARVIS_BRAND
+  if (edition === 'cn') return JARVIS_CN_BRAND
+  throw new Error(`${EDITION_ENV} must be "cn" or "global", not "${edition}"`)
+}
+
 /**
  * Select the identity for this process.
  * @param env - Environment to read; defaults to `process.env` when the runtime has one.
- * @returns `JARVIS_BRAND` when set, otherwise upstream under Vitest and URJARVIS everywhere else.
+ * @returns The selected URJARVIS edition (`JARVIS_BRAND` or `JARVIS_CN_BRAND`), or upstream under Vitest.
  */
 export function activeDesktopBrand(env: BrandEnvironment | undefined = processEnvironment()): DesktopBrand {
   const selected = env?.[BRAND_ENV]
-  if (selected === 'jarvis') return JARVIS_BRAND
+  if (selected === 'jarvis-cn') return JARVIS_CN_BRAND
+  if (selected === 'jarvis') return selectJarvisEditionBrand(env)
   if (selected === 'upstream') return UPSTREAM_BRAND
   if (selected !== undefined && selected !== '') {
-    throw new Error(`${BRAND_ENV} must be "jarvis" or "upstream", not "${selected}"`)
+    throw new Error(`${BRAND_ENV} must be "jarvis", "jarvis-cn" or "upstream", not "${selected}"`)
   }
   const underVitest = env?.VITEST !== undefined && env.VITEST !== ''
-  return underVitest ? UPSTREAM_BRAND : JARVIS_BRAND
+  return underVitest ? UPSTREAM_BRAND : selectJarvisEditionBrand(env)
 }
 
 const UPSTREAM_PRODUCT_TEXT = 'DeepSeek Harness'

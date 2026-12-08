@@ -1,7 +1,7 @@
 {
   "name": "@urjarvis/dsh-client-ui-brand-jarvis",
   "description": "URJARVIS (贾维斯) brand: sidebar mark and name, and the product name in every interface text",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

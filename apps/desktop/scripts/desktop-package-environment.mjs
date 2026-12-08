@@ -30,7 +30,7 @@ export function localMacOSPackageEnvironment(environment = process.env) {
   return {
     ...Object.fromEntries(Object.entries(environment).filter(([name]) => !AMBIENT_RELEASE_SETTING.test(name))),
     // Local unsigned builds use the active brand's application ID (src/jarvis-brand.ts).
-    DSH_DESKTOP_APP_ID: activeDesktopBrand().appId,
+    DSH_DESKTOP_APP_ID: activeDesktopBrand({ ...process.env, ...environment }).appId,
     DSH_DESKTOP_UNSIGNED: '1',
   }
 }

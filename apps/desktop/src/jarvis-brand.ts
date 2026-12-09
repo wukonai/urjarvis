@@ -25,8 +25,10 @@ export interface DesktopBrand {
   readonly edition: JarvisEdition | undefined
   /** Name the operating system shows: install folder, Start menu, Dock, uninstall list, installer pages. */
   readonly productName: string
-  /** ASCII executable and bundle file name; undefined keeps electron-builder's productName default. */
+  /** Executable and macOS `.app` bundle file name; undefined keeps electron-builder's `productName` default. */
   readonly executableName: string | undefined
+  /** ASCII Windows `.exe` stem when `productName` contains CJK characters (keeping `dsh.cmd` codepage-safe). */
+  readonly windowsExecutableName?: string | undefined
   /**
    * Electron `app.name`, written as `productName` into the packaged manifest. Electron keeps user data,
    * the Chromium profile and the single-instance lock under `<appData>/<applicationName>`, so it must
@@ -85,16 +87,17 @@ export interface DesktopBrand {
 export const JARVIS_BRAND: DesktopBrand = Object.freeze({
   id: 'jarvis',
   edition: 'global',
-  productName: '贾维斯',
+  productName: 'URJARVIS',
   executableName: 'URJARVIS',
+  windowsExecutableName: 'URJARVIS',
   applicationName: 'URJARVIS Agent',
   displayName: 'URJARVIS',
-  displayNameZh: '贾维斯',
+  displayNameZh: 'URJARVIS',
   company: 'WukonAI',
   copyrightHolder: 'WukonAI',
   appId: 'com.wukonai.urjarvis',
   protocolScheme: 'urjarvis-agent',
-  artifactPrefix: 'urjarvis-agent',
+  artifactPrefix: 'URJARVIS',
   homeDirName: '.urjarvis-agent',
   // forge-bundle enables worktree per Session, the Changes view with line comments, and pull request status.
   bundles: Object.freeze(['@deepseek-ai/dsh-experimental-forge-bundle', '@urjarvis/dsh-jarvis-bundle']),
@@ -106,15 +109,25 @@ export const JARVIS_BRAND: DesktopBrand = Object.freeze({
 })
 
 /**
- * Mainland China URJARVIS identity (`wukonai.cn` only). Emits separate `-cn-` installer artifacts, points
- * auto-updates at `https://wukonai.cn`, and seals `dshJarvisEdition: "cn"` so no overseas gateway or OAuth UI appears.
+ * Mainland China identity (`贾维斯`, `wukonai.cn` only). Uses its own Chinese `.app` bundle (`贾维斯.app`),
+ * separate home/user-data directories, auto-updates from `https://wukonai.cn`, and seals `dshJarvisEdition: "cn"`.
  */
 export const JARVIS_CN_BRAND: DesktopBrand = Object.freeze({
   ...JARVIS_BRAND,
   edition: 'cn',
+  productName: '贾维斯',
+  executableName: undefined,
+  windowsExecutableName: 'Jiaweisi',
+  applicationName: 'Jiaweisi Agent',
+  displayName: '贾维斯',
+  displayNameZh: '贾维斯',
   appId: 'cn.urjarvis.agent',
-  artifactPrefix: 'urjarvis-agent-cn',
+  protocolScheme: 'jiaweisi-agent',
+  artifactPrefix: 'jiaweisi',
+  homeDirName: '.jiaweisi-agent',
   updateOrigin: 'https://wukonai.cn',
+  commandOwner: 'JiaweisiAgent',
+  bootWordmark: '贾维斯',
 })
 
 /** The identity upstream DeepSeek Harness ships, kept so upstream tests and comparisons stay exact. */
@@ -244,9 +257,14 @@ export function desktopCopyright(brand: DesktopBrand = activeDesktopBrand(), yea
 /**
  * Executable stem electron-builder uses for binaries and macOS `.app` bundles (`appInfo.productFilename`).
  * @param brand - Identity to apply.
- * @returns `executableName` when configured, otherwise `productName`.
+ * @param platform - Target operating system (`darwin` or `win32`).
+ * @returns Platform executable stem (`windowsExecutableName` on Windows when configured, else `executableName ?? productName`).
  */
-export function desktopExecutableName(brand: DesktopBrand = activeDesktopBrand()): string {
+export function desktopExecutableName(
+  brand: DesktopBrand = activeDesktopBrand(),
+  platform: string = (globalThis as { readonly process?: { readonly platform?: string } }).process?.platform ?? 'darwin',
+): string {
+  if (platform === 'win32' && brand.windowsExecutableName !== undefined) return brand.windowsExecutableName
   return brand.executableName ?? brand.productName
 }
 
@@ -256,5 +274,5 @@ export function desktopExecutableName(brand: DesktopBrand = activeDesktopBrand()
  * @returns `<executableName|productName>.app`.
  */
 export function desktopAppBundleName(brand: DesktopBrand = activeDesktopBrand()): string {
-  return `${desktopExecutableName(brand)}.app`
+  return `${desktopExecutableName(brand, 'darwin')}.app`
 }

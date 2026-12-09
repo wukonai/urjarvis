@@ -15,10 +15,11 @@ import { brandInterfaceText } from './product-text.ts'
 import { hideRunningWhale } from './running-status.ts'
 
 export { JarvisBrandMark, JarvisBrandName } from './Brand.tsx'
+export type { JarvisBrandNameProps } from './Brand.tsx'
 export { hideRunningWhale, RUNNING_WHALE_RULE } from './running-status.ts'
 export {
   brandInterfaceText, PRODUCT_NAME, PRODUCT_NAME_ZH, productNameFor, renameProduct,
-  UPSTREAM_HERO_SLOGANS, UPSTREAM_THINKING_PUNS, UPSTREAM_TRAJECTORY_MENTIONS,
+  UPSTREAM_CHAT_ACCOUNT_FAILURES, UPSTREAM_HERO_PREVIEWS, UPSTREAM_HERO_SLOGANS, UPSTREAM_THINKING_PUNS, UPSTREAM_TRAJECTORY_MENTIONS,
 } from './product-text.ts'
 
 /** Required services: the UI slot registry and the interface text runtime. */
@@ -37,7 +38,10 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('sidebar.brand.mark', () =>
     ctx.slots.inject('sidebar.brand.name', function* () {
       yield ctx.slots.register({ name: 'sidebar.brand.mark' }, JarvisBrandMark)
-      yield ctx.slots.register({ name: 'sidebar.brand.name' }, JarvisBrandName)
+      yield ctx.slots.register({
+        name: 'sidebar.brand.name',
+        inject: () => ({ locale: ctx.locale.getSnapshot().active }),
+      }, JarvisBrandName)
     }))
   // The home hero leads its headline with this mark instead of DeepSeek's whale.
   ctx.slots.inject('conversation.hero.brand.mark', () =>

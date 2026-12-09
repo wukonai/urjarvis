@@ -73,15 +73,21 @@ describe('@urjarvis/dsh-jarvis-bundle', () => {
     }
   })
 
-  it('enables BYOK model settings, dual-region URJARVIS Cloud, and workflow tools while keeping DeepSeek account sign-in off', () => {
+  it('enables generic parallel BYOK model settings, edition-locked Cloud, and workflow tools while disabling every built-in DeepSeek surface', () => {
     const rows = composed()
-    for (const id of ['deepseek-account', 'llm-deepseek-account', 'web-search-deepseek', 'ui-settings-account', 'ui-account-notifications']) {
+    for (const id of [
+      'deepseek-account', 'deepseek-auth', 'llm-deepseek-account', 'llm-deepseek',
+      'deepseek-llm-api-extensions', 'plugin-package-inventory-deepseek',
+      'session-log-deepseek', 'ui-settings-session-log',
+      'web-search-deepseek', 'web-deepseek-api', 'ui-settings-web-search',
+      'ui-settings-account', 'ui-account-notifications',
+    ]) {
       expect(row(rows, id).disabled, id).toBe(true)
     }
-    for (const id of ['ui-settings-models', 'llm-pi-ai', 'llm-deepseek', 'web-deepseek-api']) {
+    for (const id of ['ui-settings-models', 'llm-pi-ai', 'web-fetch-http']) {
       expect(row(rows, id).disabled, id).not.toBe(true)
     }
-    expect(row(rows, 'ui-settings-models').config).toEqual({ credentialOnboarding: false })
+    expect(row(rows, 'ui-settings-models').config).toEqual({ credentialOnboarding: false, welcomeNotice: false })
     for (const [id, packageName] of [
       ['urjarvis-account', '@urjarvis/dsh-account'],
       ['llm-urjarvis', '@urjarvis/dsh-llm-urjarvis'],
@@ -96,11 +102,15 @@ describe('@urjarvis/dsh-jarvis-bundle', () => {
     }
   })
 
-  it('leaves no enabled row of a DeepSeek account sign-in package', () => {
+  it('leaves no enabled row of any built-in DeepSeek account, auth, session-log, search, or pre-pinned official model package', () => {
     const enabled = composed().filter(candidate => candidate.disabled !== true && typeof candidate.name === 'string')
     const names = enabled.map(candidate => candidate.name as string)
     for (const name of [
-      '@deepseek-ai/dsh-deepseek-account', '@deepseek-ai/dsh-llm-deepseek-account',
+      '@deepseek-ai/dsh-deepseek-account', '@deepseek-ai/dsh-deepseek-auth',
+      '@deepseek-ai/dsh-llm-deepseek-account', '@deepseek-ai/dsh-llm-deepseek-api-key',
+      '@deepseek-ai/dsh-deepseek-llm-api-extensions', '@deepseek-ai/dsh-plugin-package-inventory-deepseek',
+      '@deepseek-ai/dsh-session-log-deepseek', '@deepseek-ai/dsh-client-ui-settings-session-log',
+      '@deepseek-ai/dsh-web-search-deepseek', '@deepseek-ai/dsh-web-deepseek-api', '@deepseek-ai/dsh-client-ui-settings-web-search',
       '@deepseek-ai/dsh-client-ui-settings-account', '@deepseek-ai/dsh-client-ui-account-notifications',
     ]) expect(names, name).not.toContain(name)
   })

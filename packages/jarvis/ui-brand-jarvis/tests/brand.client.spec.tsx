@@ -6,7 +6,7 @@ import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import {
   apply, brandInterfaceText, inject, JarvisBrandMark, JarvisBrandName, productNameFor, renameProduct,
-  UPSTREAM_HERO_SLOGANS, UPSTREAM_THINKING_PUNS, UPSTREAM_TRAJECTORY_MENTIONS,
+  UPSTREAM_CHAT_ACCOUNT_FAILURES, UPSTREAM_HERO_PREVIEWS, UPSTREAM_HERO_SLOGANS, UPSTREAM_THINKING_PUNS, UPSTREAM_TRAJECTORY_MENTIONS,
 } from '../src/client/index.ts'
 import * as chatTexts from '../../../client/ui-chat/src/client/locale.ts'
 import { readFileSync } from 'node:fs'
@@ -16,7 +16,7 @@ import { hideRunningWhale, RUNNING_WHALE_RULE } from '../src/client/running-stat
 import * as conversationTexts from '../../../client/ui-conversation/src/client/locales.ts'
 import * as settingsTexts from '../../../client/ui-settings-general/src/client/locales.ts'
 import { apply as hostApply } from '../src/index.ts'
-import { JARVIS_BRAND, renameProduct as renameShellProduct } from '../../../../apps/desktop/src/jarvis-brand.ts'
+import { JARVIS_BRAND, JARVIS_CN_BRAND, renameProduct as renameShellProduct } from '../../../../apps/desktop/src/jarvis-brand.ts'
 
 afterEach(() => { cleanup() })
 
@@ -84,9 +84,15 @@ describe('URJARVIS brand plugin', () => {
     expect(image?.getAttribute('aria-hidden')).toBe('true')
     mark.unmount()
 
-    const name = render(<JarvisBrandName />)
-    expect(name.container.textContent).toBe('贾维斯URJARVIS')
-    expect(name.container.firstElementChild?.getAttribute('aria-label')).toBe('贾维斯 URJARVIS')
+    const cnName = render(<JarvisBrandName edition="cn" />)
+    expect(cnName.container.textContent).toBe('贾维斯')
+    expect(cnName.container.firstElementChild?.getAttribute('aria-label')).toBe('贾维斯')
+    cnName.unmount()
+
+    const globalName = render(<JarvisBrandName edition="global" />)
+    expect(globalName.container.textContent).toBe('URJARVIS')
+    expect(globalName.container.firstElementChild?.getAttribute('aria-label')).toBe('URJARVIS')
+    globalName.unmount()
   })
 
   it('chooses the Chinese name only for Chinese locales and keeps unrelated text', () => {
@@ -100,15 +106,15 @@ describe('URJARVIS brand plugin', () => {
     expect(renameProduct('Quit DeepSeek Harness', 'URJARVIS')).toBe('Quit URJARVIS')
   })
 
-  it('names the product exactly as the Electron shell does', () => {
-    expect(productNameFor('zh')).toBe(JARVIS_BRAND.displayNameZh)
-    expect(productNameFor('en')).toBe(JARVIS_BRAND.displayName)
+  it('names the product exactly as the Electron shell editions do', () => {
+    expect(productNameFor('zh', 'cn')).toBe(JARVIS_CN_BRAND.displayNameZh)
+    expect(productNameFor('en', 'global')).toBe(JARVIS_BRAND.displayName)
     const samples = [
       '关于 DeepSeek Harness', 'DeepSeek Harness 无法使用', '退出 DeepSeek Harness？', 'DeepSeek Harness を終了',
       'About DeepSeek Harness', 'Configure official DeepSeek models to start using Harness', 'DeepSeek models',
     ]
     for (const sample of samples) {
-      for (const name of [JARVIS_BRAND.displayNameZh, JARVIS_BRAND.displayName]) {
+      for (const name of [JARVIS_CN_BRAND.displayNameZh, JARVIS_BRAND.displayName]) {
         expect(renameProduct(sample, name)).toBe(renameShellProduct(sample, name))
       }
     }
@@ -121,20 +127,28 @@ describe('URJARVIS brand plugin', () => {
     expect(brandInterfaceText('DeepSeek Harness 插件', 'zh')).toBe('贾维斯插件')
   })
 
-  it("names the product as the home headline instead of DeepSeek's slogan, in every upstream language", () => {
+  it('names the product as the home headline and suppresses the Preview badge in every upstream language', () => {
     const { NS, zh, en, ja, es, fr, de, ru, pt } = conversationTexts
     expect(NS).toBe('conversation')
-    const slogans = Object.entries({ zh, en, ja, es, fr, de, ru, pt }).map(([locale, dictionary]) =>
+    const dictionaries = { zh, en, ja, es, fr, de, ru, pt }
+    const slogans = Object.entries(dictionaries).map(([locale, dictionary]) =>
       [locale, dictionary['hero.headline']] as const)
-    // A language upstream adds later shows up here, so the slogan list cannot silently fall behind.
+    // A language upstream adds later shows up here, so the slogan and preview lists cannot silently fall behind.
     expect(Object.keys(conversationTexts).filter(name => name !== 'NS').sort()).toEqual(slogans.map(([locale]) => locale).sort())
     for (const [locale, slogan] of slogans) {
       expect(UPSTREAM_HERO_SLOGANS.has(slogan), `${locale}: ${slogan}`).toBe(true)
       expect(brandInterfaceText(slogan, locale, 'conversation')).toBe(productNameFor(locale))
     }
     expect(UPSTREAM_HERO_SLOGANS.size).toBe(slogans.length)
+    for (const [locale, dictionary] of Object.entries(dictionaries)) {
+      const preview = dictionary['hero.preview']
+      expect(UPSTREAM_HERO_PREVIEWS.has(preview), `${locale}: ${preview}`).toBe(true)
+      expect(brandInterfaceText(preview, locale, 'conversation')).toBe('')
+    }
+    expect(UPSTREAM_HERO_PREVIEWS.size).toBe(Object.keys(dictionaries).length)
     // Elsewhere the same words are left alone.
     expect(brandInterfaceText('Into the Unknown', 'en', 'settings.general')).toBe('Into the Unknown')
+    expect(brandInterfaceText('Preview', 'en', 'settings.general')).toBe('Preview')
   })
 
   it('leaves the hidden trajectory view out of the developer-tools description, in every upstream language', () => {
@@ -154,8 +168,8 @@ describe('URJARVIS brand plugin', () => {
     expect(brandInterfaceText(en['developerTools.description'], 'en', 'conversation')).toBe(en['developerTools.description'])
   })
 
-  it('says 深度思考 where the Chinese thinking indicator played on DeepSeek\'s name', () => {
-    const { zh, en } = chatTexts
+  it('says 深度思考 where the Chinese thinking indicator played on DeepSeek\'s name, and rewrites chat account failures across every language', () => {
+    const { zh, en, ja, es, fr, de, ru, pt } = chatTexts
     for (const key of ['chat.deepDiving', 'chat.deepDivingFor'] as const) {
       expect(UPSTREAM_THINKING_PUNS.has(zh[key]), key).toBe(true)
       const shown = brandInterfaceText(zh[key], 'zh', 'chat')
@@ -166,6 +180,18 @@ describe('URJARVIS brand plugin', () => {
     }
     expect(UPSTREAM_THINKING_PUNS.size).toBe(2)
     expect(brandInterfaceText('深度求索中', 'zh', 'conversation')).toBe('深度求索中')
+
+    const dictionaries = { zh, en, ja, es, fr, de, ru, pt }
+    for (const [locale, dictionary] of Object.entries(dictionaries)) {
+      for (const key of ['message.failure.accountSignedOut', 'message.failure.accountSignInRequired'] as const) {
+        const raw = dictionary[key]
+        expect(UPSTREAM_CHAT_ACCOUNT_FAILURES.has(raw), `${locale}: ${key}`).toBe(true)
+        const shown = brandInterfaceText(raw, locale, 'chat')
+        expect(shown, `${locale}: ${key}`).not.toContain('DeepSeek')
+        expect(shown, `${locale}: ${key}`).toContain(productNameFor(locale))
+      }
+    }
+    expect(UPSTREAM_CHAT_ACCOUNT_FAILURES.size).toBe(Object.keys(dictionaries).length * 2)
   })
 
   it('hides DeepSeek\'s whale in the running status, and only while the plugin runs', async () => {

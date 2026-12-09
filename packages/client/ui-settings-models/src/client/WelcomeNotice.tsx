@@ -20,6 +20,8 @@ export interface WelcomeNoticeInjected {
   controller: WelcomeNoticeStore
   /** Onboarding copy. */
   t: (key: keyof typeof en) => string
+  /** Optional deployment switch; returning false completes the step without showing the modal. */
+  enabled?: () => boolean
 }
 
 /** Coordinator owner props plus this step's injected face. */
@@ -32,7 +34,8 @@ export type WelcomeNoticeProps =
  * @returns the welcome modal or null while the step decides not to show.
  */
 export function WelcomeNotice(props: WelcomeNoticeProps): ReactNode {
-  const { complete, controller, useWelcome, t } = props
+  const { complete, controller, useWelcome, t, enabled } = props
+  const show = enabled === undefined ? true : enabled()
   const state = useWelcome(snapshot => snapshot)
   const finished = useRef(false)
   const finish = useCallback((): void => {
@@ -42,14 +45,15 @@ export function WelcomeNotice(props: WelcomeNoticeProps): ReactNode {
   }, [complete])
 
   useEffect(() => {
+    if (!show) { finish(); return }
     if (state.status === 'idle') void controller.load()
-  }, [controller, state.status])
+  }, [controller, finish, show, state.status])
 
   useEffect(() => {
     if (state.acknowledged) finish()
   }, [finish, state.acknowledged])
 
-  if (state.status === 'idle' || state.status === 'loading' || state.acknowledged) return null
+  if (!show || state.status === 'idle' || state.status === 'loading' || state.acknowledged) return null
 
   const acknowledge = async (): Promise<void> => {
     if (await controller.acknowledge()) finish()

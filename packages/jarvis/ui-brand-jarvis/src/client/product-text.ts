@@ -16,11 +16,17 @@ const HAN_NAME = /^\p{Script=Han}+$/u
 const CJK_NEIGHBOUR = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303f\uff00-\uffef]`
 
 /**
- * Product name for one interface language.
+ * Product name for one interface language and distribution edition.
+ * Compiled CN builds (`DSH_CLIENT_JARVIS_EDITION === "cn"`) always name `贾维斯`;
+ * compiled Global builds (`DSH_CLIENT_JARVIS_EDITION === "global"`) always name `URJARVIS`;
+ * uncompiled test/dev runs follow `edition` when passed, else `locale` (`贾维斯` for `zh*`, `URJARVIS` otherwise).
  * @param locale - BCP 47-style locale id, such as `zh`, `zh-CN` or `en`.
- * @returns 贾维斯 for Chinese, URJARVIS otherwise.
+ * @param edition - Optional explicit distribution edition (`cn` or `global`).
+ * @returns `贾维斯` or `URJARVIS`.
  */
-export function productNameFor(locale: string): string {
+export function productNameFor(locale: string, edition?: 'cn' | 'global'): string {
+  if (process.env.DSH_CLIENT_JARVIS_EDITION === 'cn' || edition === 'cn') return PRODUCT_NAME_ZH
+  if (process.env.DSH_CLIENT_JARVIS_EDITION === 'global' || edition === 'global') return PRODUCT_NAME
   return /^zh(?:-|$)/iu.test(locale) ? PRODUCT_NAME_ZH : PRODUCT_NAME
 }
 
@@ -54,7 +60,10 @@ function tightenHanName(text: string, name: string): string {
  */
 export function brandInterfaceText(text: string, locale: string, namespace?: string): string {
   const name = productNameFor(locale)
-  if (namespace === HERO_NAMESPACE && UPSTREAM_HERO_SLOGANS.has(text)) return name
+  if (namespace === HERO_NAMESPACE) {
+    if (UPSTREAM_HERO_SLOGANS.has(text)) return name
+    if (UPSTREAM_HERO_PREVIEWS.has(text)) return ''
+  }
   if (namespace === SETTINGS_NAMESPACE) {
     const withoutTrajectory = UPSTREAM_TRAJECTORY_MENTIONS.get(text)
     if (withoutTrajectory !== undefined) return renameProduct(withoutTrajectory, name)
@@ -62,6 +71,10 @@ export function brandInterfaceText(text: string, locale: string, namespace?: str
   if (namespace === CHAT_NAMESPACE) {
     const plain = UPSTREAM_THINKING_PUNS.get(text)
     if (plain !== undefined) return plain
+    const accountFailure = UPSTREAM_CHAT_ACCOUNT_FAILURES.get(text)
+    if (accountFailure !== undefined) {
+      return HAN_NAME.test(name) ? tightenHanName(accountFailure.replaceAll('{product}', name), name) : accountFailure.replaceAll('{product}', name)
+    }
   }
   return renameProduct(text, name)
 }
@@ -77,6 +90,29 @@ const CHAT_NAMESPACE = 'chat'
 export const UPSTREAM_THINKING_PUNS: ReadonlyMap<string, string> = new Map([
   ['深度求索中', '深度思考中'],
   ['深度求索中，用时 {duration} ···', '深度思考中，用时 {duration} ···'],
+])
+
+/**
+ * Upstream chat turn-failure templates (`ui-chat` `message.failure.accountSignedOut` and `accountSignInRequired`)
+ * that named DeepSeek account sign-in; rewritten to name the active product (`贾维斯` or `URJARVIS`).
+ */
+export const UPSTREAM_CHAT_ACCOUNT_FAILURES: ReadonlyMap<string, string> = new Map([
+  ['任务已因退出 DeepSeek 登录而停止。', '任务已因退出 {product} 登录而停止。'],
+  ['请先登录 DeepSeek，并确认请求地址支持账号认证。', '请先登录 {product}，或在「设置 → 模型」中配置模型密钥。'],
+  ['Stopped because you signed out of DeepSeek.', 'Stopped because you signed out of {product}.'],
+  ['Sign in to DeepSeek and ensure the request destination supports account authentication.', 'Sign in to {product} or configure a model API key in Settings → Models.'],
+  ['DeepSeekからログアウトしたため停止しました。', '{product}からログアウトしたため停止しました。'],
+  ['DeepSeekにログインし、リクエスト先がアカウント認証に対応していることを確認してください。', '{product}にログインするか、設定 → モデルで API キーを設定してください。'],
+  ['Se detuvo porque cerró sesión en DeepSeek.', 'Se detuvo porque cerró sesión en {product}.'],
+  ['Inicie sesión en DeepSeek y asegúrese de que el destino de la solicitud admita la autenticación de la cuenta.', 'Inicie sesión en {product} o configure una clave de API en Ajustes → Modelos.'],
+  ['Arrêté car vous vous êtes déconnecté de DeepSeek.', 'Arrêté car vous vous êtes déconnecté de {product}.'],
+  ["Connectez-vous à DeepSeek et assurez-vous que la destination de la demande prend en charge l'authentification du compte.", 'Connectez-vous à {product} ou configurez une clé API dans Paramètres → Modèles.'],
+  ['Gestoppt, weil Sie sich von DeepSeek abgemeldet haben.', 'Gestoppt, weil Sie sich von {product} abgemeldet haben.'],
+  ['Melden Sie sich bei DeepSeek an und stellen Sie sicher, dass das Anforderungsziel die Kontoauthentifizierung unterstützt.', 'Melden Sie sich bei {product} an oder konfigurieren Sie einen API-Schlüssel unter Einstellungen → Modelle.'],
+  ['Остановлено, поскольку вы вышли из DeepSeek.', 'Остановлено, поскольку вы вышли из {product}.'],
+  ['Войдите в DeepSeek и убедитесь, что пункт назначения запроса поддерживает аутентификацию учетной записи.', 'Войдите в {product} или настройте ключ API в разделе «Настройки → Модели».'],
+  ['Interrompido porque você saiu de DeepSeek.', 'Interrompido porque você saiu de {product}.'],
+  ['Faça login em DeepSeek e verifique se o destino da solicitação suporta autenticação de conta.', 'Faça login em {product} ou configure uma chave de API em Configurações → Modelos.'],
 ])
 
 /** Namespace of the General settings page (ui-settings-general). */
@@ -111,4 +147,12 @@ const HERO_NAMESPACE = 'conversation'
 export const UPSTREAM_HERO_SLOGANS: ReadonlySet<string> = new Set([
   '探索未至之境', 'Into the Unknown', '未知への挑戦', 'Hacia lo desconocido', "Dans l'inconnu", 'Ins Unbekannte',
   'В неизвестность', 'Para o desconhecido',
+])
+
+/**
+ * Upstream home hero preview badges (`ui-conversation` `hero.preview`) in each language, suppressed to `""` so no
+ * Preview badge renders beside the product title.
+ */
+export const UPSTREAM_HERO_PREVIEWS: ReadonlySet<string> = new Set([
+  '预览版', 'Preview', 'プレビュー', 'Vista previa', 'Aperçu', 'Vorschau', 'Предварительный просмотр', 'Visualização',
 ])

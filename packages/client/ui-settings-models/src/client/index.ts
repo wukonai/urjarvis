@@ -118,6 +118,7 @@ export function apply(ctx: ClientContext, config: SyncedConfig<ModelsConfig>): v
     controller: welcomeController,
     hooks: { welcome: welcomeController.store },
     t,
+    enabled: () => (config.welcomeNotice.get() ?? true) && (config.credentialOnboarding.get() ?? ABSENT_CREDENTIAL_ONBOARDING),
   })
 
   // Pushed invalidations converge every open surface without polling. The

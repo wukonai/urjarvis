@@ -164,7 +164,7 @@ export class UrjarvisAccount extends TypertRemoteService {
   static inject = ['credentials']
   static Config = Config
 
-  private readonly gateways: Readonly<Record<UrjarvisRegion, AccountGateway>>
+  private readonly gateway: AccountGateway
   private readonly lockedRegion: UrjarvisRegion
   private readonly globalBilling: string
   private readonly renewBefore: number
@@ -188,23 +188,31 @@ export class UrjarvisAccount extends TypertRemoteService {
     super(ctx, 'urjarvisAccount', { namespace: 'urjarvisAccount' })
     const resolved = Config(config)
     const override = (resolved.origin ?? '').trim()
-    const rawCn = (resolved.cnOrigin ?? '').trim() || override || DEFAULT_CN_ORIGIN
-    const rawGlobal = (resolved.globalOrigin ?? '').trim() || override || DEFAULT_GLOBAL_ORIGIN
     const allowLoopback = resolved.allowLoopbackHttp ?? false
     const timeoutMs = resolved.requestTimeoutMs ?? 15_000
-    const cnOrigin = gatewayOrigin(rawCn, allowLoopback)
-    const globalOrigin = gatewayOrigin(rawGlobal, allowLoopback)
-    this.gateways = {
-      cn: new AccountGateway({ origin: cnOrigin, timeoutMs }),
-      global: new AccountGateway({ origin: globalOrigin, timeoutMs }),
-    }
-    this.lockedRegion = resolveEdition(resolved.region)
-    this.lastKnownOrigin = this.gateways[this.lockedRegion].origin
+    // Validate any explicit origin configuration up front, while constructing ONLY the locked edition's gateway.
+    const cnOriginInput = (resolved.cnOrigin ?? '').trim()
+    const globalOriginInput = (resolved.globalOrigin ?? '').trim()
+    if (cnOriginInput !== '') gatewayOrigin(cnOriginInput, allowLoopback)
+    if (globalOriginInput !== '') gatewayOrigin(globalOriginInput, allowLoopback)
+    if (override !== '') gatewayOrigin(override, allowLoopback)
+    this.lockedRegion = process.env.DSH_CLIENT_JARVIS_EDITION === 'cn' && resolved.region === undefined
+      ? 'cn'
+      : process.env.DSH_CLIENT_JARVIS_EDITION === 'global' && resolved.region === undefined
+        ? 'global'
+        : resolveEdition(resolved.region)
+    const activeRawOrigin = this.lockedRegion === 'cn'
+      ? ((resolved.cnOrigin ?? '').trim() || override || (process.env.DSH_CLIENT_JARVIS_EDITION === 'global' ? '' : DEFAULT_CN_ORIGIN))
+      : ((resolved.globalOrigin ?? '').trim() || override || (process.env.DSH_CLIENT_JARVIS_EDITION === 'cn' ? '' : DEFAULT_GLOBAL_ORIGIN))
+    const activeOrigin = gatewayOrigin(activeRawOrigin, allowLoopback)
+    this.gateway = new AccountGateway({ origin: activeOrigin, timeoutMs })
+    this.lastKnownOrigin = this.gateway.origin
     const rawBilling = (resolved.globalBillingUrl ?? '').trim()
+    if (rawBilling !== '') billingUrl(rawBilling, allowLoopback)
     this.globalBilling = this.lockedRegion === 'cn'
       ? ''
       : rawBilling === ''
-        ? `${globalOrigin}/billing`
+        ? `${activeOrigin}/billing`
         : billingUrl(rawBilling, allowLoopback)
     this.renewBefore = resolved.renewBeforeMs ?? 5 * 60_000
     this.renewRetry = resolved.renewRetryMs ?? 60_000
@@ -229,12 +237,12 @@ export class UrjarvisAccount extends TypertRemoteService {
     return this.lastKnownOrigin
   }
 
-  private gatewayFor(region: UrjarvisRegion): AccountGateway {
-    return this.gateways[region]
+  private gatewayFor(_region: UrjarvisRegion): AccountGateway {
+    return this.gateway
   }
 
   private validSessionOrigin(stored: StoredSession): boolean {
-    return stored.region === this.lockedRegion && stored.origin === this.gateways[this.lockedRegion].origin
+    return stored.region === this.lockedRegion && stored.origin === this.gateway.origin
   }
 
   private stopOAuth(): void {
@@ -247,7 +255,7 @@ export class UrjarvisAccount extends TypertRemoteService {
   async [Service.init](): Promise<void> {
     await this.ctx.credentials.deleteRecord(LEGACY_REGION_KEY)
     const record = await this.ctx.credentials.readRecord(KEY)
-    const stored = record !== undefined && record.kind === 'grant' ? readStored(record.payload, this.gateways.global.origin) : undefined
+    const stored = record !== undefined && record.kind === 'grant' ? readStored(record.payload, this.lockedRegion === 'global' ? this.gateway.origin : '') : undefined
     if (stored === undefined) return
     if (!this.validSessionOrigin(stored) || stored.expiresAt <= Date.now()) {
       await this.ctx.credentials.deleteRecord(KEY)
@@ -279,7 +287,7 @@ export class UrjarvisAccount extends TypertRemoteService {
     if (this.closed) return { ok: false, code: 'storage', message: 'account service closed' }
     this.stopOAuth()
     this.oauthFailure = undefined
-    const gateway = this.gateways.global
+    const gateway = this.gateway
     this.lastKnownOrigin = gateway.origin
     let handle: RunningOAuthLoopback
     try {
@@ -333,7 +341,7 @@ export class UrjarvisAccount extends TypertRemoteService {
     if (this.lockedRegion !== 'cn') return { ok: false, code: 'rejected', message: 'edition_locked' }
     if (!validPhone(phone)) return { ok: false, code: 'invalid-input', message: 'phone' }
     if (!validPassword(password)) return { ok: false, code: 'invalid-input', message: 'password' }
-    return this.store('cn', () => this.gateways.cn.login(phone, password))
+    return this.store('cn', () => this.gateway.login(phone, password))
   }
 
   /**
@@ -352,7 +360,7 @@ export class UrjarvisAccount extends TypertRemoteService {
     if (smsCode.trim() === '') return { ok: false, code: 'invalid-input', message: 'sms' }
     const invite = (inviteCode ?? '').trim().toUpperCase()
     if (invite !== '' && !INVITE_CODE.test(invite)) return { ok: false, code: 'invalid-input', message: 'invite' }
-    return this.store('cn', () => this.gateways.cn.register(phone, smsCode, password, invite))
+    return this.store('cn', () => this.gateway.register(phone, smsCode, password, invite))
   }
 
   /**
@@ -366,7 +374,7 @@ export class UrjarvisAccount extends TypertRemoteService {
     if (this.lockedRegion !== 'cn') return { ok: false, code: 'rejected', message: 'edition_locked' }
     if (!validPhone(phone)) return { ok: false, code: 'invalid-input', message: 'phone' }
     try {
-      await this.gateways.cn.sendSmsCode(phone, scene)
+      await this.gateway.sendSmsCode(phone, scene)
       return { ok: true }
     } catch (error) {
       return failure(error)
@@ -387,7 +395,7 @@ export class UrjarvisAccount extends TypertRemoteService {
     if (!validPassword(newPassword)) return { ok: false, code: 'invalid-input', message: 'password' }
     if (smsCode.trim() === '') return { ok: false, code: 'invalid-input', message: 'sms' }
     try {
-      await this.gateways.cn.resetPassword(phone, smsCode, newPassword)
+      await this.gateway.resetPassword(phone, smsCode, newPassword)
       return { ok: true }
     } catch (error) {
       return failure(error)
@@ -414,7 +422,7 @@ export class UrjarvisAccount extends TypertRemoteService {
       if (stored.region !== 'cn') return { ok: false, code: 'rejected', message: 'oauth_account_has_no_password' }
       if (stored.phone.includes('****') && maskPhone(phone) !== stored.phone) return { ok: false, code: 'invalid-input', message: 'phoneMismatch' }
       const { userId, accountKind, plan } = stored
-      const session = await this.gateways.cn.changePassword({ userId, phone, oldPassword, smsCode, newPassword, accountKind, plan })
+      const session = await this.gateway.changePassword({ userId, phone, oldPassword, smsCode, newPassword, accountKind, plan })
       return { ok: true, view: this.view(await this.adopt(stored, session)) }
     } catch (error) {
       return failure(error)
@@ -623,7 +631,7 @@ export class UrjarvisAccount extends TypertRemoteService {
   private async read(): Promise<StoredSession | undefined> {
     const record = await this.ctx.credentials.readRecord(KEY)
     if (record === undefined || record.kind !== 'grant') return undefined
-    const stored = readStored(record.payload, this.gateways.global.origin)
+    const stored = readStored(record.payload, this.lockedRegion === 'global' ? this.gateway.origin : '')
     if (stored !== undefined && this.validSessionOrigin(stored)) {
       this.lastKnownOrigin = stored.origin
       return stored
@@ -633,7 +641,7 @@ export class UrjarvisAccount extends TypertRemoteService {
 
   private view(stored: StoredSession | undefined): UrjarvisAccountView {
     if (stored === undefined) {
-      const origin = this.gateways[this.lockedRegion].origin
+      const origin = this.gateway.origin
       this.lastKnownOrigin = origin
       return {
         status: 'signed-out',
@@ -672,7 +680,7 @@ export class UrjarvisAccount extends TypertRemoteService {
     try { session = await open() } catch (error) { return failure(error) }
     this.stopOAuth()
     this.oauthFailure = undefined
-    const origin = this.gateways[region].origin
+    const origin = this.gateway.origin
     const stored: StoredSession = { version: 2, region, origin, ...session }
     try {
       await this.write(stored)
@@ -754,12 +762,12 @@ export class UrjarvisAccount extends TypertRemoteService {
   private async remove(token?: string): Promise<void> {
     const current = await this.ctx.credentials.readRecord(KEY)
     if (current === undefined) return
-    const stored = current.kind === 'grant' ? readStored(current.payload, this.gateways.global.origin) : undefined
+    const stored = current.kind === 'grant' ? readStored(current.payload, this.lockedRegion === 'global' ? this.gateway.origin : '') : undefined
     if (token !== undefined && stored !== undefined && stored.token !== token) return
     await this.ctx.credentials.deleteRecord(KEY)
     clearTimeout(this.timer)
     this.timer = undefined
-    this.lastKnownOrigin = this.gateways[this.lockedRegion].origin
+    this.lastKnownOrigin = this.gateway.origin
     this.withdrawn.abort()
     this.withdrawn = new AbortController()
     this.ctx.emit('urjarvis-account/signed-out')

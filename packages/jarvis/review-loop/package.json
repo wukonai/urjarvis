@@ -1,7 +1,7 @@
 {
   "name": "@urjarvis/dsh-review-loop",
   "description": "URJARVIS (贾维斯) review loop: change request card buttons that hand failed checks, with their job logs, or unresolved review comments to the Session's agent, and a changes view button that drafts a commit message or a change request with the Session's model, and line review notes kept in the Session's log that go to the agent and turn handled when its turn completes",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

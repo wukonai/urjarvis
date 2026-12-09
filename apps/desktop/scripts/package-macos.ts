@@ -79,8 +79,9 @@ export async function packageMacOSArtifacts(
   const expected = resolveMacOSSigningEnvironment(environment)
   const credentials = resolveMacOSNotarizationEnvironment(environment)
   const update = resolveDesktopAutoUpdateConfig(environment, 'darwin', arch)
+  const brand = activeDesktopBrand({ ...process.env, ...environment })
   // Electron-builder names the prepackaged macOS bundle after executableName when set, else productName.
-  const appPath = join(artifactsRoot, arch === 'arm64' ? 'mac-arm64' : 'mac', desktopAppBundleName())
+  const appPath = join(artifactsRoot, arch === 'arm64' ? 'mac-arm64' : 'mac', desktopAppBundleName(brand))
   const root = await mkdtemp(join(dirname(artifactsRoot), 'notarization-'))
   const zipApp = join(root, 'zip', basename(appPath))
   const dmgApp = join(root, 'dmg', basename(appPath))
@@ -112,7 +113,7 @@ export async function packageMacOSArtifacts(
     await verifyMacOSAppUpdateConfig(dmgApp, update)
     apple.verifySignature(zipApp, expected)
     apple.verifySignature(dmgApp, expected)
-    const base = `${activeDesktopBrand({ ...process.env, ...environment }).artifactPrefix}-${version}-mac-${arch}`
+    const base = `${brand.artifactPrefix}-${version}-mac-${arch}`
     const artifacts = [
       [dmgOutput, `${base}.dmg`],
       [zipOutput, `${base}.zip`],

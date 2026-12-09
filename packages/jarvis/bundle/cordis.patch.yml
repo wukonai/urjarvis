@@ -38,17 +38,35 @@
 - id: product-analytics
   disabled: true
 
-# ── account and models: OpenCode-style BYOK + optional dual-region Cloud ────────
+# ── account, models, and search: zero built-in DeepSeek lock-in ───────────────
 
-# Users can run immediately with zero forced sign-in and bring their own API keys or local providers
-# on the Models page (ui-settings-models, llm-pi-ai, llm-deepseek, web-deepseek-api), or sign into
-# URJARVIS Cloud (Global OAuth 2.0 PKCE on wukonai.com, Mainland China SMS/phone on wukonai.cn).
-# DeepSeek's phone-account sign-in, account model route, and account-coupled legacy search stay off.
+# Users run immediately with zero forced sign-in and configure any model provider in parallel
+# on the Models page (ui-settings-models + llm-pi-ai catalog, where DeepSeek sits alongside
+# OpenAI, Anthropic, Google, Kimi, MiniMax, xAI, etc.), or sign into their edition's cloud
+# (Global OAuth 2.0 PKCE on wukonai.com, Mainland China SMS/phone on wukonai.cn).
+# Every built-in DeepSeek-coupled account, auth, pre-pinned official model card, session-log
+# uploader, plugin-inventory reporter, and DeepSeek web-search card stays disabled.
 - id: deepseek-account
+  disabled: true
+- id: deepseek-auth
   disabled: true
 - id: llm-deepseek-account
   disabled: true
+- id: llm-deepseek
+  disabled: true
+- id: deepseek-llm-api-extensions
+  disabled: true
+- id: plugin-package-inventory-deepseek
+  disabled: true
+- id: session-log-deepseek
+  disabled: true
+- id: ui-settings-session-log
+  disabled: true
 - id: web-search-deepseek
+  disabled: true
+- id: web-deepseek-api
+  disabled: true
+- id: ui-settings-web-search
   disabled: true
 - id: ui-settings-account
   disabled: true
@@ -57,6 +75,7 @@
 - id: ui-settings-models
   config:
     credentialOnboarding: false
+    welcomeNotice: false
 
 # Replace dsh-base's disabled deepseek-official placeholder; llm-urjarvis upgrades this placeholder
 # after sign-in without ever overwriting a user-configured BYOK default model.
@@ -70,9 +89,11 @@
 - insert:
     - id: ui-brand-jarvis
       name: '@urjarvis/dsh-client-ui-brand-jarvis'
-    # Dual-region URJARVIS Cloud account (wukonai.com Global OAuth + wukonai.cn Mainland China SMS/phone).
+    # Edition-locked Cloud account (`global` OAuth on wukonai.com, `cn` phone/SMS on wukonai.cn).
     - id: urjarvis-account
       name: '@urjarvis/dsh-account'
+      config:
+        region: !!js "process.env.URJARVIS_EDITION === 'cn' ? 'cn' : 'global'"
     # URJARVIS Cloud model route (/api/urjarvis/model-catalog + /v1/messages), coexisting with BYOK routes.
     - id: llm-urjarvis
       name: '@urjarvis/dsh-llm-urjarvis'

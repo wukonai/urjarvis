@@ -78,12 +78,104 @@ export interface SignInDialogProps {
 
 /**
  * Render the single locked sign-in surface for this URJARVIS edition (`cn` phone/SMS or `global` OAuth).
+ * Official builds inline `process.env.DSH_CLIENT_JARVIS_EDITION` so the bundler tree-shakes the opposite edition's UI.
  * Closing keeps the app usable signed out with local workspaces and BYOK models.
  * @param props - account operations, Host view, copy, and close callback.
  * @returns the dialog.
  */
 export function SignInDialog({ operations, close, t, view, edition }: SignInDialogProps) {
+  if (process.env.DSH_CLIENT_JARVIS_EDITION === 'cn') {
+    return <CnSignInDialog operations={operations} close={close} t={t} />
+  }
+  if (process.env.DSH_CLIENT_JARVIS_EDITION === 'global') {
+    return <GlobalSignInDialog operations={operations} close={close} t={t} view={view} />
+  }
   const region: UrjarvisRegion = edition ?? view?.region ?? 'global'
+  return region === 'cn'
+    ? <CnSignInDialog operations={operations} close={close} t={t} />
+    : <GlobalSignInDialog operations={operations} close={close} t={t} view={view} />
+}
+
+function GlobalSignInDialog({ operations, close, t, view }: Omit<SignInDialogProps, 'edition'>) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | undefined>(undefined)
+  const oauthPending = view?.oauthPending
+  const activeError = error ?? (view?.oauthError !== undefined
+    ? failureText(view.oauthError.code, view.oauthError.message, t)
+    : undefined)
+
+  const beginOAuth = async (provider: UrjarvisOAuthProvider) => {
+    if (busy) return
+    setError(undefined)
+    setBusy(true)
+    const outcome = await operations.startOAuth(provider)
+    setBusy(false)
+    if (!outcome.ok) {
+      setError(failureText(outcome.code, outcome.message, t))
+      return
+    }
+    openExternalUrl(outcome.authorizeUrl)
+  }
+
+  const cancelPendingOAuth = async () => {
+    setError(undefined)
+    await operations.cancelOAuth()
+  }
+
+  const dismiss = () => {
+    if (busy) return
+    if (oauthPending !== undefined) void operations.cancelOAuth()
+    close()
+  }
+
+  const title = t('dialog.signInTitle')
+  return <Modal open headless title={title} onClose={dismiss} className={clsx(css.dialog, css.formDialog)}>
+    <div className={clsx(css.content)}>
+      <div className={clsx(css.header)}>
+        <h2 className={clsx(css.title)}>{title}</h2>
+        <button type="button" className={clsx(css.close)} aria-label={t('action.close')} disabled={busy} onClick={dismiss}>
+          <IconCloseOutlineRegular size={14} />
+        </button>
+      </div>
+      <p className={clsx(css.description)}>{t('global.description')}</p>
+      <div className={clsx(css.oauthBody)}>
+        {oauthPending !== undefined
+          ? <div className={clsx(css.oauthPendingBox)}>
+            <p className={clsx(css.waiting)} role="status">
+              <IconLoadingOutlineRegular className={clsx(css.spinner)} size={14} />
+              {t('global.waitingBrowser')}
+            </p>
+            <button type="button" className={clsx(css.link)} onClick={() => { openExternalUrl(oauthPending.authorizeUrl) }}>
+              {t('global.reopen')}
+            </button>
+          </div>
+          : <div className={clsx(css.oauthButtons)}>
+            {OAUTH_CHOICES.map(([provider, labelKey]) => (
+              <Button
+                key={provider}
+                type="button"
+                variant="outline"
+                className={clsx(css.oauthButton)}
+                disabled={busy}
+                onClick={() => { void beginOAuth(provider) }}
+              >
+                {t(labelKey)}
+              </Button>
+            ))}
+          </div>}
+        <p className={clsx(css.prepaidNotice)}>{t('global.prepaidNotice')}</p>
+        {activeError !== undefined && <p className={clsx(css.error)} role="alert">{activeError}</p>}
+      </div>
+    </div>
+    <div className={clsx(css.actions)}>
+      {oauthPending !== undefined
+        ? <Button variant="outline" className={clsx(css.secondaryButton)} onClick={() => { void cancelPendingOAuth() }}>{t('action.cancel')}</Button>
+        : <Button variant="outline" className={clsx(css.secondaryButton)} disabled={busy} onClick={dismiss}>{t('action.close')}</Button>}
+    </div>
+  </Modal>
+}
+
+function CnSignInDialog({ operations, close, t }: Pick<SignInDialogProps, 'operations' | 'close' | 't'>) {
   const [mode, setMode] = useState<Mode>('signIn')
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
@@ -100,36 +192,12 @@ export function SignInDialog({ operations, close, t, view, edition }: SignInDial
     return () => { clearTimeout(timer) }
   }, [wait])
 
-  const oauthPending = view?.oauthPending
-  const activeError = error ?? (region === 'global' && view?.oauthError !== undefined
-    ? failureText(view.oauthError.code, view.oauthError.message, t)
-    : undefined)
-
   const switchMode = (next: Mode) => {
     setMode(next)
     setPassword('')
     setSmsCode('')
     setError(undefined)
     setNotice(undefined)
-  }
-
-  const beginOAuth = async (provider: UrjarvisOAuthProvider) => {
-    if (busy) return
-    setError(undefined)
-    setNotice(undefined)
-    setBusy(true)
-    const outcome = await operations.startOAuth(provider)
-    setBusy(false)
-    if (!outcome.ok) {
-      setError(failureText(outcome.code, outcome.message, t))
-      return
-    }
-    openExternalUrl(outcome.authorizeUrl)
-  }
-
-  const cancelPendingOAuth = async () => {
-    setError(undefined)
-    await operations.cancelOAuth()
   }
 
   const sendSms = async () => {
@@ -145,7 +213,7 @@ export function SignInDialog({ operations, close, t, view, edition }: SignInDial
 
   const submit = async (event?: FormEvent) => {
     event?.preventDefault()
-    if (busy || region !== 'cn') return
+    if (busy) return
     setError(undefined)
     setNotice(undefined)
     setBusy(true)
@@ -165,24 +233,19 @@ export function SignInDialog({ operations, close, t, view, edition }: SignInDial
 
   const dismiss = () => {
     if (busy) return
-    if (oauthPending !== undefined) void operations.cancelOAuth()
     close()
   }
 
-  const title = region === 'global'
+  const title = mode === 'signIn'
     ? t('dialog.signInTitle')
-    : mode === 'signIn'
-      ? t('dialog.signInTitle')
-      : mode === 'register'
-        ? t('dialog.registerTitle')
-        : t('dialog.resetTitle')
-  const description = region === 'global'
-    ? t('global.description')
-    : mode === 'signIn'
-      ? t('dialog.signInDescription')
-      : mode === 'register'
-        ? t('dialog.registerDescription')
-        : t('dialog.resetDescription')
+    : mode === 'register'
+      ? t('dialog.registerTitle')
+      : t('dialog.resetTitle')
+  const description = mode === 'signIn'
+    ? t('dialog.signInDescription')
+    : mode === 'register'
+      ? t('dialog.registerDescription')
+      : t('dialog.resetDescription')
   const action = mode === 'signIn' ? t('action.signIn') : mode === 'register' ? t('action.register') : t('action.reset')
 
   return <Modal open headless title={title} onClose={dismiss} className={clsx(css.dialog, css.formDialog)}>
@@ -194,100 +257,65 @@ export function SignInDialog({ operations, close, t, view, edition }: SignInDial
         </button>
       </div>
       <p className={clsx(css.description)}>{description}</p>
-      {region === 'global'
-        ? <div className={clsx(css.oauthBody)}>
-          {oauthPending !== undefined
-            ? <div className={clsx(css.oauthPendingBox)}>
-              <p className={clsx(css.waiting)} role="status">
-                <IconLoadingOutlineRegular className={clsx(css.spinner)} size={14} />
-                {t('global.waitingBrowser')}
-              </p>
-              <button type="button" className={clsx(css.link)} onClick={() => { openExternalUrl(oauthPending.authorizeUrl) }}>
-                {t('global.reopen')}
-              </button>
-            </div>
-            : <div className={clsx(css.oauthButtons)}>
-              {OAUTH_CHOICES.map(([provider, labelKey]) => (
-                <Button
-                  key={provider}
-                  type="button"
-                  variant="outline"
-                  className={clsx(css.oauthButton)}
-                  disabled={busy}
-                  onClick={() => { void beginOAuth(provider) }}
-                >
-                  {t(labelKey)}
-                </Button>
-              ))}
-            </div>}
-          <p className={clsx(css.prepaidNotice)}>{t('global.prepaidNotice')}</p>
-          {activeError !== undefined && <p className={clsx(css.error)} role="alert">{activeError}</p>}
-        </div>
-        : <form id="urjarvis-account-form" className={clsx(css.form)} onSubmit={(event) => { void submit(event) }}>
+      <form id="urjarvis-account-form" className={clsx(css.form)} onSubmit={(event) => { void submit(event) }}>
+        <label className={clsx(css.field)}>
+          {t('field.phone')}
+          <Input
+            className={clsx(css.input)} type="tel" inputMode="numeric" autoComplete="tel" maxLength={11} data-modal-autofocus
+            placeholder={t('placeholder.phone')} value={phone} onChange={(event) => { setPhone(event.target.value.replace(/\D/gu, '')) }}
+          />
+        </label>
+        {mode !== 'signIn' && (
           <label className={clsx(css.field)}>
-            {t('field.phone')}
-            <Input
-              className={clsx(css.input)} type="tel" inputMode="numeric" autoComplete="tel" maxLength={11} data-modal-autofocus
-              placeholder={t('placeholder.phone')} value={phone} onChange={(event) => { setPhone(event.target.value.replace(/\D/gu, '')) }}
-            />
-          </label>
-          {mode !== 'signIn' && (
-            <label className={clsx(css.field)}>
-              {t('field.sms')}
-              <span className={clsx(css.smsRow)}>
-                <Input
-                  className={clsx(css.input)} inputMode="numeric" autoComplete="one-time-code" maxLength={8}
-                  placeholder={t('placeholder.sms')} value={smsCode} onChange={(event) => { setSmsCode(event.target.value.trim()) }}
-                />
-                <Button type="button" variant="outline" className={clsx(css.smsButton)} disabled={busy || wait > 0} onClick={() => { void sendSms() }}>
-                  {wait > 0 ? t('action.resendIn', { seconds: wait }) : t('action.sendSms')}
-                </Button>
-              </span>
-            </label>
-          )}
-          <label className={clsx(css.field)}>
-            {mode === 'reset' ? t('field.newPassword') : t('field.password')}
-            <Input
-              className={clsx(css.input)} type="password" maxLength={32} autoComplete={mode === 'signIn' ? 'current-password' : 'new-password'}
-              placeholder={t('placeholder.password')} value={password} onChange={(event) => { setPassword(event.target.value) }}
-            />
-          </label>
-          {mode === 'register' && (
-            <label className={clsx(css.field)}>
-              {t('field.invite')}
+            {t('field.sms')}
+            <span className={clsx(css.smsRow)}>
               <Input
-                className={clsx(css.input)} maxLength={32} autoComplete="off" spellCheck={false}
-                placeholder={t('placeholder.invite')} value={invite} onChange={(event) => { setInvite(event.target.value.replace(/[^0-9a-z]/giu, '').toUpperCase()) }}
+                className={clsx(css.input)} inputMode="numeric" autoComplete="one-time-code" maxLength={8}
+                placeholder={t('placeholder.sms')} value={smsCode} onChange={(event) => { setSmsCode(event.target.value.trim()) }}
               />
-            </label>
-          )}
-          {activeError !== undefined && <p className={clsx(css.error)} role="alert">{activeError}</p>}
-          {notice !== undefined && <p className={clsx(css.notice)} role="status">{notice}</p>}
-          <button type="submit" hidden tabIndex={-1} aria-hidden="true" />
-        </form>}
+              <Button type="button" variant="outline" className={clsx(css.smsButton)} disabled={busy || wait > 0} onClick={() => { void sendSms() }}>
+                {wait > 0 ? t('action.resendIn', { seconds: wait }) : t('action.sendSms')}
+              </Button>
+            </span>
+          </label>
+        )}
+        <label className={clsx(css.field)}>
+          {mode === 'reset' ? t('field.newPassword') : t('field.password')}
+          <Input
+            className={clsx(css.input)} type="password" maxLength={32} autoComplete={mode === 'signIn' ? 'current-password' : 'new-password'}
+            placeholder={t('placeholder.password')} value={password} onChange={(event) => { setPassword(event.target.value) }}
+          />
+        </label>
+        {mode === 'register' && (
+          <label className={clsx(css.field)}>
+            {t('field.invite')}
+            <Input
+              className={clsx(css.input)} maxLength={32} autoComplete="off" spellCheck={false}
+              placeholder={t('placeholder.invite')} value={invite} onChange={(event) => { setInvite(event.target.value.replace(/[^0-9a-z]/giu, '').toUpperCase()) }}
+            />
+          </label>
+        )}
+        {error !== undefined && <p className={clsx(css.error)} role="alert">{error}</p>}
+        {notice !== undefined && <p className={clsx(css.notice)} role="status">{notice}</p>}
+        <button type="submit" hidden tabIndex={-1} aria-hidden="true" />
+      </form>
     </div>
-    {region === 'global'
-      ? <div className={clsx(css.actions)}>
-        {oauthPending !== undefined
-          ? <Button variant="outline" className={clsx(css.secondaryButton)} onClick={() => { void cancelPendingOAuth() }}>{t('action.cancel')}</Button>
-          : <Button variant="outline" className={clsx(css.secondaryButton)} disabled={busy} onClick={dismiss}>{t('action.close')}</Button>}
+    <div className={clsx(css.footer)}>
+      <div className={clsx(css.switches)}>
+        {mode === 'signIn'
+          ? <>
+            <button type="button" className={clsx(css.link)} disabled={busy} onClick={() => { switchMode('register') }}>{t('link.register')}</button>
+            <button type="button" className={clsx(css.link)} disabled={busy} onClick={() => { switchMode('reset') }}>{t('link.reset')}</button>
+          </>
+          : <button type="button" className={clsx(css.link)} disabled={busy} onClick={() => { switchMode('signIn') }}>{t('link.signIn')}</button>}
       </div>
-      : <div className={clsx(css.footer)}>
-        <div className={clsx(css.switches)}>
-          {mode === 'signIn'
-            ? <>
-              <button type="button" className={clsx(css.link)} disabled={busy} onClick={() => { switchMode('register') }}>{t('link.register')}</button>
-              <button type="button" className={clsx(css.link)} disabled={busy} onClick={() => { switchMode('reset') }}>{t('link.reset')}</button>
-            </>
-            : <button type="button" className={clsx(css.link)} disabled={busy} onClick={() => { switchMode('signIn') }}>{t('link.signIn')}</button>}
-        </div>
-        <div className={clsx(css.actions)}>
-          <Button variant="outline" className={clsx(css.secondaryButton)} disabled={busy} onClick={dismiss}>{t('action.cancel')}</Button>
-          <Button variant="primary" className={clsx(css.primaryButton)} disabled={busy}
-            aria-label={busy ? t('action.waiting') : undefined} onClick={() => { void submit() }}>
-            {busy ? <IconLoadingOutlineRegular className={clsx(css.spinner)} /> : action}
-          </Button>
-        </div>
-      </div>}
+      <div className={clsx(css.actions)}>
+        <Button variant="outline" className={clsx(css.secondaryButton)} disabled={busy} onClick={dismiss}>{t('action.cancel')}</Button>
+        <Button variant="primary" className={clsx(css.primaryButton)} disabled={busy}
+          aria-label={busy ? t('action.waiting') : undefined} onClick={() => { void submit() }}>
+          {busy ? <IconLoadingOutlineRegular className={clsx(css.spinner)} /> : action}
+        </Button>
+      </div>
+    </div>
   </Modal>
 }

@@ -31,6 +31,8 @@ export const HIDDEN_BUNDLES: ReadonlySet<string> = new Set([
   '@deepseek-ai/dsh-sdk-minimal',
   '@deepseek-ai/dsh-experimental-tool-worktree',
   '@deepseek-ai/dsh-cua-mcp',
+  '@deepseek-ai/dsh-deepseek-chat-import',
+  '@urjarvis/dsh-jarvis-bundle',
 ])
 
 /**

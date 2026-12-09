@@ -24,16 +24,24 @@ export const CLIENT_BUILD_PROFILE_SELECTOR = 'DSH_BUILD_CLIENT_PROFILE'
  * @returns the brand's `DSH_CLIENT_*` values.
  */
 export function brandClientBuildEnvironment(brand: DesktopBrand = activeDesktopBrand()): Readonly<Record<`DSH_CLIENT_${string}`, string>> {
-  return brand.bootWordmark === undefined ? {} : { DSH_CLIENT_BOOT_WORDMARK: brand.bootWordmark }
+  return {
+    ...(brand.bootWordmark === undefined ? {} : { DSH_CLIENT_BOOT_WORDMARK: brand.bootWordmark }),
+    ...(brand.edition === undefined ? {} : { DSH_CLIENT_JARVIS_EDITION: brand.edition }),
+  }
 }
 
-/** Public client environment required by official DSH artifacts. */
-const OFFICIAL_CLIENT_BUILD_ENVIRONMENT = {
-  DSH_CLIENT_BUILD_PROFILE: 'official',
-  // The document title names the active brand's product (apps/desktop/src/jarvis-brand.ts).
-  DSH_CLIENT_TITLE: activeDesktopBrand().productName,
-  ...brandClientBuildEnvironment(),
-} as const
+function activeBuildBrand(environment: NodeJS.ProcessEnv = process.env): DesktopBrand {
+  return activeDesktopBrand({ ...process.env, ...environment })
+}
+
+function officialClientProfileEnvironment(brand: DesktopBrand): Readonly<Record<`DSH_CLIENT_${string}`, string>> {
+  return {
+    DSH_CLIENT_BUILD_PROFILE: 'official',
+    // The document title names the active brand's product (apps/desktop/src/jarvis-brand.ts).
+    DSH_CLIENT_TITLE: brand.productName,
+    ...brandClientBuildEnvironment(brand),
+  }
+}
 
 /** Public variable carrying the source commit embedded in client artifacts. */
 const CLIENT_COMMIT_HASH_VARIABLE = 'DSH_CLIENT_COMMIT_HASH'
@@ -140,7 +148,7 @@ export function repositoryClientBuildEnvironment(
   const dirty = repositoryGitDirty(root)
   return {
     // The brand's values come first, so an explicit DSH_CLIENT_* from the caller still wins.
-    ...brandClientBuildEnvironment(),
+    ...brandClientBuildEnvironment(activeBuildBrand(environment)),
     ...inherited,
     DSH_CLIENT_COMMIT_HASH: repositoryCommitHash(root, environment),
     ...(dirty === true ? { DSH_CLIENT_GIT_DIRTY: 'true' } : {}),
@@ -161,7 +169,7 @@ export function officialClientBuildEnvironment(
   return {
     DSH_CLIENT_COMMIT_HASH: repositoryCommitHash(root, environment),
     DSH_CLIENT_VERSION: repositoryVersion(root),
-    ...OFFICIAL_CLIENT_BUILD_ENVIRONMENT,
+    ...officialClientProfileEnvironment(activeBuildBrand(environment)),
   }
 }
 
@@ -216,12 +224,13 @@ export function resolveClientBuildEnvironment(
     if (version === undefined) {
       throw new Error(`${CLIENT_VERSION_VARIABLE} is required for the ${profile} client build profile`)
     }
+    const brand = activeBuildBrand(environment)
     return {
       DSH_CLIENT_COMMIT_HASH: commitHash,
       DSH_CLIENT_VERSION: version,
-      ...(profile === 'official' ? OFFICIAL_CLIENT_BUILD_ENVIRONMENT : {
-        // Local builds show the brand's boot wordmark too.
-        ...brandClientBuildEnvironment(),
+      ...(profile === 'official' ? officialClientProfileEnvironment(brand) : {
+        // Local builds show the brand's boot wordmark and edition too.
+        ...brandClientBuildEnvironment(brand),
         DSH_CLIENT_BUILD_PROFILE: 'local',
         ...(environment.DSH_CLIENT_GIT_DIRTY === 'true' ? { DSH_CLIENT_GIT_DIRTY: 'true' } : {}),
       }),

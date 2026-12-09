@@ -112,9 +112,9 @@ jobs:
           ver="$(node -p "require('./apps/desktop/package.json').version")"
           art_dir="apps/desktop/.desktop-build/targets/mac-arm64/artifacts"
           for f in \
-            "urjarvis-agent-${ver}-mac-arm64.dmg" \
-            "urjarvis-agent-${ver}-mac-arm64.zip" \
-            "urjarvis-agent-${ver}-mac-arm64.zip.blockmap"; do
+            "URJARVIS-${ver}-mac-arm64.dmg" \
+            "URJARVIS-${ver}-mac-arm64.zip" \
+            "URJARVIS-${ver}-mac-arm64.zip.blockmap"; do
             [[ -s "${art_dir}/${f}" ]] || { echo "::error::Missing Global artifact ${art_dir}/${f}"; exit 1; }
             cp "${art_dir}/${f}" "dist-installers/${f}"
           done
@@ -151,16 +151,16 @@ jobs:
         env:
           DSH_DESKTOP_UPDATE_CHANNEL: stable
           URJARVIS_EDITION: cn
-        run: pnpm run package:desktop:mac:arm64 -- --reuse-prepared
+        run: pnpm run package:desktop:mac:arm64
       - name: Stage Mainland China macOS arm64 signed artifacts and SHA-256 checksums
         run: |
           shopt -s nullglob
           ver="$(node -p "require('./apps/desktop/package.json').version")"
           art_dir="apps/desktop/.desktop-build/targets/mac-arm64/artifacts"
           for f in \
-            "urjarvis-agent-cn-${ver}-mac-arm64.dmg" \
-            "urjarvis-agent-cn-${ver}-mac-arm64.zip" \
-            "urjarvis-agent-cn-${ver}-mac-arm64.zip.blockmap"; do
+            "jiaweisi-${ver}-mac-arm64.dmg" \
+            "jiaweisi-${ver}-mac-arm64.zip" \
+            "jiaweisi-${ver}-mac-arm64.zip.blockmap"; do
             [[ -s "${art_dir}/${f}" ]] || { echo "::error::Missing CN artifact ${art_dir}/${f}"; exit 1; }
             cp "${art_dir}/${f}" "dist-installers/${f}"
           done
@@ -273,9 +273,9 @@ jobs:
           ver="$(node -p "require('./apps/desktop/package.json').version")"
           art_dir="apps/desktop/.desktop-build/targets/mac-x64/artifacts"
           for f in \
-            "urjarvis-agent-${ver}-mac-x64.dmg" \
-            "urjarvis-agent-${ver}-mac-x64.zip" \
-            "urjarvis-agent-${ver}-mac-x64.zip.blockmap"; do
+            "URJARVIS-${ver}-mac-x64.dmg" \
+            "URJARVIS-${ver}-mac-x64.zip" \
+            "URJARVIS-${ver}-mac-x64.zip.blockmap"; do
             [[ -s "${art_dir}/${f}" ]] || { echo "::error::Missing Global artifact ${art_dir}/${f}"; exit 1; }
             cp "${art_dir}/${f}" "dist-installers/${f}"
           done
@@ -312,16 +312,16 @@ jobs:
         env:
           DSH_DESKTOP_UPDATE_CHANNEL: stable
           URJARVIS_EDITION: cn
-        run: pnpm run package:desktop:mac:x64 -- --reuse-prepared
+        run: pnpm run package:desktop:mac:x64
       - name: Stage Mainland China macOS x64 signed artifacts and SHA-256 checksums
         run: |
           shopt -s nullglob
           ver="$(node -p "require('./apps/desktop/package.json').version")"
           art_dir="apps/desktop/.desktop-build/targets/mac-x64/artifacts"
           for f in \
-            "urjarvis-agent-cn-${ver}-mac-x64.dmg" \
-            "urjarvis-agent-cn-${ver}-mac-x64.zip" \
-            "urjarvis-agent-cn-${ver}-mac-x64.zip.blockmap"; do
+            "jiaweisi-${ver}-mac-x64.dmg" \
+            "jiaweisi-${ver}-mac-x64.zip" \
+            "jiaweisi-${ver}-mac-x64.zip.blockmap"; do
             [[ -s "${art_dir}/${f}" ]] || { echo "::error::Missing CN artifact ${art_dir}/${f}"; exit 1; }
             cp "${art_dir}/${f}" "dist-installers/${f}"
           done
@@ -405,7 +405,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path 'dist-installers' | Out-Null
           $ver = node -p "require('./apps/desktop/package.json').version"
-          $globalExe = "apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/urjarvis-agent-$ver-win-x64-unsigned.exe"
+          $globalExe = "apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/URJARVIS-$ver-win-x64-unsigned.exe"
           if (-not (Test-Path -LiteralPath $globalExe)) {
             throw "Missing Global Windows NSIS installer: $globalExe"
           }
@@ -422,7 +422,7 @@ jobs:
       - name: Build and smoke-test Mainland China Windows x64 NSIS installer
         env:
           URJARVIS_EDITION: cn
-        run: pnpm run package:desktop:win:x64:unsigned -- --reuse-prepared
+        run: pnpm run package:desktop:win:x64:unsigned
       - name: Build companion urj-winbridge binary
         working-directory: jarvis/winbridge
         env:
@@ -433,7 +433,7 @@ jobs:
       - name: Stage Mainland China Windows installer and SHA-256 checksums
         run: |
           $ver = node -p "require('./apps/desktop/package.json').version"
-          $cnExe = "apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/urjarvis-agent-cn-$ver-win-x64-unsigned.exe"
+          $cnExe = "apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/jiaweisi-$ver-win-x64-unsigned.exe"
           if (-not (Test-Path -LiteralPath $cnExe)) {
             throw "Missing Mainland China Windows NSIS installer: $cnExe"
           }
@@ -508,15 +508,15 @@ jobs:
           Multi-platform desktop installers built from open-source commit \`${GITHUB_SHA::8}\` via GitHub Actions.
           macOS installers are **Apple Developer ID signed, notarized, stapled, and auto-update enabled**.
 
-          ### Global Edition (\`wukonai.com\`)
-          - **macOS (Apple Silicon M1–M4, Signed & Notarized)**: \`urjarvis-agent-${pkg_version}-mac-arm64.dmg\`
-          - **macOS (Intel x86_64, Signed & Notarized)**: \`urjarvis-agent-${pkg_version}-mac-x64.dmg\`
-          - **Windows (x64 NSIS Installer)**: \`urjarvis-agent-${pkg_version}-win-x64-unsigned.exe\`
+          ### Global Edition (\`URJARVIS\` · \`wukonai.com\`)
+          - **macOS (Apple Silicon M1–M4, Signed & Notarized)**: \`URJARVIS-${pkg_version}-mac-arm64.dmg\`
+          - **macOS (Intel x86_64, Signed & Notarized)**: \`URJARVIS-${pkg_version}-mac-x64.dmg\`
+          - **Windows (x64 NSIS Installer)**: \`URJARVIS-${pkg_version}-win-x64-unsigned.exe\`
 
-          ### Mainland China Edition (\`wukonai.cn\`)
-          - **macOS (Apple Silicon M1–M4, Signed & Notarized)**: \`urjarvis-agent-cn-${pkg_version}-mac-arm64.dmg\`
-          - **macOS (Intel x86_64, Signed & Notarized)**: \`urjarvis-agent-cn-${pkg_version}-mac-x64.dmg\`
-          - **Windows (x64 NSIS Installer)**: \`urjarvis-agent-cn-${pkg_version}-win-x64-unsigned.exe\`
+          ### Mainland China Edition (\`贾维斯\` · \`wukonai.cn\`)
+          - **macOS (Apple Silicon M1–M4, Signed & Notarized)**: \`jiaweisi-${pkg_version}-mac-arm64.dmg\` (served as \`贾维斯-mac-arm64.dmg\` on \`wukonai.cn\`)
+          - **macOS (Intel x86_64, Signed & Notarized)**: \`jiaweisi-${pkg_version}-mac-x64.dmg\` (served as \`贾维斯-mac-x64.dmg\` on \`wukonai.cn\`)
+          - **Windows (x64 NSIS Installer)**: \`jiaweisi-${pkg_version}-win-x64-unsigned.exe\` (served as \`贾维斯-win-x64.exe\` on \`wukonai.cn\`)
 
           ### Companion & Integrity
           - **WinBridge Companion (Windows x64)**: \`urj-winbridge-win-x64.exe\`

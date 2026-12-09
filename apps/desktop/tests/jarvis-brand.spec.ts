@@ -21,7 +21,7 @@ import {
   UPSTREAM_BRAND,
 } from '../src/jarvis-brand.ts'
 import { desktopJarvisEdition } from '../src/update-channel.ts'
-import { applyBrandHome } from '../src/jarvis-brand-environment.ts'
+import { applyBrandHome, applyPackagedEdition } from '../src/jarvis-brand-environment.ts'
 import { OFFERED_BRAND_BUNDLES_FILE, offerBrandBundles } from '../src/jarvis-profile-bundles.ts'
 import { connectDesktopWelcome } from '../src/welcome-backend.ts'
 import { brandClientBuildEnvironment } from '../../../scripts/client-build-environment.ts'
@@ -69,27 +69,43 @@ describe('brand selection', () => {
     expect(activeDesktopBrand()).toBe(UPSTREAM_BRAND)
   })
 
-  it('names the company and keeps every URJARVIS identifier apart from DeepSeek Harness', () => {
+  it('names the company and keeps every URJARVIS and 贾维斯 identifier apart from DeepSeek Harness and each other', () => {
     expect(JARVIS_BRAND).toMatchObject({
-      productName: '贾维斯', executableName: 'URJARVIS', applicationName: 'URJARVIS Agent', displayName: 'URJARVIS', displayNameZh: '贾维斯',
+      productName: 'URJARVIS', executableName: 'URJARVIS', windowsExecutableName: 'URJARVIS',
+      applicationName: 'URJARVIS Agent', displayName: 'URJARVIS', displayNameZh: 'URJARVIS',
       company: 'WukonAI', appId: 'com.wukonai.urjarvis', protocolScheme: 'urjarvis-agent',
-      artifactPrefix: 'urjarvis-agent', homeDirName: '.urjarvis-agent',
+      artifactPrefix: 'URJARVIS', homeDirName: '.urjarvis-agent', bootWordmark: 'URJARVIS',
     })
     expect(JARVIS_BRAND.homeDirName).not.toBe('.urjarvis')
     expect(JARVIS_BRAND.applicationName).not.toBe('URJARVIS')
     expect(UPSTREAM_BRAND.applicationName).toBeUndefined()
     for (const key of ['appId', 'protocolScheme', 'artifactPrefix', 'homeDirName'] as const) {
       expect(JARVIS_BRAND[key]).not.toBe(UPSTREAM_BRAND[key])
+      expect(JARVIS_CN_BRAND[key]).not.toBe(JARVIS_BRAND[key])
     }
     expect(desktopCopyright(JARVIS_BRAND, 2026)).toBe('Copyright © 2026 WukonAI')
     expect(desktopCopyright(UPSTREAM_BRAND, 2026)).toBe('Copyright © 2026 ${productName}')
     expect(JARVIS_BRAND.edition).toBe('global')
     expect(JARVIS_CN_BRAND).toMatchObject({
       edition: 'cn',
+      productName: '贾维斯',
+      executableName: undefined,
+      windowsExecutableName: 'Jiaweisi',
+      applicationName: 'Jiaweisi Agent',
+      displayName: '贾维斯',
+      displayNameZh: '贾维斯',
       appId: 'cn.urjarvis.agent',
-      artifactPrefix: 'urjarvis-agent-cn',
+      protocolScheme: 'jiaweisi-agent',
+      artifactPrefix: 'jiaweisi',
+      homeDirName: '.jiaweisi-agent',
       updateOrigin: 'https://wukonai.cn',
+      commandOwner: 'JiaweisiAgent',
+      bootWordmark: '贾维斯',
     })
+    expect(desktopAppBundleName(JARVIS_BRAND)).toBe('URJARVIS.app')
+    expect(desktopAppBundleName(JARVIS_CN_BRAND)).toBe('贾维斯.app')
+    expect(desktopExecutableName(JARVIS_CN_BRAND, 'darwin')).toBe('贾维斯')
+    expect(desktopExecutableName(JARVIS_CN_BRAND, 'win32')).toBe('Jiaweisi')
     expect(desktopJarvisEdition({ dshJarvisEdition: 'cn' }, {})).toBe('cn')
     expect(desktopJarvisEdition({ dshJarvisEdition: 'global' }, {})).toBe('global')
     expect(() => desktopJarvisEdition({ dshJarvisEdition: 'auto' }, {})).toThrow(/invalid packaged edition/u)
@@ -139,40 +155,48 @@ describe('product text', () => {
 
   it('brands every shell dictionary without changing its keys', () => {
     const upstream = { en, zh, ja, de }
-    const branded = brandDesktopDictionaries(upstream, JARVIS_BRAND)
-    for (const [language, messages] of Object.entries(branded)) {
-      expect(Object.keys(messages)).toEqual(Object.keys(upstream[language as keyof typeof upstream]))
-      for (const text of Object.values(messages)) {
-        expect(text).not.toContain('DeepSeek Harness')
-        expect(text).not.toMatch(/\bHarness\b/u)
+    const globalBranded = brandDesktopDictionaries(upstream, JARVIS_BRAND)
+    const cnBranded = brandDesktopDictionaries(upstream, JARVIS_CN_BRAND)
+    for (const branded of [globalBranded, cnBranded]) {
+      for (const [language, messages] of Object.entries(branded)) {
+        expect(Object.keys(messages)).toEqual(Object.keys(upstream[language as keyof typeof upstream]))
+        for (const text of Object.values(messages)) {
+          expect(text).not.toContain('DeepSeek Harness')
+          expect(text).not.toMatch(/\bHarness\b/u)
+        }
+        expect(Object.isFrozen(messages)).toBe(true)
       }
-      expect(Object.isFrozen(messages)).toBe(true)
     }
-    expect(branded.en.aboutMenu).toBe('About URJARVIS')
-    expect(branded.en.quitTitle).toBe('Quit URJARVIS?')
-    expect(branded.zh.aboutMenu).toBe('关于贾维斯')
-    expect(branded.zh.openApplication).toBe('打开贾维斯')
-    expect(branded.zh.welcomeBrand).toBe('贾维斯')
-    expect(branded.zh.updateTitle).toBe('贾维斯更新')
-    expect(branded.ja.aboutMenu).toBe('URJARVIS について')
+    expect(globalBranded.en.aboutMenu).toBe('About URJARVIS')
+    expect(globalBranded.en.quitTitle).toBe('Quit URJARVIS?')
+    expect(globalBranded.zh.aboutMenu).toBe('关于 URJARVIS')
+    expect(cnBranded.zh.aboutMenu).toBe('关于贾维斯')
+    expect(cnBranded.zh.openApplication).toBe('打开贾维斯')
+    expect(cnBranded.zh.welcomeBrand).toBe('贾维斯')
+    expect(cnBranded.zh.updateTitle).toBe('贾维斯更新')
+    expect(globalBranded.ja.aboutMenu).toBe('URJARVIS について')
     expect(brandDesktopDictionaries(upstream, UPSTREAM_BRAND)).toBe(upstream)
   })
 
   it('serves branded dictionaries through the shell locale resolver', async () => {
+    vi.stubEnv('JARVIS_BRAND', 'jarvis-cn')
+    const cnLocale = await import('../src/locale.ts')
+    expect(cnLocale.resolveDesktopLocale('zh-CN').messages.quitApplication).toBe('退出贾维斯')
+    vi.resetModules()
     vi.stubEnv('JARVIS_BRAND', 'jarvis')
     const { resolveDesktopLocale } = await import('../src/locale.ts')
-    expect(resolveDesktopLocale('zh-CN').messages.quitApplication).toBe('退出贾维斯')
     expect(resolveDesktopLocale('en-US').messages.openApplication).toBe('Open URJARVIS')
     expect(resolveDesktopLocale('xx').messages.aboutProduct).toBe('URJARVIS')
   })
 
   it('names the operating-system product in every installer language', async () => {
-    expect(brandInstallerTexts({ A: 'DeepSeek Harness 正在运行' }, JARVIS_BRAND)).toEqual({ A: '贾维斯正在运行' })
+    expect(brandInstallerTexts({ A: 'DeepSeek Harness 正在运行' }, JARVIS_CN_BRAND)).toEqual({ A: '贾维斯正在运行' })
+    expect(brandInstallerTexts({ A: 'DeepSeek Harness is running' }, JARVIS_BRAND)).toEqual({ A: 'URJARVIS is running' })
     const upstreamTexts = { A: 'DeepSeek Harness is running' }
     const unchanged = brandInstallerTexts(upstreamTexts, UPSTREAM_BRAND)
     expect(unchanged).toEqual(upstreamTexts)
     expect(unchanged).not.toBe(upstreamTexts)
-    vi.stubEnv('JARVIS_BRAND', 'jarvis')
+    vi.stubEnv('JARVIS_BRAND', 'jarvis-cn')
     const { readInstallerLocales, renderInstallerStrings } = await import('../scripts/installer-locales.mjs')
     const locales = readInstallerLocales()
     const chinese = locales.find(locale => locale.id === 'zh_CN')!
@@ -199,19 +223,23 @@ describe('packaging identity', () => {
     // The declared config type lists only the fields upstream tests read; view the rest untyped.
     const fields: Readonly<Record<string, unknown>> = { ...config }
     const metadata: Readonly<Record<string, unknown>> = { ...config.extraMetadata }
-    expect(fields.productName).toBe('贾维斯')
-    expect(fields.executableName).toBe('URJARVIS')
+    expect(fields.productName).toBe('URJARVIS')
+    expect(fields.executableName).toBeUndefined()
     expect(config.appId).toBe('com.wukonai.urjarvis')
-    expect(config.protocols).toEqual([{ name: '贾维斯', schemes: ['urjarvis-agent'] }])
-    expect(config.artifactName).toMatch(/^urjarvis-agent-\$\{version\}-\$\{os\}-\$\{arch\}/u)
+    expect(config.protocols).toEqual([{ name: 'URJARVIS', schemes: ['urjarvis-agent'] }])
+    expect(config.artifactName).toMatch(/^URJARVIS-\$\{version\}-\$\{os\}-\$\{arch\}/u)
     expect(metadata.author).toEqual({ name: 'WukonAI' })
     expect(metadata.dshJarvisEdition).toBe('global')
     // Electron's app.name, user-data directory and single-instance lock; installer names still use productName.
     expect(metadata.productName).toBe('URJARVIS Agent')
 
     const cnConfig = createElectronBuilderConfig({ ...env, DSH_DESKTOP_APP_ID: 'cn.urjarvis.agent', URJARVIS_EDITION: 'cn' }, platform, 'x64')
-    expect(cnConfig.artifactName).toMatch(/^urjarvis-agent-cn-\$\{version\}-\$\{os\}-\$\{arch\}/u)
+    const cnFields: Readonly<Record<string, unknown>> = { ...cnConfig }
+    expect(cnFields.productName).toBe('贾维斯')
+    expect(cnFields.executableName).toBe(platform === 'win32' ? 'Jiaweisi' : undefined)
+    expect(cnConfig.artifactName).toMatch(/^jiaweisi-\$\{version\}-\$\{os\}-\$\{arch\}/u)
     expect(({ ...cnConfig.extraMetadata } as Readonly<Record<string, unknown>>).dshJarvisEdition).toBe('cn')
+    expect(({ ...cnConfig.extraMetadata } as Readonly<Record<string, unknown>>).productName).toBe('Jiaweisi Agent')
 
     const packager = new Packager({ projectDir: tmpdir() })
     const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as Record<string, unknown>
@@ -222,11 +250,11 @@ describe('packaging identity', () => {
     const appInfo = new AppInfo(packager, undefined)
     expect(appInfo.companyName).toBe('WukonAI')
     expect(appInfo.copyright).toBe(`Copyright © ${new Date().getFullYear()} WukonAI`)
-    expect(appInfo.productName).toBe('贾维斯')
-    // electron-builder derives productFilename (and the macOS .app bundle name) from executableName when set.
+    expect(appInfo.productName).toBe('URJARVIS')
     expect(appInfo.productFilename).toBe('URJARVIS')
-    expect(desktopExecutableName(JARVIS_BRAND)).toBe(appInfo.productFilename)
+    expect(desktopExecutableName(JARVIS_BRAND, platform)).toBe(appInfo.productFilename)
     expect(desktopAppBundleName(JARVIS_BRAND)).toBe(`${appInfo.productFilename}.app`)
+    expect(desktopAppBundleName(JARVIS_CN_BRAND)).toBe('贾维斯.app')
     expect(desktopAppBundleName(UPSTREAM_BRAND)).toBe('DeepSeek Harness.app')
   })
 
@@ -235,10 +263,14 @@ describe('packaging identity', () => {
     const { prepareDesktopCli } = await import('../scripts/prepare-cli.ts')
     const directory = mkdtempSync(join(tmpdir(), 'jarvis-cli-'))
     onTestFinished(() => { rmSync(directory, { recursive: true, force: true }) })
-    prepareDesktopCli(directory, 'darwin')
-    prepareDesktopCli(directory, 'win32')
+    prepareDesktopCli(directory, 'darwin', JARVIS_BRAND)
+    prepareDesktopCli(directory, 'win32', JARVIS_BRAND)
     expect(readFileSync(join(directory, 'bin', 'dsh'), 'utf8')).toContain('../MacOS/URJARVIS')
     expect(readFileSync(join(directory, 'bin', 'dsh.cmd'), 'utf8')).toContain('URJARVIS.exe')
+    prepareDesktopCli(directory, 'darwin', JARVIS_CN_BRAND)
+    prepareDesktopCli(directory, 'win32', JARVIS_CN_BRAND)
+    expect(readFileSync(join(directory, 'bin', 'dsh'), 'utf8')).toContain('../MacOS/贾维斯')
+    expect(readFileSync(join(directory, 'bin', 'dsh.cmd'), 'utf8')).toContain('Jiaweisi.exe')
   })
 
   it('uses the brand application ID for local unsigned macOS packages', async () => {
@@ -262,9 +294,18 @@ describe('product home', () => {
     expect(applyBrandHome(chosen, JARVIS_BRAND, '/home/user')).toBeUndefined()
     expect(chosen.DSH_HOME).toBe('/data/dsh')
 
-    const upstream: NodeJS.ProcessEnv = {}
-    expect(applyBrandHome(upstream, UPSTREAM_BRAND, '/home/user')).toBeUndefined()
-    expect(upstream.DSH_HOME).toBeUndefined()
+    const freshCn: NodeJS.ProcessEnv = {}
+    expect(applyBrandHome(freshCn, JARVIS_CN_BRAND, '/home/user')).toBe(join('/home/user', '.jiaweisi-agent'))
+    expect(freshCn.DSH_HOME).toBe(join('/home/user', '.jiaweisi-agent'))
+
+    const manifestDir = mkdtempSync(join(tmpdir(), 'jarvis-manifest-'))
+    onTestFinished(() => { rmSync(manifestDir, { recursive: true, force: true }) })
+    const manifestPath = join(manifestDir, 'package.json')
+    writeFileSync(manifestPath, JSON.stringify({ dshJarvisEdition: 'cn' }))
+    const packagedEnv: NodeJS.ProcessEnv = {}
+    expect(applyPackagedEdition(packagedEnv, manifestPath)).toBe('cn')
+    expect(packagedEnv.URJARVIS_EDITION).toBe('cn')
+    expect(applyBrandHome(packagedEnv, activeDesktopBrand(packagedEnv), '/home/user')).toBe(join('/home/user', '.jiaweisi-agent'))
   })
 
   it('defaults to the process environment and leaves upstream suites on ~/.dsh', () => {
@@ -367,8 +408,15 @@ describe('profile, update feed and command ownership', () => {
       .toContain("$ownerName = if ($inputValue.owner) { [string]$inputValue.owner } else { 'DeepSeekHarness' }")
   })
 
-  it('names the boot page wordmark in client builds for the URJARVIS brand only', () => {
-    expect(brandClientBuildEnvironment(JARVIS_BRAND)).toEqual({ DSH_CLIENT_BOOT_WORDMARK: 'URJARVIS' })
+  it('names the boot page wordmark and sealed edition in client builds per brand', () => {
+    expect(brandClientBuildEnvironment(JARVIS_BRAND)).toEqual({
+      DSH_CLIENT_BOOT_WORDMARK: 'URJARVIS',
+      DSH_CLIENT_JARVIS_EDITION: 'global',
+    })
+    expect(brandClientBuildEnvironment(JARVIS_CN_BRAND)).toEqual({
+      DSH_CLIENT_BOOT_WORDMARK: '贾维斯',
+      DSH_CLIENT_JARVIS_EDITION: 'cn',
+    })
     expect(brandClientBuildEnvironment(UPSTREAM_BRAND)).toEqual({})
     expect(readFileSync(new URL('../../../packages/client/web/src/boot-page.ts', import.meta.url), 'utf8'))
       .toContain("process.env.DSH_CLIENT_BOOT_WORDMARK ?? 'HARNESS'")

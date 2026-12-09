@@ -8,7 +8,7 @@ import type { DeepSeekCatalogModel } from '@deepseek-ai/dsh-llm-deepseek'
 /** Provider route id for URJARVIS Cloud models. */
 export const PROVIDER = 'urjarvis'
 /** Provider display name in the model selector. */
-export const PROVIDER_NAME = 'URJARVIS Cloud'
+export const PROVIDER_NAME = process.env.DSH_CLIENT_JARVIS_EDITION === 'cn' ? '贾维斯云' : 'URJARVIS Cloud'
 
 /** One selectable model. */
 export interface UrjarvisModel extends DeepSeekCatalogModel {

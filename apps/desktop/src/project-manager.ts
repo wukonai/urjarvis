@@ -32,7 +32,9 @@ const DSH_PACKAGE = '@deepseek-ai/dsh'
 const CORE_BUILD_PACKAGE = '@deepseek-ai/dsh-subprocess-local'
 const WEB_PROFILE = PROFILE_TEMPLATES.web as ProfileTemplate
 // The active brand's bundles follow the upstream web template's (src/jarvis-brand.ts).
-const PROFILE_BUNDLES: readonly string[] = [...WEB_PROFILE.bundles, ...activeDesktopBrand().bundles]
+function activeProfileBundles(): readonly string[] {
+  return [...WEB_PROFILE.bundles, ...activeDesktopBrand().bundles]
+}
 const WORKSPACE_SETTINGS = 'nodeLinker: hoisted\nautoInstallPeers: false\n'
 function writeJson(path: string, value: unknown): void {
   writeFileSync(path, `${JSON.stringify(value, undefined, 2)}\n`, { mode: 0o600 })
@@ -77,7 +79,7 @@ export class DesktopProjectManager {
    * @returns Backup path after the locked profile write, or undefined if the patch was absent.
    */
   async disableAllPlugins(): Promise<string | undefined> {
-    return this.withLock(() => sanitizeProfile('dsh', this.paths.profile, PROFILE_BUNDLES))
+    return this.withLock(() => sanitizeProfile('dsh', this.paths.profile, activeProfileBundles()))
   }
 
   /**
@@ -144,7 +146,7 @@ export function createRuntimeProjectMetadata(projectDir: string, release: Deskto
     private: true,
     version: '0.0.0',
     dependencies: desktopCorePackageOverrides(packageSet),
-    dsh: { profile: { bundles: [...PROFILE_BUNDLES] } },
+    dsh: { profile: { bundles: [...activeProfileBundles()] } },
   }
   writeJson(join(projectDir, 'package.json'), manifest)
   writeFileSync(
@@ -169,7 +171,7 @@ export function createDevelopmentProjectMetadata(projectDir: string, release: De
       [DSH_PACKAGE]: release.version,
       [DESKTOP_HOST_PACKAGE]: release.version,
     },
-    dsh: { profile: { bundles: [...PROFILE_BUNDLES] } },
+    dsh: { profile: { bundles: [...activeProfileBundles()] } },
   }
   writeJson(join(projectDir, 'package.json'), manifest)
   writeFileSync(join(projectDir, 'pnpm-workspace.yaml'), workspaceFile(), { mode: 0o600 })
@@ -177,5 +179,5 @@ export function createDevelopmentProjectMetadata(projectDir: string, release: De
 
 /** Create the first external plugin profile without running a package manager. */
 export function createPluginProfile(projectDir: string): void {
-  initProfile(projectDir, PROFILE_BUNDLES)
+  initProfile(projectDir, activeProfileBundles())
 }

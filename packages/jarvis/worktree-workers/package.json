@@ -1,7 +1,7 @@
 {
   "name": "@urjarvis/dsh-worktree-workers",
   "description": "URJARVIS (贾维斯) delegation tool that starts each worker agent in its own Git worktree, so parallel workers never edit the same checkout",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

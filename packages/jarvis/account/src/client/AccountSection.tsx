@@ -124,7 +124,11 @@ export function AccountSection({ useAccount, operations, dialogs, tracker, local
       </div>
     </section>
   )
-  const isGlobal = view.region === 'global'
+  const isGlobal = process.env.DSH_CLIENT_JARVIS_EDITION === 'cn'
+    ? false
+    : process.env.DSH_CLIENT_JARVIS_EDITION === 'global'
+      ? true
+      : view.region === 'global'
   const enterprise = view.accountKind !== undefined && view.accountKind !== 'personal'
   const planText = enterprise ? t('plan.enterprise') : t('plan.personal')
   const refresh = async () => {

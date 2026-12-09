@@ -17,6 +17,21 @@ import type { SettingsDescribeFace } from '@deepseek-ai/dsh-client-ui-settings/c
 import type { SettingsSchemaOperations } from './schema-operations.ts'
 
 /**
+ * Whether a provider route authenticates through an account session rather than an API key on the Models page.
+ * @param provider - provider identifier on the route or catalog row.
+ * @returns true when the provider is backed by a signed-in account session.
+ */
+export function isAccountProvider(provider: string): boolean {
+  return provider === 'deepseek-account' || provider === 'urjarvis'
+}
+
+function providerSortRank(provider: string): number {
+  if (isAccountProvider(provider)) return 0
+  if (provider === 'deepseek-official') return 1
+  return 2
+}
+
+/**
  * Any route key walks a dict schema to the same profile node, so the lookup
  * names one that cannot collide with a configured route.
  */
@@ -70,9 +85,7 @@ export function joinProviderDirectory(
       active: true,
     })
   }
-  return rows.toSorted((left, right) =>
-    (left.provider === 'deepseek-account' ? 0 : left.provider === 'deepseek-official' ? 1 : 2)
-      - (right.provider === 'deepseek-account' ? 0 : right.provider === 'deepseek-official' ? 1 : 2))
+  return rows.toSorted((left, right) => providerSortRank(left.provider) - providerSortRank(right.provider))
 }
 
 /** One provider row the page renders. */
@@ -260,18 +273,18 @@ export class ModelsSettingsStore {
         entry,
         configured,
         removable,
-        apiKeyEnv: entry.provider === 'deepseek-account' ? undefined : apiKeyEnvOf(namespace, entry.settingsPath, this.schema),
+        apiKeyEnv: isAccountProvider(entry.provider) ? undefined : apiKeyEnvOf(namespace, entry.settingsPath, this.schema),
         credential: undefined,
       }
     })
-    if (rows.some(row => row.entry.provider === 'deepseek-account')) {
+    if (rows.some(row => isAccountProvider(row.entry.provider))) {
       const catalog = await this.ctx.remote.session.modelCatalog()
       for (const row of rows) {
-        if (row.entry.provider === 'deepseek-account') row.accountAvailable = catalog.ok
-          && catalog.value.groups.some(group => group.id === 'deepseek-account' && group.models.length > 0)
+        if (isAccountProvider(row.entry.provider)) row.accountAvailable = catalog.ok
+          && catalog.value.groups.some(group => group.id === row.entry.provider && group.models.length > 0)
       }
     }
-    const refs = [...new Set(rows.filter(row => row.entry.provider !== 'deepseek-account').flatMap(row =>
+    const refs = [...new Set(rows.filter(row => !isAccountProvider(row.entry.provider)).flatMap(row =>
       row.apiKeyEnv === undefined ? [deriveKeyRef(row.entry.provider), ...row.entry.nativeAuth?.env ?? []] : [row.apiKeyEnv]))]
     const credentials: Record<string, CredentialInfo> = {}
     let credentialError: string | null = null
@@ -290,8 +303,8 @@ export class ModelsSettingsStore {
       s.error = null
       s.credentialError = credentialError
       s.writable = writable
-      s.rows = rows.filter(row => row.entry.provider !== 'deepseek-account' || row.accountAvailable === true).map((row) => {
-        if (row.entry.provider === 'deepseek-account') return row
+      s.rows = rows.filter(row => !isAccountProvider(row.entry.provider) || row.accountAvailable === true).map((row) => {
+        if (isAccountProvider(row.entry.provider)) return row
         const named = row.apiKeyEnv === undefined ? undefined : credentials[row.apiKeyEnv]
         const derived = row.apiKeyEnv !== undefined ? undefined : credentials[deriveKeyRef(row.entry.provider)]
         return {
@@ -340,7 +353,7 @@ export class ModelsSettingsStore {
  */
 export function providerUsable(row: ProviderRow): boolean {
   if (!row.entry.active) return false
-  if (row.entry.provider === 'deepseek-account') return row.accountAvailable === true
+  if (isAccountProvider(row.entry.provider)) return row.accountAvailable === true
   if (row.apiKeyEnv === undefined) return true
   return row.credential?.configured === true
 }

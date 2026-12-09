@@ -69,6 +69,14 @@ const OAUTH_PROVIDERS: ReadonlySet<string> = new Set(['google', 'microsoft', 'ap
 /** Environment variable that locks a URJARVIS runtime to one distribution edition (`cn` or `global`). */
 export const EDITION_ENV = 'URJARVIS_EDITION'
 
+/** Compile-time sealed edition baked into official/local tsdown artifacts (`undefined` under Vitest source runs). */
+export const COMPILED_EDITION: UrjarvisRegion | undefined =
+  process.env.DSH_CLIENT_JARVIS_EDITION === 'cn'
+    ? 'cn'
+    : process.env.DSH_CLIENT_JARVIS_EDITION === 'global'
+      ? 'global'
+      : undefined
+
 /**
  * Resolve the locked URJARVIS distribution edition (`cn` or `global`) for this process.
  * Domestic installers seal `cn` (`wukonai.cn`); international installers seal `global` (`wukonai.com`).
@@ -81,6 +89,9 @@ export function resolveEdition(
   explicit?: UrjarvisRegion,
   envValue: string | undefined = process.env[EDITION_ENV],
 ): UrjarvisRegion {
+  if (COMPILED_EDITION !== undefined && explicit === undefined && (envValue === undefined || envValue === '')) {
+    return COMPILED_EDITION
+  }
   if (explicit === 'cn' || explicit === 'global') return explicit
   const trimmed = envValue?.trim()
   if (trimmed === undefined || trimmed === '') return 'global'

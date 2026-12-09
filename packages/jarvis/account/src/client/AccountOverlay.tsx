@@ -49,9 +49,9 @@ export function AccountOverlay({ useAccount, operations, dialogs, tracker, local
   return <>
     {notice !== undefined && <Toast key={notice.id} text={t(NOTICE_TEXT[notice.kind])} onDone={() => { dialogs.clearNotice(notice.id) }} />}
     {loginVisible && <SignInDialog view={view} operations={operations} close={() => { dialogs.showLogin(false) }} t={t} />}
-    {rechargeVisible && <RechargeDialog order={order} operations={operations} tracker={tracker} locale={locale} t={t}
+    {process.env.DSH_CLIENT_JARVIS_EDITION !== 'global' && rechargeVisible && <RechargeDialog order={order} operations={operations} tracker={tracker} locale={locale} t={t}
       dismissOrder={() => { dialogs.clearRecharge() }} close={() => { dialogs.showRecharge(false) }} />}
-    {passwordVisible && <PasswordDialog maskedPhone={maskedPhone} operations={operations} t={t}
+    {process.env.DSH_CLIENT_JARVIS_EDITION !== 'global' && passwordVisible && <PasswordDialog maskedPhone={maskedPhone} operations={operations} t={t}
       done={() => { dialogs.passwordChanged() }} close={() => { dialogs.showPassword(false) }} />}
   </>
 }

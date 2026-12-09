@@ -21,7 +21,8 @@ import {
   scrubWindowsSigningEnvironment,
 } from './windows-sign.mjs'
 import { resolveDesktopAutoUpdateConfig } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
-import { activeDesktopBrand, desktopCopyright } from '../src/jarvis-brand.ts'
+import { activeDesktopBrand, desktopCopyright, desktopExecutableName } from '../src/jarvis-brand.ts'
+import { prepareDesktopCli } from './prepare-cli.ts'
 import { resolveDesktopBuildCommit } from './desktop-build-commit.mjs'
 import { resolveDesktopBuildVersion } from './desktop-build-version.mjs'
 import { resolveDesktopPolicyEnvironment } from './desktop-policy-environment.mjs'
@@ -109,6 +110,7 @@ export function createElectronBuilderConfig(
   const packaged = resolveDesktopBuildCommit(env)
   // Product identity comes from src/jarvis-brand.ts, respecting any edition/brand in the packaging env.
   const brand = activeDesktopBrand({ ...process.env, ...env })
+  const executableName = desktopExecutableName(brand, resolvedPlatform)
   return {
     appId,
     protocols: [{ name: brand.productName, schemes: [brand.protocolScheme] }],
@@ -125,7 +127,7 @@ export function createElectronBuilderConfig(
       ...brand.applicationName === undefined ? {} : { productName: brand.applicationName },
     },
     productName: brand.productName,
-    ...brand.executableName === undefined ? {} : { executableName: brand.executableName },
+    ...(executableName === brand.productName ? {} : { executableName }),
     // The default copyright uses author.name; upstream names the product, URJARVIS names the company.
     copyright: desktopCopyright(brand),
     // Unsigned builds carry their own suffix so a shared file can never pass for a release artifact.
@@ -197,6 +199,9 @@ export function createElectronBuilderConfig(
       writeUpdateInfo: false,
     },
     beforePack: async context => {
+      if (resolvedPlatform === 'darwin' || resolvedPlatform === 'win32') {
+        prepareDesktopCli(join(buildPaths.runtime, 'cli'), resolvedPlatform, brand)
+      }
       const office = await officePackageDirectories(buildPaths.dsh, { platform: resolvedPlatform, arch: resolvedArch })
       const patterns = office.map(directory => `**/${relative(buildPaths.dsh, directory).split(sep).join('/')}/**/*`)
       const existing = context.packager.config.asarUnpack ?? []

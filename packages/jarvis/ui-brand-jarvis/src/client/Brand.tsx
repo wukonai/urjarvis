@@ -1,6 +1,6 @@
 import type { SidebarBrandMarkOwnerProps } from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import markUrl from './assets/urjarvis-mark.png'
-import { PRODUCT_NAME, PRODUCT_NAME_ZH } from './product-text.ts'
+import { productNameFor } from './product-text.ts'
 
 /**
  * Render the URJARVIS mark at the edge requested by its host surface (the sidebar or the home hero).
@@ -22,26 +22,35 @@ export function JarvisBrandMark({ size }: SidebarBrandMarkOwnerProps) {
   )
 }
 
+/** Props for {@link JarvisBrandName}. */
+export interface JarvisBrandNameProps {
+  /** Active UI locale id used when no compile-time edition is sealed (e.g. unit tests). */
+  readonly locale?: string | undefined
+  /** Optional explicit edition override for isolated component tests. */
+  readonly edition?: 'cn' | 'global' | undefined
+}
+
 /**
- * Render the product name beside the sidebar mark: 贾维斯 with URJARVIS in smaller type.
- * @returns the URJARVIS name lockup.
+ * Render the single edition-matched product name beside the sidebar mark (`贾维斯` in the Chinese edition, `URJARVIS` in the Global edition).
+ * @param props - Optional locale or edition override.
+ * @returns the product name lockup.
  */
-export function JarvisBrandName() {
+export function JarvisBrandName({ locale = 'en', edition }: JarvisBrandNameProps = {}) {
+  const label = productNameFor(locale, edition)
   return (
     <span
-      aria-label={`${PRODUCT_NAME_ZH} ${PRODUCT_NAME}`}
+      aria-label={label}
       style={{
         display: 'inline-flex',
         alignItems: 'baseline',
-        gap: 6,
         whiteSpace: 'nowrap',
         color: 'var(--dsw-alias-label-primary)',
         fontWeight: 600,
+        fontSize: 17,
         lineHeight: 1,
       }}
     >
-      <span style={{ fontSize: 17 }}>{PRODUCT_NAME_ZH}</span>
-      <span style={{ fontSize: 12, letterSpacing: '0.04em', opacity: 0.72 }}>{PRODUCT_NAME}</span>
+      {label}
     </span>
   )
 }

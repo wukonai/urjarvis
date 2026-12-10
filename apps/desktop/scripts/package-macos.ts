@@ -95,16 +95,20 @@ export async function packageMacOSArtifacts(
     await verifyMacOSAppUpdateConfig(dmgApp, update)
     apple.verifySignature(zipApp, expected)
     apple.verifySignature(dmgApp, expected)
-    const results = await Promise.allSettled([
-      timed('App notarization and ZIP', async () => {
-        await apple.notarize({ appPath: zipApp, ...credentials })
-        apple.verifyNotarization(zipApp, expected)
-        await build({ format: 'zip', appPath: zipApp, output: zipOutput })
-      }, secrets),
-      timed('DMG creation and notarization', async () => {
-        await build({ format: 'dmg', appPath: dmgApp, output: dmgOutput })
-      }, secrets),
-    ])
+    const runZipLane = () => timed('App notarization and ZIP', async () => {
+      await apple.notarize({ appPath: zipApp, ...credentials })
+      apple.verifyNotarization(zipApp, expected)
+      await build({ format: 'zip', appPath: zipApp, output: zipOutput })
+    }, secrets)
+    const runDmgLane = () => timed('DMG creation and notarization', async () => {
+      await build({ format: 'dmg', appPath: dmgApp, output: dmgOutput })
+    }, secrets)
+    const results = environment.DSH_DESKTOP_SERIAL_NOTARIZE === '1' || process.env.DSH_DESKTOP_SERIAL_NOTARIZE === '1'
+      ? [
+        await Promise.allSettled([runZipLane()]).then(r => r[0]),
+        await Promise.allSettled([runDmgLane()]).then(r => r[0]),
+      ]
+      : await Promise.allSettled([runZipLane(), runDmgLane()])
     const failures = results.filter(result => result.status === 'rejected')
     if (failures.length > 0) {
       throw new AggregateError(failures.map(result => result.reason), 'desktop macOS packaging: artifact lanes failed')

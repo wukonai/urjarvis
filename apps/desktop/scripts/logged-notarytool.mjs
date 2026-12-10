@@ -11,15 +11,26 @@ const exec = promisify(execFile)
 const AUTH_FLAGS = new Set(['--apple-id', '--password', '--team-id', '--key', '--key-id', '--issuer', '--keychain', '--keychain-profile'])
 
 async function execute(args) {
-  try {
-    const { stdout } = await exec('/usr/bin/xcrun', ['notarytool', ...args], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })
-    return stdout
-  } catch (error) {
-    // Apple can report rejection with a nonzero exit; electron-notarize needs its JSON ID to retrieve diagnostics.
-    if (args[0] === 'wait' && typeof error.code === 'number' && typeof error.stdout === 'string' && error.stdout.trim()) return error.stdout
-    throw new Error(`notarytool ${args[0]} failed (code: ${String(error.code ?? 'unknown')}, signal: ${String(error.signal ?? 'none')})\n`
-      + `stdout: ${error.stdout ?? ''}\nstderr: ${error.stderr ?? ''}`, { cause: error })
+  const maxAttempts = 3
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const { stdout } = await exec('/usr/bin/xcrun', ['notarytool', ...args], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })
+      return stdout
+    } catch (error) {
+      // Apple can report rejection with a nonzero exit; electron-notarize needs its JSON ID to retrieve diagnostics.
+      if (args[0] === 'wait' && typeof error.code === 'number' && typeof error.stdout === 'string' && error.stdout.trim()) return error.stdout
+      const stderr = String(error.stderr ?? '')
+      const transient = /NSURLErrorDomain|timed out|network connection was lost|502|503|504/iu.test(stderr)
+      if (transient && attempt < maxAttempts) {
+        process.stderr.write(`notarytool ${args[0]} transient network timeout on attempt ${String(attempt)}/${String(maxAttempts)}; retrying in ${String(attempt * 5)}s...\n`)
+        await new Promise(resolveDelay => setTimeout(resolveDelay, attempt * 5_000))
+        continue
+      }
+      throw new Error(`notarytool ${args[0]} failed (code: ${String(error.code ?? 'unknown')}, signal: ${String(error.signal ?? 'none')})\n`
+        + `stdout: ${error.stdout ?? ''}\nstderr: ${stderr}`, { cause: error })
+    }
   }
+  throw new Error(`notarytool ${args[0]} exhausted retry attempts`)
 }
 
 /**

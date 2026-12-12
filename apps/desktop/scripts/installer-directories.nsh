@@ -201,6 +201,17 @@ Function dshPromoteDirectories
   StrCpy $dshDirectorySource $dshNewDirectory
   StrCpy $dshDirectoryDestination $dshFinalDirectory
   !insertmacro dshDirectoryOperation "$dshDirectorySource" "$dshDirectoryDestination" $dshDirectoryError "promote"
+  !ifmacrodef customInstallerPromoteFallback
+    ${If} $dshDirectoryError == 5
+    ${OrIf} $dshDirectoryError == 32
+    ${OrIf} $dshDirectoryError == 33
+      !insertmacro customInstallerPromoteFallback
+      ${If} $dshDirectoryError != 0
+      ${AndIf} ${FileExists} "$dshFinalDirectory\*.*"
+        StrCpy $dshNewMoved "1"
+      ${EndIf}
+    ${EndIf}
+  !endif
   ${If} $dshDirectoryError != 0
     Call dshRollbackDirectories
     !insertmacro dshReportDirectoryFailure
@@ -220,5 +231,9 @@ FunctionEnd
   ${If} $dshOldMoved == "1"
     RMDir /r "\\?\$dshOldDirectory"
     StrCpy $dshOldMoved ""
+  ${EndIf}
+  ${If} $dshNewDirectory != ""
+    RMDir /r "\\?\$dshNewDirectory"
+    StrCpy $dshNewDirectory ""
   ${EndIf}
 !macroend

@@ -16,6 +16,9 @@ extern "C" __declspec(dllimport) int __cdecl InstallerReportDirectoryFailure(
     LPCWSTR log, LPCWSTR reportPath, int show,
     LPCWSTR title, LPCWSTR heading, LPCWSTR hint, LPCWSTR copy, LPCWSTR expand, LPCWSTR collapse, LPCWSTR savedFormat, LPCWSTR unsaved, LPCWSTR copied);
 
+extern "C" __declspec(dllimport) DWORD __cdecl InstallerPromoteDirectory(
+    LPCWSTR source, LPCWSTR destination, LPCWSTR logPath);
+
 static bool Contains(const std::wstring& text, const std::wstring& needle) { return text.find(needle) != std::wstring::npos; }
 
 static std::string ReadBytes(const std::wstring& path) {
@@ -165,7 +168,77 @@ int wmain() {
     assert(InstallerReportDirectoryFailure(nullptr, ERROR_ACCESS_DENIED, L"a", L"", 0, L"", log.c_str(), (log + L"\\impossible.txt").c_str(), 0,
         L"title", L"heading", L"hint", L"copy", L"expand", L"collapse", L"saved %s", L"unsaved", L"copied") == 0);
 
-    for (const std::wstring& file : {reportPath, missingLogReport, directoryReport, log}) DeleteFileW(file.c_str());
+    // Promote fast path moves unlocked directories directly.
+    const std::wstring fastSrc = root + L"\\promote-fast-src";
+    const std::wstring fastDst = root + L"\\promote-fast-dst";
+    assert(CreateDirectoryW(fastSrc.c_str(), nullptr));
+    assert(CreateDirectoryW((fastSrc + L"\\sub").c_str(), nullptr));
+    WriteBytes(fastSrc + L"\\a.txt", "alpha");
+    WriteBytes(fastSrc + L"\\sub\\b.txt", "beta");
+    const std::wstring promoteLog = root + L"\\promote.log";
+    assert(InstallerPromoteDirectory(fastSrc.c_str(), fastDst.c_str(), promoteLog.c_str()) == ERROR_SUCCESS);
+    assert(GetFileAttributesW(fastSrc.c_str()) == INVALID_FILE_ATTRIBUTES);
+    assert(ReadBytes(fastDst + L"\\a.txt") == "alpha");
+    assert(ReadBytes(fastDst + L"\\sub\\b.txt") == "beta");
+    DeleteFileW((fastDst + L"\\sub\\b.txt").c_str());
+    RemoveDirectoryW((fastDst + L"\\sub").c_str());
+    DeleteFileW((fastDst + L"\\a.txt").c_str());
+    RemoveDirectoryW(fastDst.c_str());
+
+    // Promote fallback succeeds even when an open read handle without FILE_SHARE_DELETE blocks directory rename.
+    const std::wstring lockSrc = root + L"\\promote-lock-src";
+    const std::wstring lockDst = root + L"\\promote-lock-dst";
+    assert(CreateDirectoryW(lockSrc.c_str(), nullptr));
+    assert(CreateDirectoryW((lockSrc + L"\\unlocked").c_str(), nullptr));
+    assert(CreateDirectoryW((lockSrc + L"\\nested").c_str(), nullptr));
+    WriteBytes(lockSrc + L"\\top.txt", "top");
+    WriteBytes(lockSrc + L"\\unlocked\\u.txt", "unlocked");
+    const std::wstring lockedFile = lockSrc + L"\\nested\\locked.bin";
+    WriteBytes(lockedFile, "locked-payload");
+    HANDLE lockHandle = CreateFileW(lockedFile.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    assert(lockHandle != INVALID_HANDLE_VALUE);
+    assert(!MoveFileExW(lockSrc.c_str(), lockDst.c_str(), 0));
+    assert(GetLastError() == ERROR_ACCESS_DENIED);
+    assert(InstallerPromoteDirectory(lockSrc.c_str(), lockDst.c_str(), promoteLog.c_str()) == ERROR_SUCCESS);
+    assert(ReadBytes(lockDst + L"\\top.txt") == "top");
+    assert(ReadBytes(lockDst + L"\\unlocked\\u.txt") == "unlocked");
+    assert(ReadBytes(lockDst + L"\\nested\\locked.bin") == "locked-payload");
+    const std::string promoteLogBytes = ReadBytes(promoteLog);
+    assert(promoteLogBytes.find("promote-fallback:") != std::string::npos);
+    assert(promoteLogBytes.find("promote-file-copy:") != std::string::npos);
+    CloseHandle(lockHandle);
+    DeleteFileW(lockedFile.c_str());
+    RemoveDirectoryW((lockSrc + L"\\nested").c_str());
+    RemoveDirectoryW((lockSrc + L"\\unlocked").c_str());
+    RemoveDirectoryW(lockSrc.c_str());
+    DeleteFileW((lockDst + L"\\nested\\locked.bin").c_str());
+    RemoveDirectoryW((lockDst + L"\\nested").c_str());
+    DeleteFileW((lockDst + L"\\unlocked\\u.txt").c_str());
+    RemoveDirectoryW((lockDst + L"\\unlocked").c_str());
+    DeleteFileW((lockDst + L"\\top.txt").c_str());
+    RemoveDirectoryW(lockDst.c_str());
+
+    // Invalid destination parent still returns an error.
+    assert(InstallerPromoteDirectory((root + L"\\missing-src").c_str(), (root + L"\\missing-parent\\dst").c_str(), promoteLog.c_str()) != ERROR_SUCCESS);
+
+    // Pre-existing empty destination succeeds even with a locked source file.
+    const std::wstring existingSrc = root + L"\\promote-existing-src";
+    const std::wstring existingDst = root + L"\\promote-existing-dst";
+    assert(CreateDirectoryW(existingSrc.c_str(), nullptr));
+    assert(CreateDirectoryW(existingDst.c_str(), nullptr));
+    const std::wstring existingLocked = existingSrc + L"\\held.bin";
+    WriteBytes(existingLocked, "empty-dst-payload");
+    HANDLE existingHandle = CreateFileW(existingLocked.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    assert(existingHandle != INVALID_HANDLE_VALUE);
+    assert(InstallerPromoteDirectory(existingSrc.c_str(), existingDst.c_str(), promoteLog.c_str()) == ERROR_SUCCESS);
+    assert(ReadBytes(existingDst + L"\\held.bin") == "empty-dst-payload");
+    CloseHandle(existingHandle);
+    DeleteFileW(existingLocked.c_str());
+    RemoveDirectoryW(existingSrc.c_str());
+    DeleteFileW((existingDst + L"\\held.bin").c_str());
+    RemoveDirectoryW(existingDst.c_str());
+
+    for (const std::wstring& file : {reportPath, missingLogReport, directoryReport, promoteLog, log}) DeleteFileW(file.c_str());
     RemoveDirectoryW((root + L"\\nested\\logs").c_str());
     RemoveDirectoryW((root + L"\\nested").c_str());
     const BOOL removed = RemoveDirectoryW(root.c_str());

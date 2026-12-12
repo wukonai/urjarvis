@@ -32,9 +32,20 @@ static HRESULT ApplyInstallerDwmFrame(HWND window) {
 #include "extract.h"
 #include "extract-report.h"
 #include "directory-report.h"
+#include "directory-promote.h"
 #include "uninstall-data.h"
 
 using namespace Gdiplus;
+
+// Fallback when transient AV/indexer handles block whole-directory MoveFileExW during promote.
+extern "C" __declspec(dllexport) DWORD __cdecl InstallerPromoteDirectory(
+    LPCWSTR source, LPCWSTR destination, LPCWSTR logPath) {
+    try {
+        return directory_promote::Promote(source, destination, logPath);
+    } catch (const std::bad_alloc&) {
+        return ERROR_NOT_ENOUGH_MEMORY;
+    }
+}
 
 // Returns whether the UTF-8 report was saved; failure still presents the original error unless silent.
 extern "C" __declspec(dllexport) int __cdecl InstallerReportDirectoryFailure(

@@ -21,6 +21,11 @@ on:
         type: boolean
         default: false
         required: false
+      windows_only:
+        description: 'Build only Windows x64 installers (skip macOS jobs)'
+        type: boolean
+        default: false
+        required: false
 
 concurrency:
   group: release-desktop-${{ github.ref }}
@@ -36,6 +41,7 @@ env:
 jobs:
   macos-arm64:
     name: Package macOS (Apple Silicon arm64)
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.windows_only != true }}
     runs-on: macos-14
     timeout-minutes: 120
     steps:
@@ -197,6 +203,7 @@ jobs:
 
   macos-x64:
     name: Package macOS (Intel x64)
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.windows_only != true }}
     runs-on: macos-15-intel
     timeout-minutes: 120
     steps:
@@ -385,6 +392,8 @@ jobs:
           key: desktop-downloads-win32-x64-${{ hashFiles('scripts/primary-runtime/lock.json', 'apps/desktop/package.json') }}
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Run native Windows installer C++ unit tests
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File apps/desktop/scripts/prepare-windows-installer.ps1 -OutputDirectory "$env:RUNNER_TEMP\installer-selftest" -TestProgress
       - name: Write Global unsigned Windows packaging configuration
         run: >-
           node -e "require('node:fs').writeFileSync('apps/desktop/.env.windows', [
@@ -401,7 +410,11 @@ jobs:
         env:
           URJARVIS_EDITION: global
         run: pnpm run package:desktop:win:x64:unsigned
-      - name: Stage Global Windows x64 installer
+      - name: Stage & sign Global Windows x64 installer
+        env:
+          CERTUM_EMAIL: ${{ secrets.CERTUM_EMAIL }}
+          CERTUM_OTP: ${{ secrets.CERTUM_OTP_URI || secrets.CERTUM_OTP }}
+          CERTUM_CERT_SHA1: ${{ secrets.CERTUM_CERT_SHA1 }}
         run: |
           New-Item -ItemType Directory -Force -Path 'dist-installers' | Out-Null
           $ver = node -p "require('./apps/desktop/package.json').version"
@@ -409,7 +422,32 @@ jobs:
           if (-not (Test-Path -LiteralPath $globalExe)) {
             throw "Missing Global Windows NSIS installer: $globalExe"
           }
-          Copy-Item -LiteralPath $globalExe -Destination (Join-Path 'dist-installers' (Split-Path $globalExe -Leaf)) -Force
+          if (-not [string]::IsNullOrWhiteSpace($env:CERTUM_EMAIL) -and -not [string]::IsNullOrWhiteSpace($env:CERTUM_OTP)) {
+            $outExe = "dist-installers/URJARVIS-$ver-win-x64.exe"
+            Copy-Item -LiteralPath $globalExe -Destination $outExe -Force
+            & jarvis/scripts/sign-windows-certum.ps1 -ProductName "URJARVIS" -ProductUrl "https://wukonai.com" $outExe
+            $item = Get-Item -LiteralPath $outExe
+            $stream = [System.IO.File]::OpenRead($item.FullName)
+            try {
+              $sha512 = [Convert]::ToBase64String([System.Security.Cryptography.SHA512]::Create().ComputeHash($stream))
+            } finally {
+              $stream.Dispose()
+            }
+            $relDate = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+            $yml = @(
+              "version: $ver"
+              "files:"
+              "  - url: URJARVIS-$ver-win-x64.exe"
+              "    sha512: $sha512"
+              "    size: $($item.Length)"
+              "path: URJARVIS-$ver-win-x64.exe"
+              "sha512: $sha512"
+              "releaseDate: '$relDate'"
+            ) -join "`n"
+            [System.IO.File]::WriteAllText((Join-Path (Resolve-Path 'dist-installers') 'stable-global-win-x64.yml'), "$yml`n", [Text.UTF8Encoding]::new($false))
+          } else {
+            Copy-Item -LiteralPath $globalExe -Destination (Join-Path 'dist-installers' (Split-Path $globalExe -Leaf)) -Force
+          }
           Remove-Item -LiteralPath 'apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts' -Recurse -Force -ErrorAction SilentlyContinue
       - name: Write Mainland China unsigned Windows packaging configuration
         run: >-
@@ -430,15 +468,45 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path '../../dist-installers' | Out-Null
           go build -trimpath -ldflags="-s -w" -o '../../dist-installers/urj-winbridge-win-x64.exe' .
-      - name: Stage Mainland China Windows installer and SHA-256 checksums
+      - name: Stage & sign Mainland China Windows installer, WinBridge, and SHA-256 checksums
+        env:
+          CERTUM_EMAIL: ${{ secrets.CERTUM_EMAIL }}
+          CERTUM_OTP: ${{ secrets.CERTUM_OTP_URI || secrets.CERTUM_OTP }}
+          CERTUM_CERT_SHA1: ${{ secrets.CERTUM_CERT_SHA1 }}
         run: |
           $ver = node -p "require('./apps/desktop/package.json').version"
           $cnExe = "apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/jiaweisi-$ver-win-x64-unsigned.exe"
           if (-not (Test-Path -LiteralPath $cnExe)) {
             throw "Missing Mainland China Windows NSIS installer: $cnExe"
           }
-          Copy-Item -LiteralPath $cnExe -Destination (Join-Path 'dist-installers' (Split-Path $cnExe -Leaf)) -Force
-          foreach ($file in Get-ChildItem -Path 'dist-installers' -Filter '*.exe') {
+          if (-not [string]::IsNullOrWhiteSpace($env:CERTUM_EMAIL) -and -not [string]::IsNullOrWhiteSpace($env:CERTUM_OTP)) {
+            $outCnExe = "dist-installers/jiaweisi-$ver-win-x64.exe"
+            Copy-Item -LiteralPath $cnExe -Destination $outCnExe -Force
+            & jarvis/scripts/sign-windows-certum.ps1 -ProductName "贾维斯" -ProductUrl "https://wukonai.cn" $outCnExe
+            & jarvis/scripts/sign-windows-certum.ps1 -ProductName "URJARVIS WinBridge" -ProductUrl "https://wukonai.com" "dist-installers/urj-winbridge-win-x64.exe"
+            $item = Get-Item -LiteralPath $outCnExe
+            $stream = [System.IO.File]::OpenRead($item.FullName)
+            try {
+              $sha512 = [Convert]::ToBase64String([System.Security.Cryptography.SHA512]::Create().ComputeHash($stream))
+            } finally {
+              $stream.Dispose()
+            }
+            $relDate = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+            $yml = @(
+              "version: $ver"
+              "files:"
+              "  - url: jiaweisi-$ver-win-x64.exe"
+              "    sha512: $sha512"
+              "    size: $($item.Length)"
+              "path: jiaweisi-$ver-win-x64.exe"
+              "sha512: $sha512"
+              "releaseDate: '$relDate'"
+            ) -join "`n"
+            [System.IO.File]::WriteAllText((Join-Path (Resolve-Path 'dist-installers') 'stable-cn-win-x64.yml'), "$yml`n", [Text.UTF8Encoding]::new($false))
+          } else {
+            Copy-Item -LiteralPath $cnExe -Destination (Join-Path 'dist-installers' (Split-Path $cnExe -Leaf)) -Force
+          }
+          foreach ($file in Get-ChildItem -Path 'dist-installers' -File | Where-Object { $_.Extension -ne '.sha256' }) {
             $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
             [IO.File]::WriteAllText("$($file.FullName).sha256", "$hash  $($file.Name)`n", [Text.UTF8Encoding]::new($false))
           }
@@ -466,7 +534,11 @@ jobs:
   release:
     name: Publish GitHub Release
     needs: [macos-arm64, macos-x64, windows-x64]
-    if: startsWith(github.ref, 'refs/tags/v') || inputs.create_release == true
+    if: >-
+      always() &&
+      needs.windows-x64.result == 'success' &&
+      (inputs.windows_only == true || (needs.macos-arm64.result == 'success' && needs.macos-x64.result == 'success')) &&
+      (startsWith(github.ref, 'refs/tags/v') || inputs.create_release == true)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -481,18 +553,12 @@ jobs:
           path: release-assets
           pattern: URJARVIS-*
           merge-multiple: true
-      - name: Generate combined SHA256SUMS.txt
-        run: |
-          cd release-assets
-          cat *.sha256 | sort -k2 > SHA256SUMS.txt
-          rm -f *.sha256
-          sha256sum -c SHA256SUMS.txt
-          ls -lh
-      - name: Create or update GitHub Release
+      - name: Generate combined SHA256SUMS.txt & publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_TAG: ${{ inputs.release_tag }}
           INPUT_PRERELEASE: ${{ inputs.prerelease }}
+          WINDOWS_ONLY: ${{ inputs.windows_only }}
         run: |
           pkg_version="$(node -p "require('./apps/desktop/package.json').version")"
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
@@ -502,6 +568,42 @@ jobs:
           else
             tag="v${pkg_version}"
           fi
+
+          cd release-assets
+          cat *.sha256 | sort -k2 > SHA256SUMS.new.txt
+          rm -f *.sha256
+          sha256sum -c SHA256SUMS.new.txt
+          if [[ "${WINDOWS_ONLY}" == "true" ]] && gh release view "${tag}" >/dev/null 2>&1; then
+            if gh release download "${tag}" -p 'SHA256SUMS.txt' -O SHA256SUMS.prev.txt >/dev/null 2>&1; then
+              awk -v ver="${pkg_version}" '
+                NR == FNR {
+                  seen[$2] = 1
+                  if ($2 == "URJARVIS-" ver "-win-x64.exe") seen["URJARVIS-" ver "-win-x64-unsigned.exe"] = 1
+                  if ($2 == "jiaweisi-" ver "-win-x64.exe") seen["jiaweisi-" ver "-win-x64-unsigned.exe"] = 1
+                  next
+                }
+                !($2 in seen)
+              ' SHA256SUMS.new.txt SHA256SUMS.prev.txt | cat - SHA256SUMS.new.txt | sort -k2 > SHA256SUMS.txt
+              rm -f SHA256SUMS.prev.txt SHA256SUMS.new.txt
+            else
+              mv SHA256SUMS.new.txt SHA256SUMS.txt
+            fi
+          else
+            mv SHA256SUMS.new.txt SHA256SUMS.txt
+          fi
+          ls -lh
+          cd ..
+
+          if [[ -f "release-assets/URJARVIS-${pkg_version}-win-x64.exe" ]]; then
+            win_global_label="**Windows (x64 NSIS Installer, Certum OV Signed)**: \`URJARVIS-${pkg_version}-win-x64.exe\`"
+            win_cn_label="**Windows (x64 NSIS Installer, Certum OV Signed)**: \`jiaweisi-${pkg_version}-win-x64.exe\` (served as \`贾维斯-win-x64.exe\` on \`wukonai.cn\`)"
+            win_note="> **Windows**: Signed with Certum SimplySign Cloud OV Authenticode & RFC3161 timestamp."
+          else
+            win_global_label="**Windows (x64 NSIS Installer)**: \`URJARVIS-${pkg_version}-win-x64-unsigned.exe\`"
+            win_cn_label="**Windows (x64 NSIS Installer)**: \`jiaweisi-${pkg_version}-win-x64-unsigned.exe\` (served as \`贾维斯-win-x64.exe\` on \`wukonai.cn\`)"
+            win_note="> **Note for Windows**: Click **More info → Run anyway** if SmartScreen prompts on first install."
+          fi
+
           cat > release-notes.md <<EOF
           ## URJARVIS Desktop ${tag}
 
@@ -511,18 +613,18 @@ jobs:
           ### Global Edition (\`URJARVIS\` · \`wukonai.com\`)
           - **macOS (Apple Silicon M1–M4, Signed & Notarized)**: \`URJARVIS-${pkg_version}-mac-arm64.dmg\`
           - **macOS (Intel x86_64, Signed & Notarized)**: \`URJARVIS-${pkg_version}-mac-x64.dmg\`
-          - **Windows (x64 NSIS Installer)**: \`URJARVIS-${pkg_version}-win-x64-unsigned.exe\`
+          - ${win_global_label}
 
           ### Mainland China Edition (\`贾维斯\` · \`wukonai.cn\`)
           - **macOS (Apple Silicon M1–M4, Signed & Notarized)**: \`jiaweisi-${pkg_version}-mac-arm64.dmg\` (served as \`贾维斯-mac-arm64.dmg\` on \`wukonai.cn\`)
           - **macOS (Intel x86_64, Signed & Notarized)**: \`jiaweisi-${pkg_version}-mac-x64.dmg\` (served as \`贾维斯-mac-x64.dmg\` on \`wukonai.cn\`)
-          - **Windows (x64 NSIS Installer)**: \`jiaweisi-${pkg_version}-win-x64-unsigned.exe\` (served as \`贾维斯-win-x64.exe\` on \`wukonai.cn\`)
+          - ${win_cn_label}
 
           ### Companion & Integrity
           - **WinBridge Companion (Windows x64)**: \`urj-winbridge-win-x64.exe\`
           - **Checksums**: \`SHA256SUMS.txt\`
 
-          > **Note for Windows**: Click **More info → Run anyway** if SmartScreen prompts on first install.
+          ${win_note}
           EOF
           sed -i 's/^          //' release-notes.md
 

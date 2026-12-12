@@ -233,6 +233,11 @@ ManifestDPIAware true
   Pop $0
 !macroend
 
+!macro customInstallerPromoteFallback
+  System::Call '$PLUGINSDIR\window-frame.dll::InstallerPromoteDirectory(w "$dshNewDirectory", w "$dshFinalDirectory", w "$PLUGINSDIR\directory-operations.log") i.s ?c'
+  Pop $dshDirectoryError
+!macroend
+
 !ifndef BUILD_UNINSTALLER
   !include "${__FILEDIR__}\installer-directories.nsh"
 !endif

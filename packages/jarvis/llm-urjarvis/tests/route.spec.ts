@@ -123,7 +123,11 @@ describe('catalog', () => {
   it('keeps enabled models in gateway order, without unpriced labels', () => {
     const catalog = parseCatalog({
       ...CATALOG,
-      models: [...CATALOG.models, { ...CATALOG.models[0], sort_order: 0 }, { id: 'urj-free', label: '', sort_order: 9, enabled: true, price_label: '未定价', capabilities: ['Multimodal'] }],
+      models: [
+        ...CATALOG.models,
+        { ...CATALOG.models[0], sort_order: 0 },
+        { id: 'urj-free', label: '', sort_order: 9, enabled: true, price_label: '未定价', capabilities: ['Multimodal'], context_window: 262_144, max_output_tokens: 32_768 },
+      ],
     })
     expect(catalog).toEqual({
       version: 'test-1',
@@ -131,11 +135,12 @@ describe('catalog', () => {
       models: [
         { id: 'urj-fast', name: '贾维斯 Fast', description: '快速', inputModalities: ['text'], priceLabel: '¥1/2/M' },
         { id: 'urj-pro', name: '贾维斯 Pro', description: '旗舰', inputModalities: ['text', 'image'], priceLabel: '¥4/16/M' },
-        { id: 'urj-free', name: 'urj-free', inputModalities: ['text', 'image'] },
+        { id: 'urj-free', name: 'urj-free', contextWindow: 262_144, maxTokens: 32_768, inputModalities: ['text', 'image'] },
       ],
     })
     expect(priceBadge(catalog.models[2]!)).toBeUndefined()
     expect(adapterModel(catalog.models[0]!)).not.toHaveProperty('priceLabel')
+    expect(adapterModel(catalog.models[2]!)).toMatchObject({ contextWindow: 262_144, maxTokens: 32_768 })
   })
 
   it('falls back to the first model when the default is not offered, and refuses other schemas', () => {

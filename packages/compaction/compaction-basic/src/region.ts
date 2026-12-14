@@ -17,8 +17,8 @@ import {
 } from '@deepseek-ai/dsh-compaction'
 import type { CompactionResult } from '@deepseek-ai/dsh-compaction'
 import type { CommandId } from '@deepseek-ai/dsh-commands/types'
-import { createUserMessage, errorChain } from '@deepseek-ai/dsh-llm'
-import type { Message, UserMessage } from '@deepseek-ai/dsh-llm'
+import { CONTEXT_WINDOW_EXCEEDED_CODE, createSystemMessage, createUserMessage, errorChain, LlmError } from '@deepseek-ai/dsh-llm'
+import type { ContentBlock, Message, UserMessage } from '@deepseek-ai/dsh-llm'
 import type { TokenMeasurement, TokenMeter } from '@deepseek-ai/dsh-token-meter'
 import { SessionSeq, type Session, type SessionEvent } from '@deepseek-ai/dsh-session'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -395,17 +395,31 @@ async function summarizeCompaction(
   signal?: AbortSignal,
 ): Promise<SummarizedCompaction> {
   let summaryResult: SummaryResult
+  let currentInput = prepared.input
+  let triedTrimmedFallback = false
   for (;;) {
     signal?.throwIfAborted()
     try {
-      summaryResult = await dependencies.summarize(prepared.input, agent, signal)
+      summaryResult = await dependencies.summarize(currentInput, agent, signal)
       break
     } catch (error: unknown) {
       if (signal?.aborted === true) throw error
       assertStable(dependencies, agent.session, prepared)
-      if (!dependencies.recover(error, agent, prepared.shadowedSeqs, signal)) throw error
-      prepared = prepareCompaction(dependencies, agent.session,
-        validateSurfaceRegion(agent.session, prepared.start, prepared.end))
+      if (dependencies.recover(error, agent, prepared.shadowedSeqs, signal)) {
+        prepared = prepareCompaction(dependencies, agent.session,
+          validateSurfaceRegion(agent.session, prepared.start, prepared.end))
+        currentInput = prepared.input
+        continue
+      }
+      if (!triedTrimmedFallback && isContextOverflowError(error)) {
+        const trimmed = trimSummarizationInputForOverflow(prepared.input)
+        if (trimmed !== null) {
+          triedTrimmedFallback = true
+          currentInput = trimmed
+          continue
+        }
+      }
+      throw error
     }
   }
   const checkpointMessage = createUserMessage({
@@ -560,6 +574,80 @@ function buildSummarizationInput(
   return {
     ...header?.tools === undefined ? {} : { tools: header.tools },
     messages: system === null ? regionMessages : [system, ...regionMessages],
+  }
+}
+
+const OVERFLOW_SUMMARY_SYSTEM_MAX_CHARS = 8_000
+const OVERFLOW_SUMMARY_TRANSCRIPT_MAX_CHARS = 32_000
+const OVERFLOW_SUMMARY_ENTRY_MAX_CHARS = 2_000
+
+function isContextOverflowError(error: unknown): boolean {
+  if (error instanceof LlmError && error.code === CONTEXT_WINDOW_EXCEEDED_CODE) return true
+  return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === CONTEXT_WINDOW_EXCEEDED_CODE
+}
+
+function truncateMiddle(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text
+  const head = Math.floor(maxChars * 0.6)
+  const tail = Math.max(0, maxChars - head)
+  return `${text.slice(0, head)}\n[... ${text.length - maxChars} chars truncated for overflow compaction ...]\n${text.slice(text.length - tail)}`
+}
+
+function renderBlockForOverflowTranscript(block: ContentBlock): string {
+  switch (block.type) {
+    case 'text':
+      return block.text
+    case 'reasoning':
+      return ''
+    case 'tool-call':
+      return `[tool-call ${block.name}: ${truncateMiddle(block.arguments, 400)}]`
+    case 'image':
+      return `[image omitted: ${block.attachment.name ?? block.attachment.attachmentId}]`
+    case 'file':
+      return `[file: ${block.attachment.name}]`
+    default:
+      return `[${block.type} omitted]`
+  }
+}
+
+/**
+ * Build a bounded, text-only summarization input when replaying the full prefix
+ * itself overflows the model's context window. Drops tool schemas and binary/image
+ * payloads and truncates oversized messages so the summarizer can still produce
+ * a valid recovery checkpoint.
+ */
+function trimSummarizationInputForOverflow(input: SummarizationInput): SummarizationInput | null {
+  let systemMessage: Message | undefined
+  const entries: string[] = []
+  for (const message of input.messages) {
+    if (message.role === 'system' && systemMessage === undefined) {
+      const sysText = message.content
+        .map(block => (block.type === 'text' ? block.text : ''))
+        .filter(Boolean)
+        .join('\n')
+      if (sysText.length > 0) {
+        systemMessage = createSystemMessage(truncateMiddle(sysText, OVERFLOW_SUMMARY_SYSTEM_MAX_CHARS))
+      }
+      continue
+    }
+    const body = message.content
+      .map(renderBlockForOverflowTranscript)
+      .filter(part => part.trim().length > 0)
+      .join('\n')
+    if (body.length === 0) continue
+    entries.push(`[${message.role}] ${truncateMiddle(body, OVERFLOW_SUMMARY_ENTRY_MAX_CHARS)}`)
+  }
+  if (entries.length === 0) return null
+  const combined = truncateMiddle(entries.join('\n\n'), OVERFLOW_SUMMARY_TRANSCRIPT_MAX_CHARS)
+  const transcriptMessage = createUserMessage({
+    content: [{
+      type: 'text',
+      text: `The conversation exceeded the model context window. Below is a deterministically truncated transcript of the earlier span to condense:\n\n${combined}`,
+    }],
+    source: { kind: 'user' },
+  })
+  return {
+    messages: systemMessage === undefined ? [transcriptMessage] : [systemMessage, transcriptMessage],
   }
 }
 

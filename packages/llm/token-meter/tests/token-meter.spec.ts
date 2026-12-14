@@ -167,6 +167,9 @@ describe('TokenMeter pricing', () => {
     }))
     expect(estimated).toBeGreaterThan(30)
     expect(service.estimateMessage(textMessage('abcd'))).toBe(9)
+    // CJK text is weighted above 1 token/char so proactive compaction triggers on time.
+    const cjk = service.estimateMessage(textMessage('上下文压缩测试'.repeat(100)))
+    expect(cjk).toBeGreaterThanOrEqual(700)
   })
 
   it('returns a detached deeply immutable empty measurement', () => {

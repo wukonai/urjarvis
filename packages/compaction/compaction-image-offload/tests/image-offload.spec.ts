@@ -208,6 +208,21 @@ describe('summary image offload', () => {
     expect(decisions(agent.session)).toHaveLength(1)
   })
 
+  it('offloads images in the selected span when summary fails with CONTEXT_WINDOW_EXCEEDED', async () => {
+    const { compact, agent, adapter } = await summaryHarness([
+      textResponse('answer'),
+      () => { throw new LlmError('request exceeds the context window', 'CONTEXT_WINDOW_EXCEEDED') },
+      textResponse('checkpoint'),
+    ])
+    const span = await seedImages(agent, ['first', 'second'])
+    const result = await compact.compactNow(agent, new AbortController().signal)
+    expect(result).not.toBeNull()
+    expect(adapter.requests.slice(1).map(offloadedNames)).toEqual([[], ['first', 'second']])
+    expect(decisions(agent.session).map(event => event.data.targets)).toEqual([
+      [{ seq: span.start, imageIndexes: [0, 1] }],
+    ])
+  })
+
   it('rejects a concurrently changed selection before recording omission', async () => {
     const { compact, agent, adapter } = await summaryHarness([textResponse('answer')])
     const selected = await seedImages(agent, ['first'])

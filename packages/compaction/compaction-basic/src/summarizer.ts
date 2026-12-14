@@ -139,6 +139,16 @@ export async function summarizeWithLlm(
     )
   }
 
+  let maxTokens = config.maxTokens
+  try {
+    const info = await ctx.llm.resolveModelInfo(target.provider, target.model, signal)
+    if (typeof info.defaultMaxTokens === 'number' && Number.isInteger(info.defaultMaxTokens) && info.defaultMaxTokens > 0) {
+      maxTokens = Math.min(maxTokens, info.defaultMaxTokens)
+    }
+  } catch (error: unknown) {
+    if (signal?.aborted === true) throw error
+  }
+
   const assembler = new BlockAssembler()
   const messages: RequestMessage[] = [
     ...input.messages,
@@ -153,7 +163,7 @@ export async function summarizeWithLlm(
     messages,
     toolHistory: agent.session.toolHistory(),
     ...input.tools === undefined ? {} : { tools: [...input.tools] },
-    maxTokens: config.maxTokens,
+    maxTokens,
     sessionId: agent.session.id,
     purpose: 'compaction',
     ...signal === undefined ? {} : { signal },
@@ -173,7 +183,7 @@ export async function summarizeWithLlm(
     llmStreamCall: true,
     provider: options.provider,
     model: options.model,
-    maxTokens: config.maxTokens,
+    maxTokens,
     ...(assembler.usage === undefined ? {} : { usage: assembler.usage }),
   }
 }

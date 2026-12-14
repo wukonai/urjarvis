@@ -11,7 +11,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-compaction'
 import type { RequestErrorAction } from '@deepseek-ai/dsh-agent'
-import { IMAGE_OFFLOAD_REQUIRED_CODE, LlmError } from '@deepseek-ai/dsh-llm'
+import { CONTEXT_WINDOW_EXCEEDED_CODE, IMAGE_OFFLOAD_REQUIRED_CODE, LlmError } from '@deepseek-ai/dsh-llm'
 import { offloadOldestImages } from './image-offload.ts'
 import { imageOffloadProjection } from './projection.ts'
 
@@ -31,11 +31,18 @@ export function apply(ctx: Context): void {
     return Promise.resolve<RequestErrorAction>({ kind: 'retry' })
   })
   ctx.on('compaction/summary-error', ({ session, sourceEventSeqs, error, signal }, next) => {
-    if (!(error instanceof LlmError)
-      || error.code !== IMAGE_OFFLOAD_REQUIRED_CODE
-      || error.failure.offloadImages === undefined) return next()
-    signal?.throwIfAborted()
-    if (!offloadOldestImages(session, sourceEventSeqs, error.failure.offloadImages)) return next()
-    return true
+    if (!(error instanceof LlmError)) return next()
+    if (error.code === IMAGE_OFFLOAD_REQUIRED_CODE) {
+      if (error.failure.offloadImages === undefined) return next()
+      signal?.throwIfAborted()
+      if (!offloadOldestImages(session, sourceEventSeqs, error.failure.offloadImages)) return next()
+      return true
+    }
+    if (error.code === CONTEXT_WINDOW_EXCEEDED_CODE) {
+      signal?.throwIfAborted()
+      if (!offloadOldestImages(session, sourceEventSeqs, Number.MAX_SAFE_INTEGER)) return next()
+      return true
+    }
+    return next()
   })
 }

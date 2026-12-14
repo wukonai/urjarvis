@@ -9,14 +9,54 @@
 import type { ContentBlock, Message } from '@deepseek-ai/dsh-llm'
 import type { EpochHeader } from '@deepseek-ai/dsh-session'
 
-/** Fixed text-density estimate used until exact tokenization is needed. */
+/** Fixed text-density estimate for ASCII/Latin text used until exact tokenization is needed. */
 const CHARS_PER_TOKEN = 4
+
+/** Heuristic token weight per CJK/fullwidth character so CJK prompts trigger compaction in time. */
+const CJK_TOKENS_PER_CHAR = 1.2
+
+/** Quick test for CJK Unified Ideographs, Kana, Hangul, and CJK/fullwidth punctuation. */
+const CJK_CHAR_RE = /[\u3000-\u303F\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]/u
 
 /** Per-block structural overhead for JSON framing and type tags. */
 const BLOCK_OVERHEAD = 4
 
 /** Role-field framing overhead added to every priced message. */
 export const ROLE_OVERHEAD = 4
+
+function countTextUnits(text: string): { nonCjk: number; cjk: number } {
+  if (!CJK_CHAR_RE.test(text)) {
+    return { nonCjk: text.length, cjk: 0 }
+  }
+  let cjk = 0
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index)
+    if (
+      (code >= 0x3000 && code <= 0x303F)
+      || (code >= 0x3040 && code <= 0x30FF)
+      || (code >= 0x3400 && code <= 0x4DBF)
+      || (code >= 0x4E00 && code <= 0x9FFF)
+      || (code >= 0xAC00 && code <= 0xD7AF)
+      || (code >= 0xF900 && code <= 0xFAFF)
+      || (code >= 0xFF00 && code <= 0xFFEF)
+    ) {
+      cjk += 1
+    }
+  }
+  return { nonCjk: text.length - cjk, cjk }
+}
+
+/**
+ * Estimate token count for one text fragment. Pure ASCII uses `ceil(len / 4)`,
+ * while CJK/fullwidth characters are weighted at `1.2` tokens each.
+ * @param text - raw string to price.
+ * @returns heuristic token count.
+ */
+export function estimateTextTokens(text: string): number {
+  if (text.length === 0) return 0
+  const { nonCjk, cjk } = countTextUnits(text)
+  return Math.ceil(nonCjk / CHARS_PER_TOKEN + cjk * CJK_TOKENS_PER_CHAR)
+}
 
 /**
  * Structural JSON price of one block outside the typed pricing arms: the
@@ -29,9 +69,9 @@ export const ROLE_OVERHEAD = 4
 export function estimateStructuralBlock(block: ContentBlock): number {
   if (block.type === 'image') {
     const { offloaded: _offloaded, ...reference } = block
-    return BLOCK_OVERHEAD + Math.ceil(JSON.stringify(reference).length / CHARS_PER_TOKEN)
+    return BLOCK_OVERHEAD + estimateTextTokens(JSON.stringify(reference))
   }
-  return BLOCK_OVERHEAD + Math.ceil(JSON.stringify(block).length / CHARS_PER_TOKEN)
+  return BLOCK_OVERHEAD + estimateTextTokens(JSON.stringify(block))
 }
 
 /**
@@ -45,11 +85,11 @@ export function estimateContent(blocks: readonly ContentBlock[]): number {
     switch (block.type) {
       case 'text':
       case 'reasoning':
-        tokens += Math.ceil(block.text.length / CHARS_PER_TOKEN) + BLOCK_OVERHEAD
+        tokens += estimateTextTokens(block.text) + BLOCK_OVERHEAD
         break
       case 'tool-call':
-        tokens += Math.ceil(block.name.length / CHARS_PER_TOKEN)
-          + Math.ceil(block.arguments.length / CHARS_PER_TOKEN)
+        tokens += estimateTextTokens(block.name)
+          + estimateTextTokens(block.arguments)
           + BLOCK_OVERHEAD
         break
       default:
@@ -72,11 +112,14 @@ export function estimateContent(blocks: readonly ContentBlock[]): number {
  */
 export function estimateSystemMessage(message: Message): number {
   if (message.content.length === 0) return 0
-  let characters = 0
+  let nonCjk = 0
+  let cjk = 0
   for (const block of message.content) {
-    characters += block.type === 'text' ? block.text.length : JSON.stringify(block).length
+    const units = countTextUnits(block.type === 'text' ? block.text : JSON.stringify(block))
+    nonCjk += units.nonCjk
+    cjk += units.cjk
   }
-  return Math.ceil(characters / CHARS_PER_TOKEN) + ROLE_OVERHEAD
+  return Math.ceil(nonCjk / CHARS_PER_TOKEN + cjk * CJK_TOKENS_PER_CHAR) + ROLE_OVERHEAD
 }
 
 /**
@@ -98,5 +141,5 @@ export function estimateMessage(message: Message): number {
  */
 export function estimateToolsTokens(header: EpochHeader | undefined): number {
   if (header?.tools === undefined || header.tools.length === 0) return 0
-  return Math.ceil(JSON.stringify(header.tools).length / CHARS_PER_TOKEN) + BLOCK_OVERHEAD
+  return estimateTextTokens(JSON.stringify(header.tools)) + BLOCK_OVERHEAD
 }

@@ -43,6 +43,10 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined
 }
 
+function positiveInteger(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined
+}
+
 /**
  * Whether `endpoint` belongs to the gateway at `origin`; the session token goes nowhere else.
  * @param endpoint - request URL.
@@ -77,10 +81,14 @@ export function parseCatalog(data: unknown): UrjarvisCatalog {
     const capabilities = Array.isArray(entry.capabilities) ? entry.capabilities.filter(item => typeof item === 'string') : []
     const description = text(entry.description)
     const priceLabel = text(entry.price_label)
+    const contextWindow = positiveInteger(entry.context_window)
+    const maxTokens = positiveInteger(entry.max_output_tokens)
     models.push({
       id,
       name: text(entry.label) ?? text(entry.name) ?? id,
       ...description === undefined ? {} : { description },
+      ...contextWindow === undefined ? {} : { contextWindow },
+      ...maxTokens === undefined ? {} : { maxTokens },
       inputModalities: capabilities.some(item => IMAGE_CAPABILITIES.has(item.toLowerCase())) ? ['text', 'image'] : ['text'],
       ...priceLabel === undefined || priceLabel === UNPRICED ? {} : { priceLabel },
     })

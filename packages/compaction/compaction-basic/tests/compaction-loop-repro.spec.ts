@@ -488,6 +488,78 @@ describe('context-overflow recovery across the real loop and compaction-basic', 
       await ctx.fiber.dispose()
     }
   })
+
+  it('clamps summary maxTokens to model defaultMaxTokens and recovers via trimmed fallback on summary overflow', async () => {
+    const ctx = new Context()
+    const summaryCalls: GenerateOptions[] = []
+    class ClampedSummaryOverflowAdapter extends LlmAdapter {
+      conversationCalls = 0
+      override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
+        return Promise.resolve({
+          provider,
+          id: model,
+          name: model,
+          context: { contextWindow: 262_144 },
+          defaultMaxTokens: 32_768,
+        })
+      }
+      override async * stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
+        if (options.purpose === 'compaction') {
+          summaryCalls.push(options)
+          if (summaryCalls.length === 1) {
+            throw new LlmError('prompt (1028152 tokens) exceeds context window (262144)', CONTEXT_WINDOW_EXCEEDED_CODE)
+          }
+          yield { type: 'block-start', index: 0, blockType: 'text' }
+          yield { type: 'block-end', index: 0, block: { type: 'text', text: 'TRIMMED FALLBACK CHECKPOINT' } }
+          yield { type: 'finish', reason: { kind: 'stop' } }
+          return
+        }
+        this.conversationCalls += 1
+        if (this.conversationCalls === 1) {
+          throw new LlmError('prompt (1028152 tokens) exceeds context window (262144)', CONTEXT_WINDOW_EXCEEDED_CODE)
+        }
+        yield { type: 'block-start', index: 0, blockType: 'text' }
+        yield { type: 'block-end', index: 0, block: { type: 'text', text: 'recovered after trimmed summary' } }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      }
+    }
+    const adapter = new ClampedSummaryOverflowAdapter()
+    await mountAgentLoopTestDependencies(ctx)
+    await ctx.plugin(AgentLoop, { agents: [] })
+    await ctx.plugin(TokenMeter)
+    ctx.llm.registerAdapter(['mock'], adapter)
+    // Default config maxTokens is 65_536, above the model's 32_768 defaultMaxTokens.
+    await ctx.plugin(BasicCompactionEngine, {
+      headroomTokens: 65_536,
+      maxTokens: 65_536,
+      thresholdRatio: 1,
+      retainTokens: 100,
+      compactionRetries: 0,
+      maxOverflowRetries: 1,
+    })
+
+    try {
+      const { agent } = await ctx.agentLoop.createAgent(ctx, {
+        sessionId: brandString<SessionId>('trimmed-fallback-overflow'),
+        seed: overflowHistorySeed(),
+        agentOptions: { provider: 'mock', model: 'mock' },
+      })
+      agent.followup(createUserMessage({ content: [{ type: 'text', text: 'continue' }], source: { kind: 'user' } }))
+      await agent.whenIdle()
+
+      expect(summaryCalls).toHaveLength(2)
+      expect(summaryCalls[0]!.maxTokens).toBe(32_768)
+      expect(summaryCalls[1]!.maxTokens).toBe(32_768)
+      expect(summaryCalls[1]!.tools).toBeUndefined()
+      expect(JSON.stringify(summaryCalls[1]!.messages)).toContain('deterministically truncated transcript')
+      expect(agent.session.snapshotEvents().at(-1)).toMatchObject({
+        type: 'turn/end',
+        data: { reason: { kind: 'completed' } },
+      })
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
 })
 
 const SMALL_WINDOW = 4_000
@@ -529,9 +601,10 @@ class TwoWindowAdapter extends LlmAdapter {
 
 describe('summary route after a switch to a model that undercounts in the estimate', () => {
   /**
-   * Four `big` turns of CJK text: the fixed heuristic prices the history near
-   * 2,000 tokens, below the 3,200-token `small` threshold, so the switch check
-   * admits the request, while `small` counts about 8,000 tokens and rejects it.
+   * Four `big` turns of dense Latin tokens: the fixed heuristic prices the
+   * history near 2,000 tokens, below the 3,200-token `small` threshold, so the
+   * switch check admits the request, while `small` counts about 8,000 tokens
+   * (1 token per char) and rejects it.
    */
   async function switchedHistory(maxOverflowRetries: number): Promise<{
     ctx: Context
@@ -552,7 +625,7 @@ describe('summary route after a switch to a model that undercounts in the estima
       agent.followup(createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } }))
       await agent.whenIdle()
     }
-    for (let turn = 0; turn < 4; turn += 1) await prompt('上下文'.repeat(667))
+    for (let turn = 0; turn < 4; turn += 1) await prompt('abc'.repeat(667))
     adapter.requests.length = 0
     agent.model.select({ provider: 'small', model: 'small' })
     return { ctx, adapter, compact, agent, prompt }

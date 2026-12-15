@@ -267,4 +267,99 @@ describe('delegate_in_worktree through real Loader composition', () => {
     await entry!.fiber!.dispose()
     expect(ctx.tools.schemas().some(tool => tool.name === 'delegate_in_worktree')).toBe(false)
   })
+
+  it('runs setupCommand inside new worktrees and completes list -> merge -> cleanup lifecycle', async () => {
+    root = await realpath(await mkdtemp(join(tmpdir(), 'jarvis-worktree-lifecycle-')))
+    const repository = join(root, 'repo')
+    const git = await repositoryAt(repository)
+    const { ctx, parent } = await compose(
+      repository,
+      [textResponse('worker done'), textResponse('noted')],
+      { '@urjarvis/dsh-worktree-workers': ["setupCommand: 'printf ready > .setup-ok'"] },
+    )
+
+    const delegated = await delegate(ctx, parent, { description: 'feature b', prompt: 'Add feature b', name: 'feat-b' })
+    expect(delegated.isError).not.toBe(true)
+    const worktree = join(repository, '.agents/worktrees/feat-b')
+    await settle(ctx, parent)
+
+    // Setup command ran inside the new worktree
+    expect(await readFile(join(worktree, '.setup-ok'), 'utf8')).toBe('ready')
+    await rm(join(worktree, '.setup-ok'))
+
+    // Simulate worker committing a change on feat-b
+    await writeFile(join(worktree, 'feature.txt'), 'hello from worker\n')
+    await exec('git', ['-c', 'core.hooksPath=/dev/null', 'add', 'feature.txt'], { cwd: worktree })
+    await exec('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Worker', '-c', 'user.email=w@example.invalid', '-c', 'commit.gpgSign=false', 'commit', '-m', 'add feature'], { cwd: worktree })
+
+    // 1. list_worktree_workers
+    const listed = await executeToolFixture(ctx, {
+      name: 'list_worktree_workers',
+      callId: brandString<ToolCallId>('list-wt'),
+      arguments: {},
+      agent: parent,
+      signal: new AbortController().signal,
+    })
+    expect(listed.isError).not.toBe(true)
+    const wtList = (listed.value as { worktrees: Array<{ branch?: string; path: string }> }).worktrees
+    expect(wtList.some(w => w.branch === 'feat-b' && w.path === worktree)).toBe(true)
+
+    // 2. merge_worktree_worker
+    const merged = await executeToolFixture(ctx, {
+      name: 'merge_worktree_worker',
+      callId: brandString<ToolCallId>('merge-wt'),
+      arguments: { branch: 'feat-b' },
+      agent: parent,
+      signal: new AbortController().signal,
+    })
+    expect(merged.isError).not.toBe(true)
+    expect((merged.value as { merged: boolean }).merged).toBe(true)
+    expect(await readFile(join(repository, 'feature.txt'), 'utf8')).toBe('hello from worker\n')
+
+    // 3. cleanup_worktree_worker
+    const cleaned = await executeToolFixture(ctx, {
+      name: 'cleanup_worktree_worker',
+      callId: brandString<ToolCallId>('cleanup-wt'),
+      arguments: { target: 'feat-b', deleteBranch: true },
+      agent: parent,
+      signal: new AbortController().signal,
+    })
+    expect(cleaned.isError).not.toBe(true)
+    expect((cleaned.value as { removed: boolean; branchDeleted: boolean })).toMatchObject({ removed: true, branchDeleted: true })
+    expect((await git('branch', '--list', 'feat-b')).stdout.trim()).toBe('')
+  })
+
+  it('aborts merge_worktree_worker cleanly and reports conflicts when branches diverge', async () => {
+    root = await realpath(await mkdtemp(join(tmpdir(), 'jarvis-worktree-conflict-')))
+    const repository = join(root, 'repo')
+    const git = await repositoryAt(repository)
+    const { ctx, parent } = await compose(repository, [textResponse('worker done'), textResponse('noted')])
+
+    const delegated = await delegate(ctx, parent, { description: 'conflict test', prompt: 'Edit file', name: 'conflict-a' })
+    expect(delegated.isError).not.toBe(true)
+    const worktree = join(repository, '.agents/worktrees/conflict-a')
+    await settle(ctx, parent)
+
+    await writeFile(join(worktree, 'file.txt'), 'worker edit\n')
+    await exec('git', ['-c', 'core.hooksPath=/dev/null', 'add', 'file.txt'], { cwd: worktree })
+    await exec('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Worker', '-c', 'user.email=w@example.invalid', '-c', 'commit.gpgSign=false', 'commit', '-m', 'worker edit'], { cwd: worktree })
+
+    await writeFile(join(repository, 'file.txt'), 'main edit\n')
+    await git('add', 'file.txt')
+    await git('-c', 'user.name=Main', '-c', 'user.email=m@example.invalid', '-c', 'commit.gpgSign=false', 'commit', '-m', 'main edit')
+
+    const merged = await executeToolFixture(ctx, {
+      name: 'merge_worktree_worker',
+      callId: brandString<ToolCallId>('merge-conflict'),
+      arguments: { branch: 'conflict-a' },
+      agent: parent,
+      signal: new AbortController().signal,
+    })
+    expect(merged.isError).not.toBe(true)
+    const val = merged.value as { merged: boolean; conflicts: string[] }
+    expect(val.merged).toBe(false)
+    expect(val.conflicts).toContain('file.txt')
+    // Main repo remains clean after automatic abort
+    expect((await git('status', '--porcelain')).stdout.trim()).toBe('')
+  })
 })

@@ -21,6 +21,7 @@ kind: "package-reference"
 - [发送任务](#send-a-task)
 - [运行任务](#run-tasks)
 - [借用发送方的模型](#borrow-the-senders-model)
+- [协议 v2：远程原生外部 Agent 与非 Git 目录](#protocol-v2)
 - [模型体验](#model-experience)
 - [已知限制与延期工作](#known-limitations-and-deferred-work)
 - [开发备注](#dev-note)
@@ -105,6 +106,17 @@ worker 只在接受派活打开时服务任务请求，且每个任务只服务�
 只有发送方建立连接，因此 worker 会把该路由的每个模型请求排入队列，直到发送方取走。只要至少有一个任务在 worker 上运行，发送方就在那里保持一个等待中的 `/v1/model/next` 请求，最长 `pollWaitMs`。对取走的每个请求，它通过自己的模型服务在借出的模型上运行该请求，把 worker 路由之前的回答归到自己的路由，使其适配器能读取它们的重放状态，并把输出按编号批次逐个发送到 `/v1/model/chunks`。没有输出的请求每隔半个 `pollWaitMs` 仍会收到一个空批次；发送方会重发丢失回复的批次，worker 忽略重复的批次。worker 以 `stop` 回复某个批次（因为其请求已停止或结束）时，发送方停止该请求。停止任务会停止发送方上该任务的请求。
 
 发送方在 `pollWaitMs` 加 `requestTimeoutMs` 的时间内没有取走请求或在请求期间没有动静，以及发送方在此期间被解除配对时，请求以代码 `TRANSPORT` 失败；随后适用 worker 的模型重试策略，重试只在 worker 上发生。发送方模型的失败以该模型失败的形式到达 worker。发送方以代码 `MODEL_UNSUPPORTED` 拒绝它未借出的模型。这些路由只声明文本输入，因此 worker 的模型服务在请求离开 worker 前把图片转为文本占位符。它们不声明系统提示词或工具更新，因此每个请求都携带完整的工具列表。
+
+<a id="protocol-v2"></a>
+### 协议 v2：远程原生外部 Agent 与非 Git 目录
+
+在保留 v1 借用模型 + Git worktree 派活流程的同时，worker 还通过 `/v2/*` 端点（`src/v2-wire.ts`、`src/v2-tasks.ts`）提供面向零登录多电脑总控的协议 v2 能力：
+
+- **`POST /v2/agents`**：返回远程电脑本机已探测到的外部 Agent 列表（编程 CLI、办公 Agent 与自定义 CLI），主控可直接调度远程原生 Agent，无需借用发送方模型。
+- **`POST /v2/tasks/start` 与 `/v2/tasks/send`**：在远程外部 Agent 上启动或继续多轮任务（跨轮保留 `nativeSessionId`），同时支持 Git 仓库与非 Git 普通本地目录（`workspace: { kind: 'directory', path }`）。
+- **`POST /v2/tasks/wait`、`/v2/tasks/cancel`、`/v2/tasks/list`**：等待任务完成、取消运行中任务或查询已持久化的任务列表。
+- **SHA-256 产物清单**：任务完成时扫描产出文件并返回 `artifacts` 清单（包含相对路径、字节大小与 SHA-256 摘要）。
+- **重启状态恢复**：任务快照与 `nativeSessionId` 映射持久化在 `ctx.credentials`（`v2-tasks`）中，宿主机重启后仍可恢复查询与续跑。
 
 <a id="model-experience"></a>
 ## 模型体验

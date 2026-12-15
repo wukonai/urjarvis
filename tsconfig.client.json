@@ -121,6 +121,7 @@
     { "path": "./packages/client/ui-brand-official" },
     { "path": "./packages/jarvis/ui-brand-jarvis" },
     { "path": "./packages/jarvis/account/tsconfig.client.json" },
+    { "path": "./packages/jarvis/agent-console/tsconfig.client.json" },
     { "path": "./packages/jarvis/review-loop/tsconfig.client.json" },
     { "path": "./packages/jarvis/task-intake/tsconfig.client.json" },
     { "path": "./packages/jarvis/remote-workers/tsconfig.client.json" },

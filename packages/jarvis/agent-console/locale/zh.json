@@ -1,0 +1,4 @@
+{
+  "name": "Agent 总控台",
+  "description": "统一侧边栏总控台与输入区引擎切换器，管理本机外部 Agent、自定义 CLI、编排 Worker、任务 DAG 与远程节点。"
+}

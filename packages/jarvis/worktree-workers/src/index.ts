@@ -17,12 +17,29 @@ import type {} from '@deepseek-ai/dsh-working-directory'
 import { defineTool, ToolContextUnavailableError } from '@deepseek-ai/dsh-tools'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import Schema from '@deepseek-ai/schemastery'
+import {
+  cleanupWorktree,
+  listWorktrees,
+  mergeWorktreeBranch,
+  runWorktreeSetup,
+} from './lifecycle.ts'
 import { workerPrompt } from './prompt.ts'
+
+export {
+  cleanupWorktree,
+  listWorktrees,
+  mergeWorktreeBranch,
+  runWorktreeSetup,
+  type CleanupWorktreeResult,
+  type MergeWorktreeResult,
+  type SetupResult,
+  type WorktreeEntry,
+} from './lifecycle.ts'
 
 /** Cordis plugin name. */
 export const name = 'worktree-workers'
 /** Services the tool and the first-step worktree creation use. */
-export const inject = ['tools', 'subagents', 'worktrees']
+export const inject = ['tools', 'subagents', 'worktrees', 'workingDirectory']
 
 /** Delegation settings. */
 export interface Config {
@@ -32,6 +49,10 @@ export interface Config {
   toolName: string
   /** Prefix of a generated worktree and branch name. */
   branchPrefix: string
+  /** Optional shell command executed inside each newly created worktree before the worker's first step (e.g. dependency setup). */
+  setupCommand: string
+  /** Timeout in milliseconds for the optional worktree setup command. */
+  setupTimeoutMs: number
 }
 
 /** Validation of {@link Config}; every field has a default. */
@@ -39,6 +60,8 @@ export const Config: Schema<Config> = Schema.object({
   provider: Schema.string().default('spawn'),
   toolName: Schema.string().default('delegate_in_worktree'),
   branchPrefix: Schema.string().default('worker-'),
+  setupCommand: Schema.string().default(''),
+  setupTimeoutMs: Schema.number().default(120_000),
 })
 
 /** A started worker that ended before its first step, so it has no worktree and did no work. */
@@ -91,6 +114,9 @@ export function apply(ctx: Context, config: Config): void {
     let worktree: CreatedWorktree
     try {
       worktree = await ctx.worktrees.create(agent, { name: worker.branch }, signal)
+      if (config.setupCommand.trim().length > 0) {
+        await runWorktreeSetup(worktree.path, config.setupCommand, config.setupTimeoutMs, signal)
+      }
     } catch (error) {
       worker.settle({ kind: 'failed', error })
       // Ending the worker's turn keeps it out of the delegating agent's checkout.
@@ -167,5 +193,121 @@ export function apply(ctx: Context, config: Config): void {
       }
     },
     presentCall: args => ({ card: 'generic', title: config.toolName, rawInput: args }),
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'list_worktree_workers',
+    description: 'List Git worktrees in the current repository, including each worker branch, path, HEAD commit, and dirty status.',
+    parameters: {},
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          worktrees: {
+            type: 'array',
+            required: true,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                path: { type: 'string', required: true },
+                branch: { type: 'string' },
+                head: { type: 'string', required: true },
+                dirty: { type: 'boolean', required: true },
+                isMain: { type: 'boolean', required: true },
+              },
+            },
+          },
+        },
+      },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+    },
+    isConcurrencySafe: () => true,
+    async execute(_args, exec) {
+      const parent = exec.agent
+      if (parent === undefined) throw new ToolContextUnavailableError('list_worktree_workers requires a calling agent')
+      const cwd = await ctx.workingDirectory.ensure(parent, exec.signal)
+      const worktrees = await listWorktrees(cwd, exec.signal)
+      return { worktrees: [...worktrees] }
+    },
+    presentCall: args => ({ card: 'generic', title: 'list_worktree_workers', rawInput: args }),
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'merge_worktree_worker',
+    description: 'Merge a finished worker worktree branch into the current HEAD. Automatically aborts and reports conflicting files if a merge conflict occurs.',
+    parameters: {
+      branch: { type: 'string', description: 'The worker branch name to merge into current HEAD.', required: true },
+      squash: { type: 'boolean', description: 'When true, squash-merge all worker commits into one commit on current HEAD.' },
+      message: { type: 'string', description: 'Optional commit message for the merge or squash commit.' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          merged: { type: 'boolean', required: true },
+          branch: { type: 'string', required: true },
+          commit: { type: 'string' },
+          conflicts: { type: 'array', required: true, items: { type: 'string' } },
+          message: { type: 'string', required: true },
+        },
+      },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+    },
+    isConcurrencySafe: () => false,
+    async execute(args: { branch: string; squash?: boolean; message?: string }, exec) {
+      const parent = exec.agent
+      if (parent === undefined) throw new ToolContextUnavailableError('merge_worktree_worker requires a calling agent')
+      const cwd = await ctx.workingDirectory.ensure(parent, exec.signal)
+      const res = await mergeWorktreeBranch(cwd, args.branch, {
+        ...args.squash === undefined ? {} : { squash: args.squash },
+        ...args.message === undefined ? {} : { message: args.message },
+      }, exec.signal)
+      return {
+        merged: res.merged,
+        branch: res.branch,
+        ...res.commit === undefined ? {} : { commit: res.commit },
+        conflicts: [...res.conflicts],
+        message: res.message,
+      }
+    },
+    presentCall: args => ({ card: 'generic', title: 'merge_worktree_worker', rawInput: args }),
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'cleanup_worktree_worker',
+    description: 'Remove a worker Git worktree checkout, prune stale worktree metadata, and optionally delete its branch.',
+    parameters: {
+      target: { type: 'string', description: 'Worker branch name, worktree name, or absolute worktree path to remove.', required: true },
+      deleteBranch: { type: 'boolean', description: 'Delete the worker branch after removing the worktree (default true).' },
+      force: { type: 'boolean', description: 'Force removal even when the worktree has uncommitted changes or unmerged commits (default false).' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          removed: { type: 'boolean', required: true },
+          path: { type: 'string', required: true },
+          branch: { type: 'string' },
+          branchDeleted: { type: 'boolean', required: true },
+          message: { type: 'string', required: true },
+        },
+      },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+    },
+    isConcurrencySafe: () => false,
+    async execute(args: { target: string; deleteBranch?: boolean; force?: boolean }, exec) {
+      const parent = exec.agent
+      if (parent === undefined) throw new ToolContextUnavailableError('cleanup_worktree_worker requires a calling agent')
+      const cwd = await ctx.workingDirectory.ensure(parent, exec.signal)
+      return await cleanupWorktree(cwd, args.target, {
+        ...args.deleteBranch === undefined ? {} : { deleteBranch: args.deleteBranch },
+        ...args.force === undefined ? {} : { force: args.force },
+      }, exec.signal)
+    },
+    presentCall: args => ({ card: 'generic', title: 'cleanup_worktree_worker', rawInput: args }),
   }))
 }

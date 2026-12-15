@@ -1,0 +1,244 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px;
+}
+
+.content {
+  max-width: 900px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.loading {
+  padding: 32px;
+  text-align: center;
+  opacity: 0.7;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.header h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+.card {
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.2));
+  background: var(--bg-secondary, rgba(128, 128, 128, 0.04));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.card h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.card h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.hint,
+.empty {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.categoryGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.itemRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.16));
+  background: var(--bg-primary, transparent);
+}
+
+.itemMain {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.itemRight {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.meta,
+.path {
+  font-size: 12px;
+  opacity: 0.7;
+  word-break: break-all;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.badgeOk {
+  background: rgba(34, 197, 94, 0.16);
+  color: #16a34a;
+}
+
+.badgeWarn {
+  background: rgba(245, 158, 11, 0.18);
+  color: #d97706;
+}
+
+.badgeInfo {
+  background: rgba(59, 130, 246, 0.16);
+  color: #2563eb;
+}
+
+.badgeMuted {
+  background: rgba(128, 128, 128, 0.15);
+}
+
+.questionCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.06);
+}
+
+.rowHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.questionText {
+  margin: 0;
+  font-size: 13px;
+}
+
+.actions,
+.replyRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.form {
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border-subtle, rgba(128, 128, 128, 0.2));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.input,
+.select {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.25));
+  background: var(--bg-primary, transparent);
+  color: inherit;
+  font-size: 13px;
+  flex: 1;
+}
+
+.button,
+.buttonPrimary,
+.buttonDanger {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.25));
+  background: transparent;
+  color: inherit;
+}
+
+.buttonPrimary {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+  align-self: flex-start;
+}
+
+.buttonDanger {
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #dc2626;
+}
+
+.errorBanner {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.12);
+  color: #dc2626;
+  font-size: 13px;
+}

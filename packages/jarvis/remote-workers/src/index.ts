@@ -19,11 +19,21 @@ import { sessionTaskHost } from './session-host.ts'
 import type {
   Config, CoordinatorId, MachineCheck, MachineId, MachineView, PairingCode, RemoteWorkersView, WorkerView,
 } from './types.ts'
+import { WorkerTasksV2 } from './v2-tasks.ts'
+import {
+  v2AgentsReply, v2StartedReply, v2TaskSnapshot, v2TasksListReply,
+  type V2RemoteAgent, type V2SendRequest, type V2StartRequest, type V2StartedReply, type V2TaskSnapshot, type V2WaitRequest,
+} from './v2-wire.ts'
 import { WorkerSide } from './worker.ts'
 import { WorkerTasks } from './worker-tasks.ts'
 
 export type * from './types.ts'
 export type { PairingOffer } from './pairing.ts'
+export { collectArtifactsManifest, V2_TASKS_KEY, WorkerTasksV2 } from './v2-tasks.ts'
+export type {
+  V2AgentsReply, V2ArtifactEntry, V2RemoteAgent, V2SendRequest, V2StartRequest,
+  V2StartedReply, V2TaskSnapshot, V2TaskStatus, V2TasksListReply, V2WaitRequest, V2WorkspaceTarget,
+} from './v2-wire.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -60,6 +70,7 @@ export class RemoteWorkersService extends TypertRemoteService {
 
   private readonly workerSide: WorkerSide
   private readonly senderSide: SenderSide
+  private readonly v2Tasks: WorkerTasksV2
   private closed = false
   /** Wakes each `watch` stream when the plugin stops. */
   private readonly followers = new Set<() => void>()
@@ -87,7 +98,9 @@ export class RemoteWorkersService extends TypertRemoteService {
     const silenceMs = pollWaitMs + resolved.requestTimeoutMs
     const models = new BorrowedModels({ routePrefix: `${provider}:`, pickupMs: silenceMs, idleMs: silenceMs, maxWaitMs: pollWaitMs })
     ctx.inject(['llm'], (sub) => { sub.effect(() => models.attach(sub.llm), 'remote-workers: borrowed models') })
-    const tasks = new WorkerTasks(sessionTaskHost(ctx), pollWaitMs, models)
+    const hostRef = sessionTaskHost(ctx)
+    this.v2Tasks = new WorkerTasksV2(ctx, hostRef, pollWaitMs)
+    const tasks = new WorkerTasks(hostRef, pollWaitMs, models, this.v2Tasks)
     this.workerSide = new WorkerSide(ctx, { port, host, name, pairingTtlMs, maxModelBytes, ...limits }, tasks)
     this.senderSide = new SenderSide(ctx, { name, ...limits })
     registerDispatch(ctx, this.senderSide, {
@@ -101,8 +114,10 @@ export class RemoteWorkersService extends TypertRemoteService {
     this.ctx.effect(() => () => {
       this.closed = true
       for (const follower of this.followers) follower()
+      this.v2Tasks.disposeAll()
       return this.workerSide.close()
     }, 'remote-workers: listener')
+    await this.v2Tasks.load()
     await this.workerSide.load()
   }
 
@@ -253,6 +268,73 @@ export class RemoteWorkersService extends TypertRemoteService {
     signal.throwIfAborted()
     this.ownerOnly()
     await this.senderSide.remove(id, signal)
+  }
+
+  /**
+   * Protocol v2: list native external agents installed on a paired remote computer.
+   */
+  async listRemoteAgents(id: MachineId, signal: AbortSignal): Promise<V2RemoteAgent[]> {
+    const res = await this.senderSide.request(id, '/v2/agents', {}, signal)
+    if (res.kind !== 'ok') throw new RemoteError('urjarvisRemoteWorkers/unreachable', res.kind === 'failed' ? res.message : res.reason, {})
+    const parsed = v2AgentsReply.safeParse(res.result)
+    if (!parsed.success) throw new RemoteError('urjarvisRemoteWorkers/unreachable', 'Remote computer returned malformed v2 agent list', {})
+    return parsed.data.agents
+  }
+
+  /**
+   * Protocol v2: start a remote task directly on a native external agent installed on the paired computer
+   * (no borrowed model required), supporting both Git repositories and plain non-Git directories.
+   */
+  async startRemoteV2Task(id: MachineId, request: V2StartRequest, signal: AbortSignal): Promise<V2StartedReply> {
+    const res = await this.senderSide.request(id, '/v2/tasks/start', request, signal)
+    if (res.kind !== 'ok') throw new RemoteError('urjarvisRemoteWorkers/unreachable', res.kind === 'failed' ? res.message : res.reason, {})
+    const parsed = v2StartedReply.safeParse(res.result)
+    if (!parsed.success) throw new RemoteError('urjarvisRemoteWorkers/unreachable', 'Remote computer returned malformed v2 task start reply', {})
+    return parsed.data
+  }
+
+  /**
+   * Protocol v2: send a follow-up prompt to an existing remote v2 task (resuming its native session).
+   */
+  async sendRemoteV2Task(id: MachineId, request: V2SendRequest, signal: AbortSignal): Promise<V2StartedReply> {
+    const res = await this.senderSide.request(id, '/v2/tasks/send', request, signal)
+    if (res.kind !== 'ok') throw new RemoteError('urjarvisRemoteWorkers/unreachable', res.kind === 'failed' ? res.message : res.reason, {})
+    const parsed = v2StartedReply.safeParse(res.result)
+    if (!parsed.success) throw new RemoteError('urjarvisRemoteWorkers/unreachable', 'Remote computer returned malformed v2 task send reply', {})
+    return parsed.data
+  }
+
+  /**
+   * Protocol v2: wait for a remote v2 task to finish and collect its answer and SHA-256 artifact manifest.
+   */
+  async waitRemoteV2Task(id: MachineId, request: V2WaitRequest, signal: AbortSignal): Promise<V2TaskSnapshot> {
+    const res = await this.senderSide.request(id, '/v2/tasks/wait', request, signal, { timeoutMs: request.waitMs + 30_000 })
+    if (res.kind !== 'ok') throw new RemoteError('urjarvisRemoteWorkers/unreachable', res.kind === 'failed' ? res.message : res.reason, {})
+    const parsed = v2TaskSnapshot.safeParse(res.result)
+    if (!parsed.success) throw new RemoteError('urjarvisRemoteWorkers/unreachable', 'Remote computer returned malformed v2 task snapshot', {})
+    return parsed.data
+  }
+
+  /**
+   * Protocol v2: cancel a running remote v2 task.
+   */
+  async cancelRemoteV2Task(id: MachineId, taskId: string, signal: AbortSignal): Promise<V2TaskSnapshot> {
+    const res = await this.senderSide.request(id, '/v2/tasks/cancel', { taskId }, signal)
+    if (res.kind !== 'ok') throw new RemoteError('urjarvisRemoteWorkers/unreachable', res.kind === 'failed' ? res.message : res.reason, {})
+    const parsed = v2TaskSnapshot.safeParse(res.result)
+    if (!parsed.success) throw new RemoteError('urjarvisRemoteWorkers/unreachable', 'Remote computer returned malformed v2 cancel snapshot', {})
+    return parsed.data
+  }
+
+  /**
+   * Protocol v2: list persisted remote v2 tasks (including tasks recovered after a host restart).
+   */
+  async listRemoteV2Tasks(id: MachineId, signal: AbortSignal): Promise<V2TaskSnapshot[]> {
+    const res = await this.senderSide.request(id, '/v2/tasks/list', {}, signal)
+    if (res.kind !== 'ok') throw new RemoteError('urjarvisRemoteWorkers/unreachable', res.kind === 'failed' ? res.message : res.reason, {})
+    const parsed = v2TasksListReply.safeParse(res.result)
+    if (!parsed.success) throw new RemoteError('urjarvisRemoteWorkers/unreachable', 'Remote computer returned malformed v2 task list', {})
+    return parsed.data.tasks
   }
 
   private ownerOnly(): void {

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Orquestador local multiagente",
+    "description": "Ofrece un servidor MCP local y un puente CLI para que los coordinadores inicien, reanuden y sincronicen agentes trabajadores en paralelo."
+  }
+}

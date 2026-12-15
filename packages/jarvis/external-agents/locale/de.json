@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Lokale externe Agenten",
+    "description": "Erkennt lokal installierte Coding- und Office-CLI-Agenten und führt sie ohne Cloud-Anmeldung oder API-Schlüssel aus."
+  }
+}

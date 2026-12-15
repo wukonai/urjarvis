@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Agentes externos locales",
+    "description": "Detecta agentes CLI locales de programación y oficina y los ejecuta directamente sin iniciar sesión en la nube ni usar claves API."
+  }
+}

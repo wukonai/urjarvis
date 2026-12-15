@@ -35,6 +35,9 @@ The `jarvis/` group holds the open-source MIT packages of URJARVIS (贾维斯). 
 | [`task-intake/`](task-intake/README.md) | Tasks page: start a Session from a GitHub or Linear issue | `ctx.urjarvisTaskIntake` |
 | [`design-mode/`](design-mode/README.md) | Pick an element on a previewed web page and quote it in the composer | — |
 | [`remote-workers/`](remote-workers/README.md) | Multi-computer dispatch: pair computers and dispatch tasks across macOS, Windows, and Linux | `ctx.urjarvisRemoteWorkers` |
+| [`external-agents/`](external-agents/README.md) | Zero-login local external CLI agent discovery, custom CLI registry, and hybrid OAR/ACP/PTY runtime | `ctx.urjarvisExternalAgents` |
+| [`orchestrator-mcp/`](orchestrator-mcp/README.md) | Local HTTP MCP orchestrator, CLI bridge, resumable multi-agent workers, and shared task DAG board | `ctx.urjarvisOrchestrator` |
+| [`agent-console/`](agent-console/README.md) | Unified Agent Console sidebar panel and composer engine switcher for local/remote multi-agent orchestration | `ctx.urjarvisAgentConsole` |
 
 -----
 

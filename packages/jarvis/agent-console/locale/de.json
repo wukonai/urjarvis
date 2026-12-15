@@ -1,0 +1,4 @@
+{
+  "name": "Agent-Konsole",
+  "description": "Einheitliches Seitenleisten-Panel und Engine-Umschalter für lokale externe Agents, eigene CLIs, Worker, Task-DAGs und gekoppelte Computer."
+}

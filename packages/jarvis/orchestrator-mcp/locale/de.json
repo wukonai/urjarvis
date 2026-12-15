@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Lokaler Multi-Agenten-Orchestrator",
+    "description": "Stellt einen lokalen Loopback-MCP-Server und eine CLI-Brücke bereit, damit Koordinatoren parallele Worker-Agenten starten, fortsetzen und abstimmen können."
+  }
+}

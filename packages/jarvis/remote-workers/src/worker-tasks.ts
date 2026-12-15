@@ -15,6 +15,7 @@ import type { Project, TaskHost } from './session-host.ts'
 import { cancelRequest, sendRequest, startRequest, waitRequest } from './task-wire.ts'
 import type { StartedReply, WaitReply } from './task-wire.ts'
 import type { CoordinatorId } from './types.ts'
+import type { WorkerTasksV2 } from './v2-tasks.ts'
 import { WireError } from './wire.ts'
 
 /** A running or ended task. */
@@ -64,7 +65,12 @@ export class WorkerTasks {
    * @param maxWaitMs - longest wait one request may hold.
    * @param models - the models paired computers lend.
    */
-  constructor(private readonly host: TaskHost, private readonly maxWaitMs: number, private readonly models: BorrowedModels) {}
+  constructor(
+    private readonly host: TaskHost,
+    private readonly maxWaitMs: number,
+    private readonly models: BorrowedModels,
+    private readonly v2?: WorkerTasksV2,
+  ) {}
 
   /**
    * Forget an unpaired computer's models; its tasks' Sessions stay.
@@ -92,7 +98,11 @@ export class WorkerTasks {
         this.host.cancel(task.sessionId)
         return Promise.resolve({})
       }
-      default: return this.models.handle(path, requester, body, signal)
+      default: {
+        const v2Reply = this.v2?.handle(path, requester, body, signal)
+        if (v2Reply !== undefined) return v2Reply
+        return this.models.handle(path, requester, body, signal)
+      }
     }
   }
 

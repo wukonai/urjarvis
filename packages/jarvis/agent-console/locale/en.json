@@ -1,0 +1,4 @@
+{
+  "name": "Agent Console",
+  "description": "Unified sidebar panel and composer engine switcher for local external agents, custom CLIs, orchestrated workers, task DAGs, and paired remote computers."
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Local multi-agent orchestrator",
+    "description": "Serves a local loopback MCP server and CLI bridge so external or built-in coordinators can spawn, resume, and synchronize parallel worker agents."
+  }
+}

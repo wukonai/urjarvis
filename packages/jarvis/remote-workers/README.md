@@ -21,6 +21,7 @@ This plugin implements peer-to-peer multi-computer task dispatch (多电脑派�
 - [Send a task](#send-a-task)
 - [Run tasks](#run-tasks)
 - [Borrow the sender's model](#borrow-the-senders-model)
+- [Protocol v2: Remote Native External Agents & Non-Git Directories](#protocol-v2)
 - [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 - [Dev Note](#dev-note)
@@ -105,6 +106,17 @@ A task runs on the model of the Session that sent it, with that Session's reason
 Only the sender opens connections, so the worker queues each model request of that route until the sender collects it. While at least one task runs on a worker, the sender keeps one request to `/v1/model/next` waiting there, up to `pollWaitMs`. For each request it collects, it runs the request on the lent model through its own model service, attributing the worker route's earlier answers to its own route so its adapter can read their replay state, and posts the output to `/v1/model/chunks` in numbered batches, one at a time. A quiet request still gets an empty batch every half `pollWaitMs`, and the sender repeats a batch whose reply it lost; the worker ignores a repeated batch. A worker that answers a batch with `stop`, because its request was stopped or ended, makes the sender stop the request. Stopping the task stops its requests on the sender.
 
 A request fails with code `TRANSPORT` when the sender does not collect it, or goes silent during it, for `pollWaitMs` plus `requestTimeoutMs`, and when the sender is unpaired meanwhile; the worker's model retry policy then applies, and retries happen only on the worker. A failure of the sender's model reaches the worker as that model's failure. The sender refuses a model it did not lend with code `MODEL_UNSUPPORTED`. The routes declare text input only, so the worker's model service turns images into text placeholders before a request leaves the worker. They declare no system prompt or tool updates, so every request carries the complete tool list.
+
+<a id="protocol-v2"></a>
+### Protocol v2: Remote Native External Agents & Non-Git Directories
+
+In addition to the v1 borrowed-model Git worktree flow, the worker also exposes Protocol v2 endpoints under `/v2/*` (`src/v2-wire.ts`, `src/v2-tasks.ts`) for zero-login remote orchestration:
+
+- **`POST /v2/agents`**: Lists locally detected external agents (`@urjarvis/dsh-external-agents`) on the worker computer (coding CLIs, office agents, and custom CLIs), so the coordinator can dispatch directly to the worker's native agents without borrowing the sender's model.
+- **`POST /v2/tasks/start` & `/v2/tasks/send`**: Starts or resumes a multi-turn task on a remote external agent (`nativeSessionId` preserved across turns). Supports both Git repositories and plain non-Git local directories (`workspace: { kind: 'directory', path }`).
+- **`POST /v2/tasks/wait`, `/v2/tasks/cancel`, `/v2/tasks/list`**: Waits for task completion, cancels a running task, or inspects persisted tasks.
+- **SHA-256 Artifact Manifest**: On completion, the worker scans declared or newly created output paths and returns an `artifacts` manifest containing relative paths, sizes, and SHA-256 digests.
+- **Restart Recovery**: Task snapshots and `nativeSessionId` mappings are persisted in `ctx.credentials` (`v2-tasks`), so tasks survive host restarts and can still be queried or resumed.
 
 <a id="model-experience"></a>
 ## Model Experience

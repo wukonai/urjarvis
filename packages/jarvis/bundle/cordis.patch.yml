@@ -135,3 +135,16 @@
     # tasks from paired computers stays off until the user turns it on; only then does it listen, on port 47615.
     - id: remote-workers
       name: '@urjarvis/dsh-remote-workers'
+    # External agents (packages/jarvis/external-agents): discovers local coding & office CLI agents
+    # (Claude Code, Codex, Gemini, WorkBuddy, Qwen Office, Doubao Office, custom CLIs) and routes
+    # zero-login coordinator sessions and subagent runs through OAR / ACP / stream-json / PTY.
+    - id: external-agents
+      name: '@urjarvis/dsh-external-agents'
+    # Orchestrator MCP (packages/jarvis/orchestrator-mcp): local loopback HTTP MCP server, CLI bridge,
+    # resumable multi-agent worker manager, event-driven wake-up, and shared task DAG board.
+    - id: orchestrator-mcp
+      name: '@urjarvis/dsh-orchestrator-mcp'
+    # Agent Console (packages/jarvis/agent-console): unified sidebar panel and composer engine switcher
+    # for local external agents, custom CLIs, orchestrated workers, task DAGs, and paired remote computers.
+    - id: agent-console
+      name: '@urjarvis/dsh-agent-console'

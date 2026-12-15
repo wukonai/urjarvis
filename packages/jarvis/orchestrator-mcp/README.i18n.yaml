@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/jarvis/orchestrator-mcp/README.md
+/:
+  en: 9b900ff77876a41d
+  zh: 0f9d13606b358597
+/urjarvis-dsh-orchestrator-mcp:
+  en: c2dbde4a55c41f30
+  zh: b8489cff6623ff05
+/urjarvis-dsh-orchestrator-mcp/summary:
+  en: cbcef8706e9f74a6
+  zh: ee7be795505aea02
+/urjarvis-dsh-orchestrator-mcp/configuration:
+  en: 0e6e095500895d34
+  zh: 3d9730183242df93

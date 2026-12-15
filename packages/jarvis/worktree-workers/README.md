@@ -30,6 +30,14 @@ The plugin injects `tools`, `subagents` and `worktrees`. The `worktrees` service
 | `provider` | `spawn` | Subagent provider that runs each worker. It must run local children, because the worktree is entered at the child's first step. |
 | `toolName` | `delegate_in_worktree` | Model-facing tool name. |
 | `branchPrefix` | `worker-` | Prefix of a generated branch name: `worker-` followed by the first eight characters of the worker's Session id, a hyphen, and four random hex digits. |
+| `setupCommand` | `""` | Optional shell command executed inside each newly created worktree before the worker's first step (e.g., installing dependencies or running repo bootstrap). |
+| `setupTimeoutMs` | `120000` | Timeout in milliseconds for `setupCommand`. |
+
+In addition to `delegate_in_worktree`, the plugin registers three lifecycle tools:
+
+- **`list_worktree_workers`**: Lists active Git worktrees in the repository with branch, path, HEAD commit, and dirty status.
+- **`merge_worktree_worker`**: Safely merges a finished worker branch into current HEAD (supports `squash` and custom commit `message`). Automatically aborts and reports conflicting files if a merge conflict occurs.
+- **`cleanup_worktree_worker`**: Removes a worker worktree checkout, prunes stale Git worktree metadata, and optionally deletes the merged branch.
 
 A call runs in this order:
 
@@ -91,8 +99,6 @@ The worker's conversation is independent of the delegating agent's and starts it
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Restart before the first step.** The plugin keeps started workers that have not taken their first step in memory. A worker resumed after a restart in that interval runs in the delegating agent's folder without a worktree.
-- **No worker list, merge, or cleanup tools.** The delegating agent lists workers with the subagent tools and merges branches and removes worktrees with Git.
-- **No setup scripts.** A new worktree has only committed files; dependencies such as `node_modules` are not installed in it.
 - **Generic tool card.** The client shows the call as a generic tool card with its raw arguments.
 - **Local workers only.** Workers run on this computer; use `@urjarvis/dsh-remote-workers` (`dispatch_to_computer`) to run workers on paired remote computers.
 

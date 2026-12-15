@@ -1,0 +1,4 @@
+{
+  "name": "Consola de Agentes",
+  "description": "Panel lateral unificado y selector de motor para agentes externos locales, CLIs personalizados, workers, DAG de tareas y equipos remotos."
+}

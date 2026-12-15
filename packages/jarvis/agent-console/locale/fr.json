@@ -1,0 +1,4 @@
+{
+  "name": "Console Agent",
+  "description": "Panneau latéral unifié et sélecteur de moteur pour les agents externes locaux, CLI personnalisés, workers, DAG de tâches et ordinateurs distants."
+}

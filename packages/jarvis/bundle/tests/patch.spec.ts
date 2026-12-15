@@ -96,6 +96,9 @@ describe('@urjarvis/dsh-jarvis-bundle', () => {
       ['genoffice', '@urjarvis/dsh-genoffice'],
       ['design-mode', '@urjarvis/dsh-design-mode'],
       ['remote-workers', '@urjarvis/dsh-remote-workers'],
+      ['external-agents', '@urjarvis/dsh-external-agents'],
+      ['orchestrator-mcp', '@urjarvis/dsh-orchestrator-mcp'],
+      ['agent-console', '@urjarvis/dsh-agent-console'],
     ]) {
       expect(row(rows, id!).name, id).toBe(packageName)
       expect(row(rows, id!).disabled, id).not.toBe(true)

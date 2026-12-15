@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Orchestrateur multi-agents local",
+    "description": "Fournit un serveur MCP local et un pont CLI permettant aux coordinateurs de lancer, reprendre et synchroniser des agents parallèles."
+  }
+}

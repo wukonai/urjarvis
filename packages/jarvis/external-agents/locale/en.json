@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Local external agents",
+    "description": "Discovers installed local coding and office CLI agents and runs them directly without cloud sign-in or API keys."
+  }
+}

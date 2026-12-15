@@ -30,6 +30,14 @@ kind: "package-reference"
 | `provider` | `spawn` | 运行每个 worker 的 subagent 提供方。它必须运行本地子进程，因为 worktree 在子 agent 的第一步进入。 |
 | `toolName` | `delegate_in_worktree` | 面向模型的工具名称。 |
 | `branchPrefix` | `worker-` | 生成分支名的前缀：`worker-` 后接 worker 的 Session id 前八个字符、一个连字符和四个随机十六进制数字。 |
+| `setupCommand` | `""` | 可选：在每个新建 worktree 中、worker 首步执行前运行的初始化命令（例如安装依赖或环境引导脚本）。 |
+| `setupTimeoutMs` | `120000` | `setupCommand` 的执行超时时间（毫秒）。 |
+
+除 `delegate_in_worktree` 外，本插件还注册了三个生命周期工具：
+
+- **`list_worktree_workers`**：列出当前仓库中的 Git worktree，包括分支名、路径、HEAD 提交与脏状态。
+- **`merge_worktree_worker`**：将已完成的 worker 分支安全合并回当前 HEAD（支持 `squash` 与自定义提交说明）；发生合并冲突时自动回滚并报告冲突文件列表。
+- **`cleanup_worktree_worker`**：移除 worker worktree 检出目录、清理过期元数据，并可选删除已合并分支。
 
 一次调用按以下顺序运行：
 
@@ -91,8 +99,6 @@ worker 的会话独立于委派 agent 的会话，并开始自己的前缀。
 <a id="known-limitations-and-deferred-work"></a>
 
 - **第一步之前重启。** 本插件把已启动但尚未执行第一步的 worker 保存在内存中。在此期间重启后恢复的 worker 会在委派 agent 的文件夹中运行，没有 worktree。
-- **没有 worker 列表、合并或清理工具。** 委派 agent 用 subagent 工具列出 worker，用 Git 合并分支并移除 worktree。
-- **没有初始化脚本。** 新 worktree 只有已提交的文件；`node_modules` 等依赖不会安装在其中。
 - **通用工具卡片。** 客户端以通用工具卡片显示该调用及其原始参数。
 - **仅限本地 worker。** worker 在本机运行；要在已配对的其他计算机上运行 worker，请使用 `@urjarvis/dsh-remote-workers`（`dispatch_to_computer`）。
 

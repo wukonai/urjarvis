@@ -1,7 +1,7 @@
 /** `delegate_in_worktree` through a real Loader composition: the spawn backend, the worktree service, and a scripted model. */
 
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import { execFile } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -19,8 +19,10 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import LlmRuntime, { type ToolCallId } from '@deepseek-ai/dsh-llm'
 import LocalSandbox from '@deepseek-ai/dsh-sandbox-local'
 import SandboxPolicyService from '@deepseek-ai/dsh-sandbox-policy'
-import SessionStore, { type SessionId } from '@deepseek-ai/dsh-session'
+import type { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SubagentRuntime, { type SubagentRunEndInfo } from '@deepseek-ai/dsh-subagent'
 import * as Spawn from '@deepseek-ai/dsh-subagent-spawn-in-process'
@@ -46,14 +48,15 @@ afterEach(async () => {
 
 const MODULES = new Map<string, unknown>([
   ['@deepseek-ai/dsh-agent', AgentRegistry],
-  ['@deepseek-ai/dsh-session', SessionStore],
+  ['@deepseek-ai/dsh-session-store', SessionStore],
+  ['@deepseek-ai/dsh-session-data-persisted', PersistedSessionDataService],
   // Continuable children need a persistence backend.
   ['@deepseek-ai/dsh-session-persistence-jsonl', JsonlSessionPersistence],
   ['@deepseek-ai/dsh-session-projection', SessionProjectionRegistry],
   ['@deepseek-ai/dsh-system-prompt', SystemPrompt],
   ['@deepseek-ai/dsh-llm', LlmRuntime],
   ['@deepseek-ai/dsh-tools', ToolRuntime],
-  ['@deepseek-ai/dsh-tool-executor-native', NativeToolExecutor],
+  ['@deepseek-ai/dsh-tool-registry-native', NativeToolRegistry],
   ['@deepseek-ai/dsh-fs-local', LocalFileSystem],
   ['@deepseek-ai/dsh-subprocess-local', LocalSubprocessRuntime],
   ['@deepseek-ai/dsh-sandbox-local', LocalSandbox],
@@ -265,7 +268,7 @@ describe('delegate_in_worktree through real Loader composition', () => {
 
     const entry = [...ctx.loader.entries()].find(candidate => candidate.options.name === 'cordis:@urjarvis/dsh-worktree-workers')
     await entry!.fiber!.dispose()
-    expect(ctx.tools.schemas().some(tool => tool.name === 'delegate_in_worktree')).toBe(false)
+    expect(ctx.tools.get('delegate_in_worktree')).toBeUndefined()
   })
 
   it('runs setupCommand inside new worktrees and completes list -> merge -> cleanup lifecycle', async () => {

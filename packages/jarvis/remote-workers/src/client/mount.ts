@@ -25,7 +25,7 @@ import { RemoteWorkersSection, type RemoteWorkersSectionInjected } from './Remot
 import { SectionIcon } from './SectionIcon.tsx'
 import { RemoteWorkersStore, remoteWorkersOperations } from './store.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The Multi-computer dispatch panel, composer button, and Settings page. */
     'urjarvis.remoteWorkers': RemoteWorkersKey

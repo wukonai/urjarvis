@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { MessageId } from '@deepseek-ai/dsh-llm/types'
-import { Session, SessionId, SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
+import { buildSessionHeader, SessionId, SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
 import type { SessionEvent, TurnEndReason } from '@deepseek-ai/dsh-session'
 import { formatNote, formatNotes, NOTE_RECORD, reviewNotesProjection } from '../src/notes.ts'
 import type { ReviewNotesState } from '../src/notes.ts'
@@ -36,7 +36,7 @@ const save = (id: ReviewNoteId, body = `note ${id}`): SessionEvent =>
   record({ action: 'save', note: { id, path: 'src/app.ts', startLine: 2, endLine: 3, body } })
 
 function fold(events: readonly SessionEvent[], from?: ReviewNotesState): ReviewNotesState {
-  let state = from ?? reviewNotesProjection.init(Session.create(SessionId('notes')).header, SessionLogOffset(0))
+  let state = from ?? reviewNotesProjection.init(buildSessionHeader(SessionId('notes')), SessionLogOffset(0))
   for (const event of events) state = reviewNotesProjection.apply(state, event)
   return state
 }

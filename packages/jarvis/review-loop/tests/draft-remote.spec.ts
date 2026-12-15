@@ -13,11 +13,11 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { ModelSelection } from '@deepseek-ai/dsh-agent'
 import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type { StreamChunk } from '@deepseek-ai/dsh-llm'
-import { pluginRecordOf } from '@deepseek-ai/dsh-session'
+import { pluginRecordOf } from '@deepseek-ai/dsh-session-store'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import { FakeProvider } from '../../../experimental/forge/tests/fake-provider.ts'
 import type { DraftRequestRecord } from '../src/index.ts'
-import { compose, draftAgent, SCRIPTED, ScriptedModel, textReply } from './composition.ts'
+import { compose, createTestSession, draftAgent, SCRIPTED, ScriptedModel, textReply } from './composition.ts'
 import type { ScriptedReply } from './composition.ts'
 
 const execute = promisify(execFile)
@@ -90,7 +90,7 @@ async function bench(config: readonly string[] = [], options: { readonly remote?
   }
   const model = new ScriptedModel()
   const ctx = context = await compose({ root, providers: [new FakeProvider('github', ['github.test'])], model, config })
-  const session = ctx.sessions.create(undefined, { meta: { cwd: repo } })
+  const session = await createTestSession(ctx, repo)
   const records: DraftRequestRecord[] = []
   ctx.on('session/event', (target: Session, event: SessionEvent) => {
     const record = pluginRecordOf(event)
@@ -370,13 +370,13 @@ describe('draft requests', () => {
     const { ctx, session } = state
     expect(await failure(ctx.urjarvisReviewLoop.commitDraft(session, signal())))
       .toEqual(expect.objectContaining({ code: 'urjarvisReviewLoop/no-model', message: 'The Session has no model to draft with' }))
-    expect(await failure(ctx.urjarvisReviewLoop.changeRequestDraft(ctx.sessions.create(), signal())))
+    expect(await failure(ctx.urjarvisReviewLoop.changeRequestDraft(await createTestSession(ctx), signal())))
       .toMatchObject({ code: 'urjarvisReviewLoop/no-model' })
   })
 
   it('passes on the forge panel\'s failure for a Session outside a checkout', async () => {
     const { ctx, model, repo } = await bench()
-    const outside = ctx.sessions.create(undefined, { meta: { cwd: join(repo, '..') } })
+    const outside = await createTestSession(ctx, join(repo, '..'))
     await draftAgent(ctx, outside, () => SELECTION)
     expect(await failure(ctx.urjarvisReviewLoop.commitDraft(outside, signal()))).toMatchObject({ code: 'forgePanel/not-a-checkout' })
     expect(model.requests).toEqual([])

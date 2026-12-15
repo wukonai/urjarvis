@@ -106,20 +106,24 @@ export function estimateContent(blocks: readonly ContentBlock[]): number {
  * Price the rendered system prompt: the `system/message` surface node's text.
  * Adapters serialize the prompt as a plain string — a system-role message or
  * the request's system field — not as a typed content block, so the price is
- * text density plus role framing with no per-block overhead.
+ * text density plus blank-line separators and role framing with no per-block overhead.
  * @param message - system-role message to price without mutation.
  * @returns heuristic system-prompt tokens; 0 for empty content ("no system prompt").
  */
 export function estimateSystemMessage(message: Message): number {
-  if (message.content.length === 0) return 0
   let nonCjk = 0
   let cjk = 0
+  let hasContent = false
   for (const block of message.content) {
-    const units = countTextUnits(block.type === 'text' ? block.text : JSON.stringify(block))
+    const text = block.type === 'text' ? block.text.trim() : JSON.stringify(block)
+    if (text.length === 0) continue
+    if (hasContent) nonCjk += 2
+    hasContent = true
+    const units = countTextUnits(text)
     nonCjk += units.nonCjk
     cjk += units.cjk
   }
-  return Math.ceil(nonCjk / CHARS_PER_TOKEN + cjk * CJK_TOKENS_PER_CHAR) + ROLE_OVERHEAD
+  return !hasContent ? 0 : Math.ceil(nonCjk / CHARS_PER_TOKEN + cjk * CJK_TOKENS_PER_CHAR) + ROLE_OVERHEAD
 }
 
 /**

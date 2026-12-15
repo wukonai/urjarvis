@@ -4,7 +4,7 @@
  * URL, the selector, the source location, and the selected or visible text. The user's comment is the text they type
  * after the quote.
  */
-import type { QuoteSummary } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { QuoteSummary } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PickedElement } from './payload.ts'
 
 /** Longest inline text kept from page content, as in Orca. */

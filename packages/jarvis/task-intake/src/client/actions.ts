@@ -1,6 +1,6 @@
 /** What the Issues page does outside its view: read GitHub and Linear issues, start a Session on one, and the notices both report. */
 
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-experimental-client-ui-forge/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteFailure, RemoteResult } from '@deepseek-ai/dsh-typert-protocol'

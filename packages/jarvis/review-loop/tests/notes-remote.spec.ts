@@ -12,10 +12,10 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions } from '@deepseek-ai/dsh-llm'
-import { pluginRecordOf } from '@deepseek-ai/dsh-session'
+import { pluginRecordOf } from '@deepseek-ai/dsh-session-store'
 import type { Session, SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import type { ReviewNote, ReviewNoteDraft, ReviewNoteId, ReviewNoteRecord } from '../src/types.ts'
-import { compose, SCRIPTED, ScriptedModel, textReply } from './composition.ts'
+import { compose, createTestSession, SCRIPTED, ScriptedModel, textReply } from './composition.ts'
 import type { ScriptedReply } from './composition.ts'
 
 let context: Context | undefined
@@ -70,7 +70,7 @@ async function failure(operation: Promise<unknown>): Promise<{ code: string; mes
 
 /** The Session's notes as clients see them. */
 function notesOf(ctx: Context, session: Session): readonly ReviewNote[] {
-  return ctx.sessionProjections.snapshot(session, ['urjarvisReviewNotes']).values.urjarvisReviewNotes as readonly ReviewNote[]
+  return ctx.sessionProjections.getProjections(session, ['urjarvisReviewNotes']).values.urjarvisReviewNotes as readonly ReviewNote[]
 }
 
 function statesOf(ctx: Context, session: Session): readonly string[] {
@@ -192,7 +192,7 @@ describe('sendNotes through real Loader composition', () => {
 
   it('refuses to send without an agent and leaves the notes open', async () => {
     const { ctx } = await bench()
-    const session = ctx.sessions.create(undefined, { meta: { cwd: root! } })
+    const session = await createTestSession(ctx, root)
     await ctx.urjarvisReviewLoop.saveNote(session, note('Alone'), signal())
     expect(await failure(ctx.urjarvisReviewLoop.sendNotes(session, null, signal()))).toMatchObject({ code: 'urjarvisReviewLoop/no-agent' })
     expect(statesOf(ctx, session)).toEqual(['Alone:open'])

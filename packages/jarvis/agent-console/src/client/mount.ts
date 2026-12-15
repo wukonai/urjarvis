@@ -25,7 +25,7 @@ import { EngineSwitchButton, type EngineSwitchButtonInjected } from './EngineSwi
 import { de, en, es, fr, ja, NS, pt, ru, zh, type AgentConsoleKey } from './locales.ts'
 import { AgentConsoleStore, agentConsoleOperations } from './store.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Unified Agent Console sidebar panel and composer engine switcher. */
     'urjarvis.agentConsole': AgentConsoleKey

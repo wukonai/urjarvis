@@ -1,7 +1,7 @@
 /** The review loop's card actions: ask the Host for a message, quote it in the Session's input, and report the outcome. */
 
-import type { QuoteSummary } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { HostObservable, Translate } from '@deepseek-ai/dsh-client-ui-slots'
+import type { QuoteSummary } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { HostObservable, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { ReviewLoopMessage } from '../types.ts'

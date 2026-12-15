@@ -2,8 +2,8 @@
  * The root overlay of the account interface: the sign-in, top-up and change-password dialogs while open, and passing
  * notices as toasts.
  */
-import { Toast } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { AccountKey } from './locales.ts'

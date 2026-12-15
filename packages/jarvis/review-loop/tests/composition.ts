@@ -5,16 +5,18 @@
  * drives turns, the tool runtime and the agent loop.
  */
 
+import { randomUUID } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
+import { brandString } from '@deepseek-ai/dsh-brand'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent, ModelSelection } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createInboxStub, createLiveSession, MemorySessionDataService, registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 import ForgePanelController from '@deepseek-ai/dsh-experimental-client-ui-forge'
 import ForgeService from '@deepseek-ai/dsh-experimental-forge'
 import type { ForgeProvider } from '@deepseek-ai/dsh-experimental-forge'
@@ -25,12 +27,12 @@ import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@deepse
 import SandboxProvider from '@deepseek-ai/dsh-sandbox'
 import type { ConfinedArgv } from '@deepseek-ai/dsh-sandbox'
 import SandboxPolicyService from '@deepseek-ai/dsh-sandbox-policy'
-import SessionStore from '@deepseek-ai/dsh-session'
-import type { Session } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import type { Session, SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import WorkingDirectoryService from '@deepseek-ai/dsh-working-directory'
 import ReviewLoopService from '../src/index.ts'
@@ -89,7 +91,7 @@ export class ScriptedModel extends LlmAdapter {
 /** The plugins a spec that drives turns adds: the tool runtime and the agent loop. */
 const TURN_MODULES: readonly (readonly [string, unknown])[] = [
   ['@deepseek-ai/dsh-tools', ToolRuntime],
-  ['@deepseek-ai/dsh-tool-executor-native', NativeToolExecutor],
+  ['@deepseek-ai/dsh-tool-registry-native', NativeToolRegistry],
   ['@deepseek-ai/dsh-agent-loop', AgentLoop],
 ]
 
@@ -115,7 +117,8 @@ export interface CompositionOptions {
 export async function compose(options: CompositionOptions): Promise<Context> {
   const { root, providers, model } = options
   const modules = new Map<string, unknown>([
-    ['@deepseek-ai/dsh-session', SessionStore],
+    ['test:session-data', MemorySessionDataService],
+    ['@deepseek-ai/dsh-session-store', SessionStore],
     ['@deepseek-ai/dsh-agent', AgentRegistry],
     ['@deepseek-ai/dsh-session-projection', SessionProjectionRegistry],
     ['@deepseek-ai/dsh-system-prompt', SystemPrompt],
@@ -181,6 +184,20 @@ export async function draftAgent(ctx: Context, session: Session, selection: () =
     cancel() {},
     whenIdle: () => Promise.resolve(),
   }
-  await ctx.agents.register(agent)
+  await registerTestAgent(ctx, agent)
   return agent
+}
+
+/**
+ * Create a live Session in `ctx.sessions` for review-loop specs.
+ * @param ctx - the composition.
+ * @param cwd - optional working directory metadata.
+ * @param id - explicit Session id; defaults to a fresh UUID.
+ * @returns the live Session.
+ */
+export async function createTestSession(ctx: Context, cwd?: string, id = `rl-${randomUUID()}`): Promise<Session> {
+  return createLiveSession(ctx, {
+    id: brandString<SessionId>(id),
+    ...cwd === undefined ? {} : { meta: { cwd } },
+  })
 }

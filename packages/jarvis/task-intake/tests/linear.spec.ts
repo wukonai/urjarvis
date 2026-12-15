@@ -191,7 +191,7 @@ describe('linearStart', () => {
     await git(checkout, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main')
     await git(checkout, 'branch', 'octo/eng-12-fix-login')
     linear.answer(linearAnswers([node('ENG-12', 'ENG-12: Fix login', { branchName: 'octo/eng-12-fix-login' })]))
-    const target = session(ctx, checkout)
+    const target = await session(ctx, checkout)
 
     expect(await ctx.urjarvisTaskIntake.linearStart(target, 'ENG-12', signal())).toEqual({
       issue: { identifier: 'ENG-12', title: 'ENG-12: Fix login', url: 'https://linear.app/acme/issue/eng-12' },
@@ -211,7 +211,7 @@ describe('linearStart', () => {
   ])('names the branch after the identifier and title, with the prefix, for %s, and renders the configured template', async (_case, branchName) => {
     const { ctx, linear, checkout } = await connected(['branchPrefix: pre/', `linearPromptTemplate: ${JSON.stringify('Do {{identifier}} at {{artifact_url}}')}`])
     linear.answer(linearAnswers([node('ENG-7', 'Tidy the API', { branchName })]))
-    const started = await ctx.urjarvisTaskIntake.linearStart(session(ctx, checkout), 'id-ENG-7', signal())
+    const started = await ctx.urjarvisTaskIntake.linearStart(await session(ctx, checkout), 'id-ENG-7', signal())
     expect(started.branch).toBe('pre/eng-7-tidy-the-api')
     expect(started.base).toBe('refs/heads/main')
     expect(started.prompt).toBe('Do ENG-7 at https://linear.app/acme/issue/eng-7')
@@ -220,33 +220,33 @@ describe('linearStart', () => {
   it('refuses an ID Linear does not know, an empty ID, and a Session without a working directory', async () => {
     const { ctx, linear, checkout } = await connected()
     linear.answer(linearAnswers([]))
-    expect(await failure(ctx.urjarvisTaskIntake.linearStart(session(ctx, checkout, 'a'), 'ENG-404', signal())))
+    expect(await failure(ctx.urjarvisTaskIntake.linearStart(await session(ctx, checkout, 'a'), 'ENG-404', signal())))
       .toMatchObject({ code: 'urjarvisTaskIntake/linear-missing', message: 'Linear has no issue ENG-404' })
     for (const id of [' ', 'x'.repeat(201)]) {
-      expect(await failure(ctx.urjarvisTaskIntake.linearStart(session(ctx, checkout, `b${id.length}`), id, signal())))
+      expect(await failure(ctx.urjarvisTaskIntake.linearStart(await session(ctx, checkout, `b${id.length}`), id, signal())))
         .toMatchObject({ code: 'urjarvisTaskIntake/linear-missing', message: 'The issue ID is empty or too long' })
     }
-    expect(await failure(ctx.urjarvisTaskIntake.linearStart(session(ctx, undefined, 'c'), 'ENG-1', signal())))
+    expect(await failure(ctx.urjarvisTaskIntake.linearStart(await session(ctx, undefined, 'c'), 'ENG-1', signal())))
       .toMatchObject({ code: 'urjarvisTaskIntake/no-checkout' })
   })
 
   it('reports an issue reply it cannot read, a folder that is not a checkout, and every branch name taken', async () => {
     const { ctx, linear, checkout, root: dir } = await connected()
     linear.answer(() => ({ json: { data: { issue: { id: 'x' } } } }))
-    expect(await failure(ctx.urjarvisTaskIntake.linearStart(session(ctx, checkout, 'a'), 'ENG-1', signal())))
+    expect(await failure(ctx.urjarvisTaskIntake.linearStart(await session(ctx, checkout, 'a'), 'ENG-1', signal())))
       .toMatchObject({ code: 'urjarvisTaskIntake/linear-failed', message: 'Linear did not return the issue' })
 
     linear.answer(linearAnswers([node('ENG-1', 'One', { branchName: 'one' })]))
     const plain = join(dir, 'plain')
     await mkdir(plain)
-    expect(await failure(ctx.urjarvisTaskIntake.linearStart(session(ctx, plain, 'b'), 'ENG-1', signal())))
+    expect(await failure(ctx.urjarvisTaskIntake.linearStart(await session(ctx, plain, 'b'), 'ENG-1', signal())))
       .toMatchObject({ code: 'urjarvisTaskIntake/no-repository' })
 
     const head = await git(checkout, 'rev-parse', 'HEAD')
     for (const name of ['one', ...Array.from({ length: 99 }, (_, index) => `one-${index + 2}`)]) {
       await git(checkout, 'update-ref', `refs/remotes/origin/${name}`, head)
     }
-    expect(await failure(ctx.urjarvisTaskIntake.linearStart(session(ctx, checkout, 'c'), 'ENG-1', signal())))
+    expect(await failure(ctx.urjarvisTaskIntake.linearStart(await session(ctx, checkout, 'c'), 'ENG-1', signal())))
       .toMatchObject({ code: 'urjarvisTaskIntake/branch-taken', message: 'Every branch name tried for issue ENG-1 exists already' })
   })
 })

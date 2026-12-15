@@ -6,6 +6,7 @@
  * reply table and logs its calls.
  */
 
+import { randomUUID } from 'node:crypto'
 import { chmod, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -15,6 +16,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
+import { createLiveSession } from '@deepseek-ai/dsh-agent-loop-testkit'
 import ForgePanelController from '@deepseek-ai/dsh-experimental-client-ui-forge'
 import LocalCredentialProvider from '@deepseek-ai/dsh-credentials-local'
 import ForgeService from '@deepseek-ai/dsh-experimental-forge'
@@ -25,8 +27,9 @@ import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import SandboxProvider from '@deepseek-ai/dsh-sandbox'
 import type { ConfinedArgv } from '@deepseek-ai/dsh-sandbox'
 import SandboxPolicyService from '@deepseek-ai/dsh-sandbox-policy'
-import * as SessionStore from '@deepseek-ai/dsh-session'
-import { pluginRecordOf } from '@deepseek-ai/dsh-session'
+import * as SessionStore from '@deepseek-ai/dsh-session-store'
+import { pluginRecordOf } from '@deepseek-ai/dsh-session-store'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import type { Session, SessionId } from '@deepseek-ai/dsh-session'
 import * as JsonlPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
@@ -130,7 +133,8 @@ export async function repository(path: string, remotes: Readonly<Record<string, 
 
 /** The plugins of the composition, by the specifier its cordis.yml names. */
 const MODULES = new Map<string, unknown>([
-  ['@deepseek-ai/dsh-session', SessionStore],
+  ['@deepseek-ai/dsh-session-data-persisted', PersistedSessionDataService],
+  ['@deepseek-ai/dsh-session-store', SessionStore],
   ['@deepseek-ai/dsh-session-persistence-jsonl', JsonlPersistence],
   ['@deepseek-ai/dsh-storage', Storage],
   ['@deepseek-ai/dsh-storage-json', StorageJson],
@@ -225,8 +229,11 @@ export async function failure(operation: Promise<unknown>): Promise<{ code: stri
  * @param id - its ID.
  * @returns the Session.
  */
-export function session(ctx: Context, cwd: string | undefined, id = 'start'): Session {
-  return ctx.sessions.create(brandString<SessionId>(id), cwd === undefined ? {} : { meta: { cwd } })
+export async function session(ctx: Context, cwd: string | undefined, id = `ti-${randomUUID()}`): Promise<Session> {
+  return createLiveSession(ctx, {
+    id: brandString<SessionId>(id),
+    ...cwd === undefined ? {} : { meta: { cwd } },
+  })
 }
 
 /**

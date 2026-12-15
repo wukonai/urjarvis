@@ -5,7 +5,7 @@
  */
 
 import clsx from 'clsx'
-import { useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   IconChevronDownOutlineRegular,
@@ -13,8 +13,8 @@ import {
   Menu,
   type MenuEntry,
   Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { ConsoleAgentView } from '../types.ts'
 import type { NS } from './locales.ts'
@@ -42,8 +42,8 @@ export function EngineSwitchButton({
 }: EngineSwitchButtonProps): ReactNode {
   const [open, setOpen] = useState(false)
   const agents = useAgentConsole(snapshot => snapshot.view?.agents ?? [])
-  const readyAgents = agents.filter(a => a.available)
-  const byId = new Map(readyAgents.map(agent => [`${AGENT_PREFIX}${agent.id}`, agent]))
+  const readyAgents = useMemo(() => agents.filter(a => a.available), [agents])
+  const byId = useMemo(() => new Map(readyAgents.map(agent => [`${AGENT_PREFIX}${agent.id}`, agent])), [readyAgents])
 
   const items: MenuEntry[] = readyAgents.length > 0
     ? [
@@ -66,7 +66,7 @@ export function EngineSwitchButton({
       { id: OPEN_CONSOLE_ID, label: t('switcher.openConsole') },
     ]
 
-  const handleSelect = (id: string): void => {
+  const handleSelect = useCallback((id: string): void => {
     setOpen(false)
     const chosen = byId.get(id)
     if (chosen !== undefined) {
@@ -74,7 +74,11 @@ export function EngineSwitchButton({
       return
     }
     openConsole()
-  }
+  }, [byId, openConsole, selectExternalAgent])
+
+  const handleClose = useCallback((): void => {
+    setOpen(false)
+  }, [])
 
   return (
     <Menu
@@ -84,7 +88,7 @@ export function EngineSwitchButton({
       portal
       items={items}
       onSelect={handleSelect}
-      onClose={() => { setOpen(false) }}
+      onClose={handleClose}
       listClassName={clsx(css.menu)}
       anchor={(
         <Tooltip label={t('switcher.tooltip')} side="top" delayMs={500} disabled={open} portal>

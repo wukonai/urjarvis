@@ -3,7 +3,7 @@
  * reopen or delete them, and the line annotations that show each note of the Session's local changes.
  */
 
-import type { HostObservable, Translate } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ChangesTarget, ForgeAnnotationSource, ForgeLineAnnotation } from '@deepseek-ai/dsh-experimental-client-ui-forge/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteFailure, RemoteResult } from '@deepseek-ai/dsh-typert-protocol'

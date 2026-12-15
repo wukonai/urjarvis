@@ -1,8 +1,8 @@
 /** App-wide notice of the review loop's card actions, rendered outside the Session panel so it outlives the panel. */
 
 import type { ReactNode } from 'react'
-import { IconWarningOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { IconWarningOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ReviewLoopNotices } from './actions.ts'
 import type { NS } from './locales.ts'
 

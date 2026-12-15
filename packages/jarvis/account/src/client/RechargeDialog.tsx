@@ -3,7 +3,7 @@
  * QR code or payment page, and track order settlement.
  */
 import { useState } from 'react'
-import { Button, IconCloseOutlineRegular, IconLoadingOutlineRegular, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconCloseOutlineRegular, IconLoadingOutlineRegular, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { UrjarvisRechargeOrder } from '../types.ts'
 import { failureText, type Translate } from './SignInDialog.tsx'
 import type { RechargeTracker } from './recharge.ts'

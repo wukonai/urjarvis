@@ -119,6 +119,9 @@ export function apply(ctx: Context, config: Config): void {
       }
     } catch (error) {
       worker.settle({ kind: 'failed', error })
+      // Discard the worker's claimed task so upstream's pre-step returnClaims() does not
+      // leave it parked idle with pending input in the delegating agent's checkout.
+      agent.inbox.clear()
       // Ending the worker's turn keeps it out of the delegating agent's checkout.
       throw error
     }

@@ -2,8 +2,8 @@
  * Change the signed-in phone account's password: the gateway verifies the account's full phone number, the current
  * password, and an SMS code.
  */
-import { useEffect, useState, type FormEvent } from 'react'
-import { Button, IconCloseOutlineRegular, IconLoadingOutlineRegular, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useEffect, useState, type SyntheticEvent } from 'react'
+import { Button, IconCloseOutlineRegular, IconLoadingOutlineRegular, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { failureText, SMS_INTERVAL_SECONDS, type Translate } from './SignInDialog.tsx'
 import type { AccountOperations } from './store.ts'
 import clsx from 'clsx'
@@ -47,7 +47,7 @@ export function PasswordDialog({ maskedPhone, operations, done, close, t }: {
     setWait(SMS_INTERVAL_SECONDS)
   }
 
-  const submit = async (event?: FormEvent) => {
+  const submit = async (event?: SyntheticEvent) => {
     event?.preventDefault()
     if (busy) return
     setError(undefined)

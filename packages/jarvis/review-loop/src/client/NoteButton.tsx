@@ -1,8 +1,8 @@
 /** The line comment form's Save note button, which keeps the comment as a review note of the Session's checkout. */
 
 import type { ReactNode } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-experimental-client-ui-forge/client'
 import type { NoteActions } from './note-actions.ts'
 import type { NS } from './locales.ts'

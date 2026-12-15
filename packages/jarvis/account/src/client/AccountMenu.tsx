@@ -5,8 +5,8 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   ICON_REGULAR_STROKE, IconEllipsisOutlineMedium, IconSettingsOutlineRegular, IconUserOutlineMedium, IconUserOutlineRegular, Menu,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import { SignOutDialog } from './SignOutDialog.tsx'

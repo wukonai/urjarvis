@@ -10,7 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-experimental-client-ui-forge/client'
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { TypertRemoteContribution, TypertRemoteNamespaceMap } from '@deepseek-ai/dsh-typert-protocol'
 import type { ReviewNote } from '../types.ts'
 import { createNotices, reviewLoopActions } from './actions.ts'
@@ -24,7 +24,7 @@ import { NoteCard } from './NoteCard.tsx'
 import { NotesTools } from './NotesTools.tsx'
 import { ReviewLoopToast } from './ReviewLoopToast.tsx'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The review loop's change request card button, changes view draft and notes tools, review notes, and their notices. */
     'urjarvis.review-loop': ReviewLoopKey

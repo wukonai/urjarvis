@@ -34,6 +34,7 @@ static HRESULT ApplyInstallerDwmFrame(HWND window) {
 #include "directory-report.h"
 #include "directory-promote.h"
 #include "uninstall-data.h"
+#include "uninstall-report.h"
 
 using namespace Gdiplus;
 

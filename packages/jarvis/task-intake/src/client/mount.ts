@@ -20,7 +20,7 @@ import { IssuesPage, type IssuesPageInjected } from './IssuesPage.tsx'
 import { de, en, es, fr, ja, NS, pt, ru, zh, type TaskIntakeKey } from './locales.ts'
 import { TaskIntakeToast } from './TaskIntakeToast.tsx'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The task intake's Issues page and its notices. */
     'urjarvis.task-intake': TaskIntakeKey

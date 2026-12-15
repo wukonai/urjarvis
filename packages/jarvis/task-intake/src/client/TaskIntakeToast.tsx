@@ -1,8 +1,8 @@
 /** App-wide notice of the Issues page, rendered outside the page so it outlives a navigation to the started Session. */
 
 import type { ReactNode } from 'react'
-import { IconWarningOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { IconWarningOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { TaskIntakeNotices } from './actions.ts'
 import type { NS } from './locales.ts'
 

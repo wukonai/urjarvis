@@ -2,9 +2,9 @@
 
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { IconSparkleRegular, Menu, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { MenuItem } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { IconSparkleRegular, Menu, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { MenuItem } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-experimental-client-ui-forge/client'
 import type { ReviewLoopKind, ReviewLoopRun } from './actions.ts'
 import type { NS, ReviewLoopKey } from './locales.ts'

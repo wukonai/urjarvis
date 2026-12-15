@@ -9,8 +9,8 @@
 
 import clsx from 'clsx'
 import { useState } from 'react'
-import type { FormEvent, ReactNode } from 'react'
-import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ReactNode, SyntheticEvent } from 'react'
+import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { ConsoleAgentCategory, ConsoleAgentView } from '../types.ts'
 import type { AgentConsoleKey, NS } from './locales.ts'
@@ -65,7 +65,7 @@ export function AgentConsolePage({ useAgentConsole, operations, t }: AgentConsol
     if (!outcome.ok) setErrorKey(outcome.error)
   }
 
-  const handleAddCustom = async (event: FormEvent): Promise<void> => {
+  const handleAddCustom = async (event: SyntheticEvent): Promise<void> => {
     event.preventDefault()
     const id = customId.trim()
     const name = customName.trim()

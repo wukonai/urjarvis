@@ -275,9 +275,9 @@ describe('packaging identity', () => {
 
   it('uses the brand application ID for local unsigned macOS packages', async () => {
     vi.stubEnv('JARVIS_BRAND', 'jarvis')
-    const { localMacOSPackageEnvironment } = await import('../scripts/desktop-package-environment.mjs')
-    expect(localMacOSPackageEnvironment({}).DSH_DESKTOP_APP_ID).toBe('com.wukonai.urjarvis')
-    expect(localMacOSPackageEnvironment({ URJARVIS_EDITION: 'cn' }).DSH_DESKTOP_APP_ID).toBe('cn.urjarvis.agent')
+    const { localUnsignedPackageEnvironment } = await import('../scripts/desktop-package-environment.mjs')
+    expect(localUnsignedPackageEnvironment({}).DSH_DESKTOP_APP_ID).toBe('com.wukonai.urjarvis')
+    expect(localUnsignedPackageEnvironment({ URJARVIS_EDITION: 'cn' }).DSH_DESKTOP_APP_ID).toBe('cn.urjarvis.agent')
   })
 })
 
@@ -324,7 +324,7 @@ describe('profile, update feed and command ownership', () => {
     onTestFinished(() => { rmSync(directory, { recursive: true, force: true }) })
     createPluginProfile(directory)
     expect(profileBundles(directory)).toEqual([
-      '@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', FORGE_BUNDLE, '@urjarvis/dsh-jarvis-bundle',
+      '@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/dsh-desktop-host', FORGE_BUNDLE, '@urjarvis/dsh-jarvis-bundle',
     ])
     expect(UPSTREAM_BRAND.bundles).toEqual([])
   })
@@ -378,7 +378,7 @@ describe('profile, update feed and command ownership', () => {
     const update = resolveDesktopAutoUpdateConfig({ DSH_DESKTOP_AUTO_UPDATE_ENV: 'production' }, 'win32', 'x64')
     expect(update.origin).toBe('https://wukonai.com')
     expect(update.publicUrl).toBe('https://wukonai.com/downloads/urjarvis-agent/feeds/win-x64/')
-    expect(update.binaryKeyPrefix).toBe('downloads/urjarvis-agent/bin/win-x64')
+    expect(update.binaryKeyPrefix).toBe('downloads/urjarvis-agent/bin/win-x64/stable')
     expect(UPSTREAM_BRAND.updateOrigin).toBe('https://download.deepseek.com')
     expect(UPSTREAM_BRAND.updatePathPrefix).toBe('dsh-desk')
   })

@@ -3,7 +3,7 @@
  * visible browser page, turns each picked element into a composer quote, and stops on a plain pick, Escape, a second
  * press of the button, a failure, or when the page navigates or its guest goes away.
  */
-import type { QuoteSummary } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { QuoteSummary } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { quoteSummary, quoteText } from './format.ts'
 import { CANCEL_SCRIPT, PICK_SCRIPT } from './guest/script.ts'

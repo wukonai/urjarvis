@@ -15,7 +15,7 @@ import type { ChangeRequestRef, ChangeRequestSnapshot, ForgeRepository } from '@
 import type {} from '@deepseek-ai/dsh-experimental-forge-session'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import { appendPluginRecord } from '@deepseek-ai/dsh-session'
+import { appendPluginRecord } from '@deepseek-ai/dsh-session-store'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import { scrubbedParentEnv } from '@deepseek-ai/dsh-subprocess'
@@ -179,7 +179,7 @@ export class ReviewLoopService extends TypertRemoteService {
     signal.throwIfAborted()
     const selection = this.selection(session)
     const { branch, forge } = await this.checkout(session, signal)
-    const { headSha, commits } = await this.ctx.forgePanel.localCommits(session, null, signal)
+    const { headSha, commits } = await this.ctx.forgePanel.localCommits(session, null, null, signal)
     const [first] = commits
     if (first === undefined) return { kind: 'nothing' }
     // The listed commits end with HEAD's; past `maxCommits` the range covers only the listed ones, as the prompt does.

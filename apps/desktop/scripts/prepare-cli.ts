@@ -12,15 +12,15 @@ import { activeDesktopBrand, desktopExecutableName, type DesktopBrand } from '..
  */
 export function prepareDesktopCli(
   destination: string,
-  platform: 'darwin' | 'win32',
+  platform: 'darwin' | 'win32' | 'linux',
   brand: DesktopBrand = activeDesktopBrand(),
 ): void {
   const name = platform === 'win32' ? 'dsh.cmd' : 'dsh'
   const command = join(destination, 'bin', name)
   mkdirSync(join(destination, 'bin'), { recursive: true })
   // The packaged launcher must invoke the active brand's executable on this platform.
-  const executableName = desktopExecutableName(brand, platform)
+  const executableName = platform === 'linux' ? brand.artifactPrefix : desktopExecutableName(brand, platform)
   const template = readFileSync(join(import.meta.dirname, '..', 'cli', name), 'utf8')
   writeFileSync(command, template.replaceAll('__DSH_EXECUTABLE_NAME__', executableName))
-  if (platform === 'darwin') chmodSync(command, 0o755)
+  if (platform !== 'win32') chmodSync(command, 0o755)
 }

@@ -9,7 +9,7 @@ import {
 
 function file(path: string, overrides: Partial<ForgeDiffFile> = {}): ForgeDiffFile {
   return {
-    path, previousPath: null, status: 'modified', binary: false, oversized: false, untracked: false, additions: 1, deletions: 1,
+    path, previousPath: null, status: 'modified', binary: false, oversized: false, untracked: false, submodule: false, additions: 1, deletions: 1,
     hunks: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ['-old', '+new'] }], layer: 'implementation', digest: path,
     ...overrides,
   }

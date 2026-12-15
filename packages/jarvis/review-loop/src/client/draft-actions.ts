@@ -3,7 +3,7 @@
  * model, write it with an instruction into the Session's empty input as editable text, and report the outcome.
  */
 
-import type { HostObservable, Translate } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { ChangeRequestDraft, CommitDraft } from '../types.ts'

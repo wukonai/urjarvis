@@ -2,7 +2,7 @@
 import { activeDesktopBrand, type JarvisEdition } from './jarvis-brand.ts'
 import type { DesktopUpdatePreferences } from './settings-file.ts'
 
-/** Installer-owned channel, independent of release version and upload environment. */
+/** Update channel identifier (`stable`, `develop` or `nightly`). */
 export type DesktopUpdateChannel = DesktopUpdatePreferences['channel']
 
 /**
@@ -14,7 +14,7 @@ export function desktopUpdateChannel(manifest: unknown): DesktopUpdateChannel {
   if (typeof manifest !== 'object' || manifest === null) throw new Error('desktop update: invalid application manifest')
   if (!('dshDesktopUpdateChannel' in manifest)) return 'nightly'
   const channel = manifest.dshDesktopUpdateChannel
-  if (channel !== 'nightly' && channel !== 'stable') throw new Error('desktop update: invalid packaged channel')
+  if (channel !== 'nightly' && channel !== 'stable' && channel !== 'develop') throw new Error('desktop update: invalid packaged channel')
   return channel
 }
 

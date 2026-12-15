@@ -5,9 +5,9 @@
  *   or external prepaid billing on `wukonai.com/billing` with no free trial).
  * - Invite code card, Enterprise membership card, and phone password change card (for Mainland China phone accounts).
  */
-import { useState, type FormEvent } from 'react'
-import { Button, IconUserOutlineMedium, Input, useClipboardCopy } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { useState, type SyntheticEvent } from 'react'
+import { Button, IconUserOutlineMedium, Input, useClipboardCopy } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { UrjarvisEnterprise } from '../types.ts'
@@ -74,7 +74,7 @@ function EnterpriseCard({ enterprise, join, t }: {
       </div>
     )
   }
-  const submit = async (event?: FormEvent) => {
+  const submit = async (event?: SyntheticEvent) => {
     event?.preventDefault()
     if (busy) return
     setBusy(true)

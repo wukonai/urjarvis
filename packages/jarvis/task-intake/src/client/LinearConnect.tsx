@@ -1,8 +1,8 @@
 /** The Issues page's Linear connect form: a password field for a personal API key, checked and stored by the Host. */
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Button, Input } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react'
+import { Button, Input } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { LinearOrganization } from '../types.ts'
 import { listFailure, type FailureCopy } from './actions.ts'
@@ -37,7 +37,7 @@ export function LinearConnect({ connect, openLink, notice, onConnected, t }: Lin
   useEffect(() => () => { controller.current?.abort() }, [])
   const shownFailure = failure ?? notice
 
-  const submit = (event: FormEvent): void => {
+  const submit = (event: SyntheticEvent): void => {
     event.preventDefault()
     const current = controller.current = new AbortController()
     setBusy(true)

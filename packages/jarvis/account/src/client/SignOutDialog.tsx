@@ -1,6 +1,6 @@
 /** Sign-out confirmation, after DeepSeek's (packages/client/ui-settings-account SignOutDialog.tsx, MIT). */
 import { useState } from 'react'
-import { Button, IconCloseOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconCloseOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { Translate } from './SignInDialog.tsx'
 import clsx from 'clsx'
 import css from './Dialog.module.css'

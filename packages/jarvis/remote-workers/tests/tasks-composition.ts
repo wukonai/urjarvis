@@ -24,13 +24,15 @@ import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import LlmRuntime, { createUserMessage } from '@deepseek-ai/dsh-llm'
 import LocalSandbox from '@deepseek-ai/dsh-sandbox-local'
 import SandboxPolicyService from '@deepseek-ai/dsh-sandbox-policy'
-import SessionStore, { type SessionId } from '@deepseek-ai/dsh-session'
+import type { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SubagentRuntime, { type SubagentRunEndInfo } from '@deepseek-ai/dsh-subagent'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import WorkingDirectoryService from '@deepseek-ai/dsh-working-directory'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace'
@@ -128,13 +130,14 @@ class TestSessions extends Service {
 const MODULES = new Map<string, unknown>([
   ['@deepseek-ai/dsh-credentials-local', LocalCredentialProvider],
   ['@deepseek-ai/dsh-agent', AgentRegistry],
-  ['@deepseek-ai/dsh-session', SessionStore],
+  ['@deepseek-ai/dsh-session-store', SessionStore],
+  ['@deepseek-ai/dsh-session-data-persisted', PersistedSessionDataService],
   ['@deepseek-ai/dsh-session-persistence-jsonl', JsonlSessionPersistence],
   ['@deepseek-ai/dsh-session-projection', SessionProjectionRegistry],
   ['@deepseek-ai/dsh-system-prompt', SystemPrompt],
   ['@deepseek-ai/dsh-llm', LlmRuntime],
   ['@deepseek-ai/dsh-tools', ToolRuntime],
-  ['@deepseek-ai/dsh-tool-executor-native', NativeToolExecutor],
+  ['@deepseek-ai/dsh-tool-registry-native', NativeToolRegistry],
   ['@deepseek-ai/dsh-fs-local', LocalFileSystem],
   ['@deepseek-ai/dsh-subprocess-local', LocalSubprocessRuntime],
   ['@deepseek-ai/dsh-sandbox-local', LocalSandbox],

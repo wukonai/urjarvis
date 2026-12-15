@@ -4,10 +4,10 @@
  * The second card lists the computers this one sends tasks to, with a check and a remove button each, and the form
  * that pairs with another computer from its code.
  */
-import { useEffect, useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useState, type SyntheticEvent } from 'react'
 import clsx from 'clsx'
-import { Button, IconLoadingOutlineRegular, Input, Switch, useClipboardCopy } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, IconLoadingOutlineRegular, Input, Switch, useClipboardCopy } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { MachineCheck, MachineId, MachineView, PairingCode, WorkerView } from '../types.ts'
 import type { RemoteWorkersKey } from './locales.ts'
@@ -199,7 +199,7 @@ function TargetsCard({ machines, operations, t }: {
   const [done, setDone] = useState<string | undefined>(undefined)
   const [checks, setChecks] = useState<ReadonlyMap<MachineId, CheckState>>(new Map())
   const setCheck = (id: MachineId, state: CheckState) => { setChecks(current => new Map(current).set(id, state)) }
-  const pair = async (event: FormEvent) => {
+  const pair = async (event: SyntheticEvent) => {
     event.preventDefault()
     setBusy(true)
     setError(undefined)

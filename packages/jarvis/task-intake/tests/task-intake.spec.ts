@@ -148,7 +148,7 @@ describe('start', () => {
     await git(checkout, 'update-ref', 'refs/remotes/origin/fix-login', 'HEAD')
     await git(checkout, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main')
     await gh.reply('repos/acme/widgets/issues/12', { stdout: JSON.stringify(issue(12, 'Issue #12: Fix login')) })
-    const target = session(ctx, checkout)
+    const target = await session(ctx, checkout)
 
     const started = await ctx.urjarvisTaskIntake.start(target, 12, signal())
 
@@ -166,7 +166,7 @@ describe('start', () => {
   it('names a title without Latin letters after the number, from the local main branch, with the configured prefix and template', async () => {
     const { ctx, gh, checkout } = await bench({ config: ['branchPrefix: me/', "promptTemplate: 'Work on #{{issue}}: {{artifact_url}}'"] })
     await gh.reply('repos/acme/widgets/issues/7', { stdout: JSON.stringify(issue(7, '修复登录')) })
-    const target = session(ctx, checkout)
+    const target = await session(ctx, checkout)
 
     expect(await ctx.urjarvisTaskIntake.start(target, 7, signal())).toMatchObject({
       branch: 'me/issue-7', base: 'refs/heads/main', prompt: 'Work on #7: https://github.com/acme/widgets/issues/7',
@@ -177,24 +177,24 @@ describe('start', () => {
     const { ctx, gh, checkout } = await bench()
     await git(checkout, 'branch', '-m', 'main', 'trunk')
     await gh.reply('repos/acme/widgets/issues/7', { stdout: JSON.stringify(issue(7, 'Tidy')) })
-    expect(await ctx.urjarvisTaskIntake.start(session(ctx, checkout), 7, signal())).toMatchObject({ branch: 'tidy', base: null })
+    expect(await ctx.urjarvisTaskIntake.start(await session(ctx, checkout), 7, signal())).toMatchObject({ branch: 'tidy', base: null })
   })
 
   it('refuses a pull request, a number that is no issue number, and a Session without a working directory', async () => {
     const { ctx, gh, checkout } = await bench()
     await gh.reply('repos/acme/widgets/issues/5', { stdout: JSON.stringify(issue(5, 'A change', { pull_request: {} })) })
-    expect(await failure(ctx.urjarvisTaskIntake.start(session(ctx, checkout), 5, signal())))
+    expect(await failure(ctx.urjarvisTaskIntake.start(await session(ctx, checkout), 5, signal())))
       .toMatchObject({ code: 'urjarvisTaskIntake/not-an-issue', message: '#5 is a pull request' })
-    expect(await failure(ctx.urjarvisTaskIntake.start(session(ctx, checkout, 'other'), 1.5, signal())))
+    expect(await failure(ctx.urjarvisTaskIntake.start(await session(ctx, checkout, 'other'), 1.5, signal())))
       .toMatchObject({ code: 'urjarvisTaskIntake/not-an-issue', message: '1.5 is not an issue number' })
-    expect(await failure(ctx.urjarvisTaskIntake.start(session(ctx, undefined, 'nowhere'), 5, signal())))
+    expect(await failure(ctx.urjarvisTaskIntake.start(await session(ctx, undefined, 'nowhere'), 5, signal())))
       .toMatchObject({ code: 'urjarvisTaskIntake/no-checkout' })
   })
 
   it('reports an issue reply it cannot read', async () => {
     const { ctx, gh, checkout } = await bench()
     await gh.reply('repos/acme/widgets/issues/5', { stdout: '{}' })
-    expect(await failure(ctx.urjarvisTaskIntake.start(session(ctx, checkout), 5, signal())))
+    expect(await failure(ctx.urjarvisTaskIntake.start(await session(ctx, checkout), 5, signal())))
       .toMatchObject({ code: 'urjarvisTaskIntake/read-failed', message: 'GitHub did not return the issue' })
   })
 
@@ -210,7 +210,7 @@ describe('start', () => {
     const gh = await fakeGh(root)
     const ctx = context = await compose(root, gh, [`gitCommand: ${JSON.stringify(wrapper)}`])
     await gh.reply('repos/acme/widgets/issues/5', { stdout: JSON.stringify(issue(5, 'Tidy')) })
-    expect(await failure(ctx.urjarvisTaskIntake.start(session(ctx, checkout), 5, signal())))
+    expect(await failure(ctx.urjarvisTaskIntake.start(await session(ctx, checkout), 5, signal())))
       .toMatchObject({ code: 'urjarvisTaskIntake/no-repository', message: 'Git could not list the branches: fatal: bad refs' })
   })
 
@@ -220,14 +220,14 @@ describe('start', () => {
     const names = ['tidy', ...Array.from({ length: 99 }, (_, index) => `tidy-${index + 2}`)]
     for (const name of names) await git(checkout, 'update-ref', `refs/remotes/origin/${name}`, head)
     await gh.reply('repos/acme/widgets/issues/7', { stdout: JSON.stringify(issue(7, 'Tidy')) })
-    expect(await failure(ctx.urjarvisTaskIntake.start(session(ctx, checkout), 7, signal())))
+    expect(await failure(ctx.urjarvisTaskIntake.start(await session(ctx, checkout), 7, signal())))
       .toMatchObject({ code: 'urjarvisTaskIntake/branch-taken', message: 'Every branch name tried for issue #7 exists already' })
   })
 
   it('passes on a worktree request the forge panel refuses', async () => {
     const { ctx, gh, checkout } = await bench({ config: ['branchPrefix: bad..'] })
     await gh.reply('repos/acme/widgets/issues/7', { stdout: JSON.stringify(issue(7, 'Tidy')) })
-    expect(await failure(ctx.urjarvisTaskIntake.start(session(ctx, checkout), 7, signal())))
+    expect(await failure(ctx.urjarvisTaskIntake.start(await session(ctx, checkout), 7, signal())))
       .toMatchObject({ code: 'forgePanel/invalid-name' })
   })
 })

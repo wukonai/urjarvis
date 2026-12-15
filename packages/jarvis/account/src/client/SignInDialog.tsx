@@ -4,8 +4,8 @@
  * - Global edition (`global`): OAuth 2.0 + PKCE browser sign-in with Google, Microsoft, and Apple ONLY.
  * Neither edition renders a cross-region switcher or exposes the other edition's login surface.
  */
-import { useEffect, useState, type FormEvent } from 'react'
-import { Button, IconCloseOutlineRegular, IconLoadingOutlineRegular, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useEffect, useState, type SyntheticEvent } from 'react'
+import { Button, IconCloseOutlineRegular, IconLoadingOutlineRegular, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { UrjarvisAccountFailureCode, UrjarvisAccountView, UrjarvisOAuthProvider, UrjarvisRegion } from '../types.ts'
 import { gatewayMessageKey, type AccountKey } from './locales.ts'
 import type { AccountOperations } from './store.ts'
@@ -211,7 +211,7 @@ function CnSignInDialog({ operations, close, t }: Pick<SignInDialogProps, 'opera
     setWait(SMS_INTERVAL_SECONDS)
   }
 
-  const submit = async (event?: FormEvent) => {
+  const submit = async (event?: SyntheticEvent) => {
     event?.preventDefault()
     if (busy) return
     setError(undefined)

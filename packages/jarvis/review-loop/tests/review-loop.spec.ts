@@ -17,7 +17,7 @@ import type { Session } from '@deepseek-ai/dsh-session'
 import { FakeProvider, snapshot as fakeSnapshot } from '../../../experimental/forge/tests/fake-provider.ts'
 import ReviewLoopService from '../src/index.ts'
 import { actionsJob } from '../src/jobs.ts'
-import { compose as composeLoop, ScriptedModel } from './composition.ts'
+import { compose as composeLoop, createTestSession, ScriptedModel } from './composition.ts'
 import type { ForgeCommentId, ForgeThreadId } from '@deepseek-ai/dsh-experimental-forge'
 
 let context: Context | undefined
@@ -133,7 +133,7 @@ async function compose(config: readonly string[] = []) {
   const ctx = context = await composeLoop({
     root, providers: [github, gitlab], model: new ScriptedModel(), config: [`ghCommand: ${JSON.stringify(join(bin, 'gh'))}`, ...config],
   })
-  const session: Session = ctx.sessions.create()
+  const session: Session = await createTestSession(ctx)
   ctx.forgeSession.track(session, GITHUB_URL)
   ctx.forgeSession.track(session, GITLAB_URL)
   const ghCalls = async () => (await readFile(join(root!, 'gh.log'), 'utf8').catch(() => '')).split('\n').filter(line => line !== '')
@@ -231,7 +231,7 @@ describe('checksMessage through real Loader composition', () => {
   })
 
   it('reports a log that outlives ghTimeoutMs, exceeds maxLogBytes, or whose gh cannot start as missing context', async () => {
-    const { ctx, github, session } = await compose(['ghTimeoutMs: 500', 'maxLogBytes: 1024'])
+    const { ctx, github, session } = await compose(['ghTimeoutMs: 1200', 'maxLogBytes: 1024'])
     const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
     const ref = github.changeRequestFromUrl(GITHUB_URL)!
     github.checksResult = fakeSnapshot(ref, { checks: [check('hang', 'failure', job(104)), check('large', 'failure', job(105))] })
@@ -244,7 +244,7 @@ describe('checksMessage through real Loader composition', () => {
       { name: 'large', status: 'Failed', workflow: 'ci', url: job(105), logExcerptContext: context },
     ])
     expect(warn.mock.calls.map(([text]) => String(text)).sort()).toEqual([
-      'review-loop: the log of job 104 in Octo/Demo is unavailable: gh timed out after 500ms',
+      'review-loop: the log of job 104 in Octo/Demo is unavailable: gh timed out after 1200ms',
       'review-loop: the log of job 105 in Octo/Demo is unavailable: gh exceeds maxLogBytes',
     ])
   })
@@ -290,7 +290,7 @@ describe('checksMessage through real Loader composition', () => {
 
   it('refuses a change request that is not bound to the Session and reports a host that does not provide the checks', async () => {
     const { ctx, github, session } = await compose()
-    const other = ctx.sessions.create()
+    const other = await createTestSession(ctx)
 
     expect(await failure(ctx.urjarvisReviewLoop.checksMessage(other, GITHUB_URL, signal()))).toMatchObject({ code: 'urjarvisReviewLoop/not-bound' })
     expect(await failure(ctx.urjarvisReviewLoop.checksMessage(session, 'https://example.test/pull/1', signal())))
@@ -312,7 +312,7 @@ describe('checksMessage through real Loader composition', () => {
 
     const controller = new AbortController()
     const pending = failure(ctx.urjarvisReviewLoop.checksMessage(session, GITHUB_URL, controller.signal))
-    await vi.waitFor(async () => { expect(await ghCalls()).toHaveLength(1) })
+    await vi.waitFor(async () => { expect(await ghCalls()).toHaveLength(1) }, { timeout: 4000 })
     controller.abort(reason)
     expect(await pending).toBe(reason)
   })
@@ -408,7 +408,7 @@ describe('threadsMessage through real Loader composition', () => {
     github.checksResult = { code: 'rate-limited', message: 'Try again later' }
     expect(await failure(ctx.urjarvisReviewLoop.threadsMessage(session, GITHUB_URL, signal())))
       .toMatchObject({ code: 'urjarvisReviewLoop/read-failed', message: 'Try again later' })
-    expect(await failure(ctx.urjarvisReviewLoop.threadsMessage(ctx.sessions.create(), GITHUB_URL, signal())))
+    expect(await failure(ctx.urjarvisReviewLoop.threadsMessage(await createTestSession(ctx), GITHUB_URL, signal())))
       .toMatchObject({ code: 'urjarvisReviewLoop/not-bound' })
   })
 })

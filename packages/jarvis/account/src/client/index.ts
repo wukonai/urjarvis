@@ -33,7 +33,7 @@ export type { AccountNotice, AccountOperations, AccountSnapshot, UrjarvisAccount
 export { en, NS, zh } from './locales.ts'
 export type { AccountKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The URJARVIS account launcher, dialogs and Account page. */
     'urjarvis.account': AccountKey

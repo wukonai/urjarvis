@@ -13,7 +13,7 @@ import type { PickControl } from './PickButton.tsx'
 import { de, en, es, fr, ja, NS, pt, ru, zh } from './locales.ts'
 import type { DesignModeKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Design mode's pick button, quotes, and notices. */
     'urjarvis.design-mode': DesignModeKey

@@ -13,11 +13,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import LocalCredentialProvider from '@deepseek-ai/dsh-credentials-local'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { ToolCallId } from '@deepseek-ai/dsh-llm'
+import type { SessionId } from '@deepseek-ai/dsh-session'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { ExternalAgentsService } from '@urjarvis/dsh-external-agents'
 import type { ExternalAgentRunRequest, ExternalAgentRunResult } from '@urjarvis/dsh-external-agents/types'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import RemoteWorkersService, { V2_TASKS_KEY } from '../src/index.ts'
+import { composeTasks } from './tasks-composition.ts'
 
 const cleanups: Array<() => Promise<void>> = []
 
@@ -219,5 +225,104 @@ describe('@urjarvis/dsh-remote-workers Protocol v2', () => {
     expect(recovered?.status).toBe('error')
     expect(recovered?.nativeSessionId).toBe('wb-surviving-9')
     expect(recovered?.diagnostic).toMatch(/restarted/i)
+  })
+
+  it('routes dispatch_to_computer through Protocol v2 for explicit remote agent or zero-login model-less parent', async () => {
+    const compRoot = await mkdtemp(join(tmpdir(), 'urjarvis-v2-dispatch-'))
+    const targetDir = await mkdtemp(join(tmpdir(), 'urjarvis-v2-target-'))
+    cleanups.push(() => rm(compRoot, { recursive: true, force: true }))
+    cleanups.push(() => rm(targetDir, { recursive: true, force: true }))
+
+    const composition = await composeTasks(compRoot, compRoot, [textResponse('noted'), textResponse('noted again')])
+    const { ctx } = composition
+    cleanups.push(() => ctx.fiber.dispose())
+
+    const seen: Array<{ agentId: string; cwd: string; prompt: string; resumeSessionId?: string }> = []
+    class MockLocalExternalAgents extends ExternalAgentsService {
+      constructor(serviceCtx: Context) {
+        super(serviceCtx, {}, {
+          discoveryOptions: {
+            oarRuntimes: [],
+            pathExists: () => false,
+            resolveCommand: async cmd => (cmd === 'wb-cli' ? '/usr/local/bin/wb-cli' : undefined),
+            customAgents: [
+              { id: 'workbuddy', name: 'WorkBuddy', command: 'wb-cli', protocol: 'acp', category: 'office' },
+            ],
+          },
+          runAcp: async (_sub, desc, req) => {
+            seen.push({
+              agentId: desc.id,
+              cwd: req.cwd,
+              prompt: req.prompt,
+              ...req.resumeSessionId === undefined ? {} : { resumeSessionId: req.resumeSessionId },
+            })
+            await writeFile(join(req.cwd, 'flash-log.txt'), `step=${seen.length}\n`, 'utf8')
+            return {
+              answer: `Executed ${req.prompt} on ${desc.id}`,
+              nativeSessionId: 'wb-v2-dispatch-1',
+              stopReason: 'completed',
+            }
+          },
+        })
+      }
+    }
+    await ctx.plugin(MockLocalExternalAgents)
+
+    const signal = new AbortController().signal
+    await ctx.urjarvisRemoteWorkers.setAccepting(true, signal)
+    const { code } = ctx.urjarvisRemoteWorkers.createPairingCode(signal)
+    await ctx.urjarvisRemoteWorkers.pair(code, '', signal)
+    await vi.waitFor(() => { expect(ctx.tools.get('dispatch_to_computer')).toBeDefined() })
+    const computer = ctx.urjarvisRemoteWorkers.worker().name
+
+    // 1. Model-less parent automatically routes through Protocol v2 external agent on non-Git target directory
+    const bareParent = await ctx.agentLoop.create(brandString<SessionId>('bare-parent'), {}, { cwd: compRoot })
+    const startRes = await executeToolFixture(ctx, {
+      name: 'dispatch_to_computer',
+      callId: brandString<ToolCallId>('call-v2-1'),
+      arguments: {
+        computer,
+        description: 'flash device via v2',
+        prompt: 'Check fastboot devices',
+        directory: targetDir,
+      },
+      agent: bareParent,
+      signal,
+    })
+    expect(startRes.isError).not.toBe(true)
+    const { task, project, branch } = startRes.value as { task: string; project: string; branch: string }
+    expect(project).toBe(targetDir)
+    expect(branch).toBe('')
+
+    await vi.waitFor(async () => {
+      await bareParent.whenIdle()
+      expect(await ctx.subagents.waitForTreeWork(bareParent)).toBe(false)
+    })
+
+    // 2. Follow-up on ended v2 task resumes nativeSessionId via `/v2/tasks/send`
+    const followRes = await executeToolFixture(ctx, {
+      name: 'dispatch_to_computer',
+      callId: brandString<ToolCallId>('call-v2-2'),
+      arguments: {
+        computer,
+        description: 'follow-up v2',
+        prompt: 'Confirm flash log',
+        task,
+        agent: 'workbuddy',
+      },
+      agent: bareParent,
+      signal,
+    })
+    expect(followRes.isError).not.toBe(true)
+    await vi.waitFor(async () => {
+      await bareParent.whenIdle()
+      expect(await ctx.subagents.waitForTreeWork(bareParent)).toBe(false)
+    })
+
+    expect(seen).toHaveLength(2)
+    expect(seen[0]).toMatchObject({ agentId: 'workbuddy', cwd: targetDir, prompt: 'Check fastboot devices' })
+    expect(seen[1]).toMatchObject({
+      agentId: 'workbuddy', cwd: targetDir, prompt: 'Confirm flash log', resumeSessionId: 'wb-v2-dispatch-1',
+    })
   })
 })

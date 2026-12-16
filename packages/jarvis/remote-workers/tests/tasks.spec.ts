@@ -4,7 +4,7 @@
  * reach the parent, a follow-up continues it, and stopping the child cancels it there.
  */
 
-import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -15,7 +15,7 @@ import type { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import { textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
-import { remoteTaskPrompt } from '../src/worker-tasks.ts'
+import { remoteDirectTaskPrompt, remoteTaskPrompt } from '../src/worker-tasks.ts'
 import { composeTasks, gitIn, repositories } from './tasks-composition.ts'
 import type { TaskComposition } from './tasks-composition.ts'
 
@@ -151,6 +151,76 @@ describe('dispatch_to_computer through a real Loader composition', () => {
     expect(notice).toContain('Second answer.')
     expect(notice).not.toContain('First answer.')
     expect(notice).toContain('No commits.')
+  })
+
+  it('dispatches directly to an open non-Git workspace when sender is not in a Git checkout and supports follow-ups', async () => {
+    root = await realpath(await mkdtemp(join(tmpdir(), 'jarvis-remote-nongit-')))
+    const plainSender = join(root, 'sender-plain')
+    const plainWorker = join(root, 'worker-plain')
+    await mkdir(plainSender, { recursive: true })
+    await mkdir(plainWorker, { recursive: true })
+
+    composition = await composeTasks(root, plainSender, [
+      textResponse('Flashed device via fastboot.'),
+      textResponse('noted'),
+      textResponse('Verified bootloader unlock.'),
+      textResponse('noted again'),
+    ], ['machineName: cathy'])
+    const { ctx, parent, adapter, sessions, workspaces, ended } = composition
+    workspaces.workspaces.push({ id: brandString<WorkspaceId>('workspace-ops'), path: plainWorker, title: 'ops-workspace' })
+    await ctx.urjarvisRemoteWorkers.setAccepting(true, signal)
+    await ctx.urjarvisRemoteWorkers.pair(ctx.urjarvisRemoteWorkers.createPairingCode(signal).code, '', signal)
+    await vi.waitFor(() => { expect(ctx.tools.get('dispatch_to_computer')).toBeDefined() })
+
+    const first = await dispatch(ctx, parent, { computer: 'cathy', description: 'flash device', prompt: 'Check fastboot devices.' })
+    expect(first.isError).not.toBe(true)
+    const { task, branch, project } = first.value as { task: string; branch: string; project: string }
+    expect(project).toBe('ops-workspace')
+    expect(branch).toBe('')
+    await settle(ctx, parent)
+
+    expect(ended).toHaveLength(1)
+    expect(ended[0]!.stopReason).toBe('completed')
+    const firstMsg = JSON.stringify(ended[0]!.lastAssistantMessage)
+    expect(firstMsg).toContain('Flashed device via fastboot.')
+    expect(firstMsg).toContain('(workspace ops-workspace).')
+    expect(firstMsg).not.toContain('not pushed')
+    expect(firstMsg).not.toContain('No commits.')
+    expect(JSON.stringify(adapter.requests[0]!.messages)).toContain(
+      JSON.stringify(remoteDirectTaskPrompt('cathy', plainWorker, 'Check fastboot devices.')).slice(1, -1),
+    )
+
+    const followUp = await dispatch(ctx, parent, { computer: 'cathy', description: 'verify device', prompt: 'Verify boot state.', task })
+    expect(followUp.isError).not.toBe(true)
+    expect(followUp.value).toMatchObject({ task, project: 'ops-workspace', branch: '' })
+    await settle(ctx, parent)
+
+    expect(sessions.agents.size).toBe(1)
+    expect(ended.map(info => info.stopReason)).toEqual(['completed', 'completed'])
+    expect(JSON.stringify(ended[1]!.lastAssistantMessage)).toContain('Verified bootloader unlock.')
+  })
+
+  it('falls back to the paired computer open workspace when Git remote is unmatched and base is omitted', async () => {
+    root = await realpath(await mkdtemp(join(tmpdir(), 'jarvis-remote-fallback-')))
+    const repos = await repositories(root)
+    const workerPlain = join(root, 'worker-default')
+    await mkdir(workerPlain, { recursive: true })
+
+    composition = await composeTasks(root, repos.sender, [
+      textResponse('Checked local tools.'),
+      textResponse('noted'),
+    ], ['machineName: lab-pc'])
+    const { ctx, parent, workspaces, ended } = composition
+    workspaces.workspaces.push({ id: brandString<WorkspaceId>('workspace-default'), path: workerPlain, title: 'lab-default' })
+    await ctx.urjarvisRemoteWorkers.setAccepting(true, signal)
+    await ctx.urjarvisRemoteWorkers.pair(ctx.urjarvisRemoteWorkers.createPairingCode(signal).code, '', signal)
+    await vi.waitFor(() => { expect(ctx.tools.get('dispatch_to_computer')).toBeDefined() })
+
+    const result = await dispatch(ctx, parent, { computer: 'lab-pc', description: 'check tools', prompt: 'Check adb and fastboot.' })
+    expect(result.isError).not.toBe(true)
+    expect(result.value).toMatchObject({ computer: 'lab-pc', project: 'lab-default', branch: '' })
+    await settle(ctx, parent)
+    expect(ended[0]!.stopReason).toBe('completed')
   })
 })
 

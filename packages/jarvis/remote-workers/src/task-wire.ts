@@ -14,11 +14,14 @@ export const startRequest = z.object({
   taskId,
   title: z.string().min(1).max(200),
   prompt: text,
-  /** Remote URLs of the sender's checkout, reduced by `normalizeRemote`. */
-  remotes: z.array(z.string().min(1).max(2_000)).min(1).max(32),
-  branch: z.string().min(1).max(200),
+  /** Remote URLs of the sender's checkout, reduced by `normalizeRemote`. Empty for non-Git direct tasks. */
+  remotes: z.array(z.string().min(1).max(2_000)).max(32),
+  /** Branch name for Git worktree tasks, or empty string for direct workspace tasks. */
+  branch: z.string().max(200),
   /** Branch of the matched remote to start from; the worker's checkout HEAD when absent. */
   base: z.string().min(1).max(200).optional(),
+  /** Optional target directory or workspace title on the worker for direct non-Git tasks. */
+  directory: z.string().max(2_000).optional(),
   /** The sender's model, which the task's Session borrows. */
   model: lentModel,
 })

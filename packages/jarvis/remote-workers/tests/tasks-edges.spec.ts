@@ -140,7 +140,7 @@ describe('the dispatch tool', () => {
     expect(() => pickComputer([], 'desk')).toThrow('the paired computers are none')
   })
 
-  it('needs a calling agent and a checkout with a remote', async () => {
+  it('needs a calling agent and reports when the paired worker has no open workspace', async () => {
     const root = await tempRoot()
     const plain = join(root, 'plain')
     await mkdir(plain)
@@ -153,7 +153,8 @@ describe('the dispatch tool', () => {
     const orphan = await dispatch(ctx, undefined, { computer: name, description: 'd', prompt: 'p' })
     expect(orphan.isError && orphan.error.message).toContain('requires a calling agent')
     const outside = await dispatch(ctx, parent, { computer: name, description: 'd', prompt: 'p' })
-    expect(outside.isError && outside.error.info).toMatchObject({ code: 'REMOTE_TASK_NO_REPOSITORY' })
+    expect(outside.isError && outside.error.info).toMatchObject({ code: 'REMOTE_TASK_REFUSED' })
+    expect(outside.isError && outside.error.message).toContain('No workspace is open on this computer')
   })
 
   it('names a computer that does not answer, refuses, or replies with something else', async () => {
@@ -277,7 +278,7 @@ describe('the worker side of tasks', () => {
     const { ctx, repos } = await selfPaired([textResponse('done')])
     const remotes = [normalizeRemote(repos.remote)]
     expect(await request(ctx, '/v1/tasks/start', { taskId: 'x' })).toMatchObject({ kind: 'failed', code: 'bad-request' })
-    expect(await request(ctx, '/v1/tasks/start', startBody(['example.com/none']))).toMatchObject({ kind: 'failed', code: 'task-refused' })
+    expect(await request(ctx, '/v1/tasks/start', { ...startBody(['example.com/none']), base: 'main' })).toMatchObject({ kind: 'failed', code: 'task-refused' })
     const body = startBody(remotes)
     expect(await request(ctx, '/v1/tasks/start', body)).toMatchObject({ kind: 'ok', result: { project: 'worker-project' } })
     expect(await request(ctx, '/v1/tasks/start', body)).toMatchObject({ kind: 'failed', code: 'bad-request', message: 'A task with that ID exists' })

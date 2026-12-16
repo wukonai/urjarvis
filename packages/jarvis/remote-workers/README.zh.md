@@ -85,16 +85,20 @@ worker 上的 `revokeComputer(id)` 删除发送方的令牌哈希，因此发送
 <a id="send-a-task"></a>
 ### 发送任务
 
-至少有一台电脑已配对时，插件注册 `dispatch_to_computer`，并在每次变化时重新注册，因为其描述列出了已配对的电脑。调用按名称（不区分大小写）或 ID 指定电脑，并携带简短描述和完整任务。发起调用的 Session 必须在带有远程的 Git checkout 中工作：调用会发送缩减为主机和路径的远程 URL，因此同一仓库的 HTTPS 和 SSH URL 能够匹配。可选的 `branch` 指定新分支的名称，`base` 指定要获取的远程分支，任务从该分支而非 worker 当前的提交开始。
+至少有一台电脑已配对时，插件注册 `dispatch_to_computer`，并在每次变化时重新注册，因为其描述列出了已配对的电脑。调用按名称（不区分大小写）或 ID 指定电脑，并携带简短描述和完整任务。
 
-任务通过 `remote-computer` subagent 后端，作为发起调用的 Session 的后台子 agent 运行。worker 启动任务后调用即返回，结果包括任务 ID、子 agent 的名称、项目和分支。随后后端用最多等待 `pollWaitMs` 的请求向 worker 查询任务状态。任务结束时，父 agent 收到后台 agent 结束的常规通知：任务的最后回答，然后是分支、是否已推送、它的提交、`git diff --stat`，以及留在 worker 上的未提交更改。任务结束时没有回答、worker 不再认识该任务或发送方、worker 出问题超过 `unreachableLimitMs`，这些情况都会以指出原因的错误结束子 agent。从应用或由父 agent 停止子 agent 时，会请 worker 取消该任务。
+- **Git 仓库任务**：当发起调用的 Session 位于带远程的 Git checkout 中且未指定 `directory` 时，调用会发送缩减为主机和路径的远程 URL（匹配同一仓库的 HTTPS 与 SSH 地址）；可选 `branch` 指定新分支名，`base` 指定拉取并作为起点的远程分支。
+- **非 Git / 系统运维 / 办公直连任务**：当本机工作目录不是 Git 仓库（或未配置 `git remote`）、传入了 `directory`、或未指定 `base` 且远端无匹配 Git 仓库时，`dispatch_to_computer` 直接在受控电脑对应或首个已打开的工作区中执行，不再强制要求 Git 仓库。
+- **远端原生外部 Agent（协议 v2）**：传入可选 `agent`（或在无内置模型的零登录 Session 中派活）时，直接通过 `/v2/tasks/*` 调度受控电脑上已安装的外部 Agent 执行，无需借用发送方模型。
 
-`task` 设为已结束任务 ID 的调用会把 `prompt` 作为后续消息发送到 worker 上同一个 Session 和 worktree，作为新的后台子 agent 运行。对仍在运行的任务发送后续消息会失败，直到任务结束或被停止。
+任务通过 `remote-computer` subagent 后端作为后台子 agent 运行，启动后返回任务 ID、子 agent 名称、项目/工作区和分支（非 Git 直连任务分支为空）。任务结束时，父 agent 会收到回答及分支提交统计（Git 任务）或 SHA-256 产物清单（v2 任务）。停止子 agent 会通知 worker 取消对应任务。
+
+`task` 设为已结束任务 ID 时，会把 `prompt` 作为后续消息发送到同一工作区 Session（或延续 v2 `nativeSessionId`）继续执行。
 
 <a id="run-tasks"></a>
 ### 运行任务
 
-worker 只在接受派活打开时服务任务请求，且每个任务只服务启动它的电脑。它在第一个 checkout 拥有所发送远程之一的已打开项目中运行任务；没有这样的项目时，它拒绝任务，并提示在那台电脑的 URJARVIS 中打开项目。它在该项目的工作区中创建一个以任务描述为标题的 Session，该 Session 进入任务分支上的新 worktree，因此任务绝不会修改其用户正在使用的 checkout。任务的第一条消息写明发送方电脑，并要求在该分支上提交，再用 `git push -u` 推送到匹配的远程。该 Session 是 worker 应用的普通 Session：它出现在 Session 列表和日志中，按下一节所述使用发送方的模型运行，其审批按 worker 的权限设置询问 worker 的用户。等待审批的任务对发送方而言仍在运行。worker 在内存中保存任务，因此重启后不再认识它们，发送方会报告这一点；它们的 Session 和分支保留。
+worker 只在接受派活打开时服务任务请求，且每个任务只服务启动它的电脑。若为匹配远程 URL 的 Git 仓库请求，则在对应已打开项目中创建新 worktree 和分支，不修改用户正在编辑的工作树；若为非 Git 直连工作区请求（`remotes: []`、指定 `directory` 或未指定 `base` 的回退），则直接在目标或首个已打开的工作区中新建 Session 运行（仅当受控电脑未打开任何工作区时才拒绝）。该 Session 出现在 worker 的会话列表中，按 v1 借用发送方模型或按 v2 调用本地外部 Agent，并遵循 worker 本机的权限配置。
 
 -----
 

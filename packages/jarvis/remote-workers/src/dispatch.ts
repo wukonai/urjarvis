@@ -24,6 +24,7 @@ import type { SenderSide } from './sender.ts'
 import { startedReply, waitReply } from './task-wire.ts'
 import type { StartedReply, WaitReply } from './task-wire.ts'
 import type { MachineView } from './types.ts'
+import { v2AgentsReply, v2StartedReply, v2TaskSnapshot, type V2TaskSnapshot, type V2WorkspaceTarget } from './v2-wire.ts'
 import type { WireResult } from './wire.ts'
 
 /** What sending tasks needs from the plugin's configuration. */
@@ -44,6 +45,7 @@ export interface DispatchOptions {
 
 /** A task the tool asked the backend to start or continue. */
 interface Plan {
+  readonly mode: 'v1' | 'v2'
   readonly machine: MachineView
   readonly taskId: string
   readonly kind: 'start' | 'send'
@@ -51,10 +53,13 @@ interface Plan {
   readonly prompt: string
   readonly branch: string
   readonly base: string | undefined
-  /** The parent's model, by its route here. */
-  readonly selection: ModelSelection
-  /** The parent's model, as the other computer sees it. */
-  readonly model: LentModel
+  readonly directory: string | undefined
+  readonly agentId: string | undefined
+  readonly gitRequested: boolean
+  /** The parent's model, by its route here, omitted when running a Protocol v2 native remote agent. */
+  readonly selection: ModelSelection | undefined
+  /** The parent's model, as the other computer sees it, omitted for Protocol v2 tasks. */
+  readonly model: LentModel | undefined
   reply?: StartedReply
 }
 
@@ -66,6 +71,8 @@ interface DispatchArgs {
   readonly task?: string
   readonly branch?: string
   readonly base?: string
+  readonly directory?: string
+  readonly agent?: string
 }
 
 const STARTED_SCHEMA = {
@@ -95,11 +102,13 @@ export function registerDispatch(ctx: Context, sender: SenderSide, options: Disp
     const plans = new WeakMap<readonly ContentBlock[], Plan>()
     // Tasks whose child is running, so a follow-up waits for the end.
     const running = new Set<string>()
+    // Tasks executed via Protocol v2 so follow-ups resume over `/v2/tasks/send`.
+    const v2Tasks = new Set<string>()
 
     const lending = new ModelLending(sub.llm, sender, options)
     sub.effect(() => () => { lending.dispose() }, 'remote-workers: lent models')
 
-    sub.subagents.registerProvider(remoteProvider(sender, options, lending, plans, running))
+    sub.subagents.registerProvider(remoteProvider(sender, options, lending, plans, running, v2Tasks))
 
     const tool = (machines: readonly MachineView[]) => defineTool({
       name: options.toolName,
@@ -109,8 +118,10 @@ export function registerDispatch(ctx: Context, sender: SenderSide, options: Disp
         description: { type: 'string', description: 'A few words describing the task, shown with it.', required: true },
         prompt: { type: 'string', description: 'The complete task, or the follow-up message when `task` is set. The other computer sees nothing of this conversation.', required: true },
         task: { type: 'string', description: 'ID of an ended task on that computer to continue: `prompt` goes to its Session and worktree.' },
-        branch: { type: 'string', description: 'New branch for a new task, a few lowercase words joined by hyphens. Omit to generate one.' },
-        base: { type: 'string', description: 'Branch of the repository\'s remote to start a new task from, such as main; the computer fetches it first. Omit to start from that computer\'s current commit.' },
+        branch: { type: 'string', description: 'New branch for a new Git repository task, a few lowercase words joined by hyphens. Omit to generate one (ignored for non-Git direct workspace tasks).' },
+        base: { type: 'string', description: 'Branch of the repository\'s remote to start a new Git task from, such as main; the computer fetches it first. Omit to start from that computer\'s current commit or run outside a Git checkout.' },
+        directory: { type: 'string', description: 'Optional target directory path or workspace name on the paired computer for non-Git, system operations, device flashing, or Office tasks.' },
+        agent: { type: 'string', description: 'Optional external agent ID installed on the paired computer (Protocol v2) to execute directly without borrowing this session\'s model.' },
       },
       output: {
         schema: STARTED_SCHEMA,
@@ -125,12 +136,22 @@ export function registerDispatch(ctx: Context, sender: SenderSide, options: Disp
           throw new HarnessError(`Task ${args.task} is still running; wait for its notice or stop it first`, 'REMOTE_TASK_RUNNING')
         }
         const selection = parent.model.current()
-        if (selection === undefined) throw new HarnessError('This session has no model to lend the other computer', 'REMOTE_TASK_NO_MODEL')
-        const model = lentModelOf(selection, await sub.llm.resolveModelInfo(selection.provider, selection.model, exec.signal))
+        const v2Mode = args.agent !== undefined
+          || (args.task === undefined && selection === undefined)
+          || (args.task !== undefined && v2Tasks.has(args.task))
+        if (!v2Mode && selection === undefined) {
+          throw new HarnessError('This session has no model to lend the other computer', 'REMOTE_TASK_NO_MODEL')
+        }
+        const model = !v2Mode && selection !== undefined
+          ? lentModelOf(selection, await sub.llm.resolveModelInfo(selection.provider, selection.model, exec.signal))
+          : undefined
         const taskId = args.task ?? randomUUID()
         const plan: Plan = {
+          mode: v2Mode ? 'v2' : 'v1',
           machine, taskId, kind: args.task === undefined ? 'start' : 'send', title: args.description, prompt: args.prompt,
-          branch: args.branch ?? `${options.branchPrefix}${taskId.slice(0, 8)}`, base: args.base, selection, model,
+          branch: args.branch ?? `${options.branchPrefix}${taskId.slice(0, 8)}`, base: args.base,
+          directory: args.directory, agentId: args.agent, gitRequested: args.branch !== undefined || args.base !== undefined,
+          selection, model,
         }
         const prompt: ContentBlock[] = [{ type: 'text', text: args.prompt }]
         plans.set(prompt, plan)
@@ -171,7 +192,7 @@ export function registerDispatch(ctx: Context, sender: SenderSide, options: Disp
  */
 export function toolDescription(machines: readonly MachineView[]): string {
   const names = machines.map(machine => machine.name).join(', ')
-  return `Send a task to another computer of the user. Paired computers: ${names}. The computer runs the task in its own copy of this session's repository, the project there with the same Git remote, in a new session and Git worktree on a new branch, with its own tools and approvals, and pushes the branch when done. It sees nothing of this conversation. The call returns once the task has started, with its ID, agent name, and branch; you are notified when it ends, with its answer and commits, and stopping that agent stops the task. Fetch the branch to review or merge the changes. To follow up on an ended task, call again with its \`task\` ID.`
+  return `Send a task to another computer of the user. Paired computers: ${names}. Works both for shared Git repositories (running in an isolated Git worktree and branch on the paired computer) and for non-Git system operations, device tasks, or Office workflows (no Git remote required). Use \`directory\` to target a specific remote folder/workspace or \`agent\` to invoke a native external agent installed on that computer. Returns once started with the task ID, agent name, workspace/project, and branch; you are notified when it ends. To follow up on an ended task, call again with its \`task\` ID.`
 }
 
 /**
@@ -207,7 +228,8 @@ export function pickComputer(machines: readonly MachineView[], wanted: string): 
 }
 
 function remoteProvider(
-  sender: SenderSide, options: DispatchOptions, lending: ModelLending, plans: WeakMap<readonly ContentBlock[], Plan>, running: Set<string>,
+  sender: SenderSide, options: DispatchOptions, lending: ModelLending, plans: WeakMap<readonly ContentBlock[], Plan>,
+  running: Set<string>, v2Tasks: Set<string>,
 ): SubagentProvider {
   return {
     name: options.provider,
@@ -219,42 +241,121 @@ function remoteProvider(
         throw new HarnessError(`The ${options.provider} backend runs only tasks of ${options.toolName}`, 'REMOTE_COMPUTER_NO_TASK')
       }
       plans.delete(request.prompt)
-      // Lend first: the task asks for the model as soon as it starts.
-      const release = lending.lend(plan.machine, plan.selection)
+      // Lend first for v1 tasks: the worker's Session asks for the model as soon as it starts.
+      const release = plan.mode === 'v1' && plan.selection !== undefined ? lending.lend(plan.machine, plan.selection) : undefined
       try {
         plan.reply = await startTask(sender, plan, request)
       } catch (error) {
-        release()
+        release?.()
         throw error
       }
+      if (plan.mode === 'v2') v2Tasks.add(plan.taskId)
       running.add(plan.taskId)
       return remoteRun(sender, options, plan, () => {
         running.delete(plan.taskId)
-        release()
+        release?.()
       })
     },
   }
 }
 
+async function resolveRemoteAgentId(sender: SenderSide, plan: Plan, signal: AbortSignal): Promise<string> {
+  if (plan.agentId !== undefined && plan.agentId.trim() !== '') return plan.agentId.trim()
+  const res = await sender.request(plan.machine.id, '/v2/agents', {}, signal)
+  signal.throwIfAborted()
+  if (res.kind === 'ok') {
+    const parsed = v2AgentsReply.safeParse(res.result)
+    const firstAvailable = parsed.success ? parsed.data.agents.find(a => a.available) : undefined
+    if (firstAvailable !== undefined) return firstAvailable.id
+  }
+  if (plan.selection === undefined) {
+    throw new HarnessError(
+      'This session has no model to lend the other computer, and the remote computer has no available external agents',
+      'REMOTE_TASK_NO_MODEL',
+    )
+  }
+  throw new HarnessError(`${plan.machine.name} has no available external agents for Protocol v2 execution`, 'REMOTE_TASK_REFUSED')
+}
+
 async function startTask(sender: SenderSide, plan: Plan, request: ResolvedSubagentStartRequest): Promise<StartedReply> {
   const { machine, taskId } = plan
+  if (plan.mode === 'v2') {
+    let result: WireResult
+    if (plan.kind === 'send') {
+      result = await sender.request(machine.id, '/v2/tasks/send', { taskId, prompt: plan.prompt }, request.signal)
+    } else {
+      const agentId = await resolveRemoteAgentId(sender, plan, request.signal)
+      const remotes = plan.directory === undefined
+        ? [...new Set((await remotesOf(request.cwd, request.signal)).map(remote => normalizeRemote(remote.url)))]
+        : []
+      const workspace: V2WorkspaceTarget = plan.directory === undefined && remotes.length > 0 && plan.gitRequested
+        ? {
+          kind: 'git',
+          remotes,
+          branch: plan.branch,
+          ...plan.base === undefined ? {} : { base: plan.base },
+        }
+        : {
+          kind: 'directory',
+          ...plan.directory === undefined ? {} : { path: plan.directory },
+          isolate: plan.directory === undefined,
+        }
+      result = await sender.request(machine.id, '/v2/tasks/start', {
+        taskId,
+        title: plan.title,
+        prompt: plan.prompt,
+        agentId,
+        workspace,
+        permissionMode: 'workspace-write',
+        collectArtifacts: true,
+      }, request.signal)
+    }
+    request.signal.throwIfAborted()
+    switch (result.kind) {
+      case 'unreachable': throw new HarnessError(`${machine.name} did not answer: ${result.reason}`, 'REMOTE_COMPUTER_UNREACHABLE')
+      case 'failed': throw new HarnessError(`${machine.name} refused the task: ${result.message}`, 'REMOTE_TASK_REFUSED')
+      case 'ok': {
+        const reply = v2StartedReply.safeParse(result.result)
+        if (!reply.success) throw new HarnessError(`${machine.name} replied with something other than a started v2 task`, 'REMOTE_TASK_REFUSED')
+        return { project: reply.data.cwd, branch: reply.data.branch ?? '', remote: '' }
+      }
+    }
+  }
+
   let result: WireResult
+  let nonGitRequest = false
   if (plan.kind === 'send') {
     result = await sender.request(machine.id, '/v1/tasks/send', { taskId, prompt: plan.prompt, model: plan.model }, request.signal)
   } else {
-    const remotes = [...new Set((await remotesOf(request.cwd, request.signal)).map(remote => normalizeRemote(remote.url)))]
-    if (remotes.length === 0) {
-      throw new HarnessError('This session does not work in a Git checkout with a remote, so the other computer cannot find the project', 'REMOTE_TASK_NO_REPOSITORY')
+    const remotes = plan.directory !== undefined
+      ? []
+      : [...new Set((await remotesOf(request.cwd, request.signal)).map(remote => normalizeRemote(remote.url)))]
+    nonGitRequest = remotes.length === 0 || plan.directory !== undefined
+    if (nonGitRequest) {
+      result = await sender.request(machine.id, '/v1/tasks/start', {
+        taskId, title: plan.title, prompt: plan.prompt, remotes: [], branch: '',
+        ...plan.directory === undefined ? {} : { directory: plan.directory },
+        model: plan.model,
+      }, request.signal)
+    } else {
+      result = await sender.request(machine.id, '/v1/tasks/start', {
+        taskId, title: plan.title, prompt: plan.prompt, remotes, branch: plan.branch, model: plan.model,
+        ...plan.base === undefined ? {} : { base: plan.base },
+      }, request.signal)
     }
-    result = await sender.request(machine.id, '/v1/tasks/start', {
-      taskId, title: plan.title, prompt: plan.prompt, remotes, branch: plan.branch, model: plan.model,
-      ...plan.base === undefined ? {} : { base: plan.base },
-    }, request.signal)
   }
   request.signal.throwIfAborted()
   switch (result.kind) {
     case 'unreachable': throw new HarnessError(`${machine.name} did not answer: ${result.reason}`, 'REMOTE_COMPUTER_UNREACHABLE')
-    case 'failed': throw new HarnessError(`${machine.name} refused the task: ${result.message}`, 'REMOTE_TASK_REFUSED')
+    case 'failed': {
+      if (nonGitRequest && result.code === 'bad-request') {
+        throw new HarnessError(
+          `${machine.name} refused the task: ${result.message} (non-Git directory dispatch requires URJARVIS v0.4.6+ on ${machine.name})`,
+          'REMOTE_TASK_REFUSED',
+        )
+      }
+      throw new HarnessError(`${machine.name} refused the task: ${result.message}`, 'REMOTE_TASK_REFUSED')
+    }
     case 'ok': {
       const reply = startedReply.safeParse(result.result)
       if (!reply.success) throw new HarnessError(`${machine.name} replied with something other than a started task`, 'REMOTE_TASK_REFUSED')
@@ -270,6 +371,7 @@ function remoteRun(sender: SenderSide, options: DispatchOptions, plan: Plan, end
     settled = true
     ended()
   })
+  const cancelPath = plan.mode === 'v2' ? '/v2/tasks/cancel' : '/v1/tasks/cancel'
   return {
     id: brandString<SessionId>(randomUUID()),
     result,
@@ -277,7 +379,7 @@ function remoteRun(sender: SenderSide, options: DispatchOptions, plan: Plan, end
       if (!settled && !stop.signal.aborted) {
         stop.abort(new Error('stopped'))
         // Best effort: an unreachable computer finishes the task on its own.
-        await sender.request(plan.machine.id, '/v1/tasks/cancel', { taskId: plan.taskId }, AbortSignal.timeout(options.requestTimeoutMs))
+        await sender.request(plan.machine.id, cancelPath, { taskId: plan.taskId }, AbortSignal.timeout(options.requestTimeoutMs))
           .catch((error: unknown) => {
             // The computer was unpaired meanwhile, so there is nobody to tell.
             void error
@@ -291,12 +393,13 @@ function remoteRun(sender: SenderSide, options: DispatchOptions, plan: Plan, end
 async function follow(sender: SenderSide, options: DispatchOptions, plan: Plan, signal: AbortSignal): Promise<SubagentResult> {
   const { machine, taskId } = plan
   const aborted: SubagentResult = { output: [], stopReason: 'aborted' }
+  const waitPath = plan.mode === 'v2' ? '/v2/tasks/wait' : '/v1/tasks/wait'
   let troubleSince: number | undefined
   let delay = options.retryDelayMs
   for (;;) {
     let result: WireResult
     try {
-      result = await sender.request(machine.id, '/v1/tasks/wait', { taskId, waitMs: options.pollWaitMs }, signal, {
+      result = await sender.request(machine.id, waitPath, { taskId, waitMs: options.pollWaitMs }, signal, {
         timeoutMs: options.pollWaitMs + options.requestTimeoutMs,
       })
     } catch (error) {
@@ -305,14 +408,25 @@ async function follow(sender: SenderSide, options: DispatchOptions, plan: Plan, 
     // A stopped request reads as unreachable; the wait below then ends the loop.
     let trouble: string
     if (result.kind === 'ok') {
-      const reply = waitReply.safeParse(result.result)
-      if (reply.success && reply.data.state === 'finished') return finished(plan, reply.data)
-      if (reply.success) {
-        troubleSince = undefined
-        delay = options.retryDelayMs
-        continue
+      if (plan.mode === 'v2') {
+        const snap = v2TaskSnapshot.safeParse(result.result)
+        if (snap.success) {
+          if (snap.data.status !== 'running') return finishedV2(plan, snap.data)
+          troubleSince = undefined
+          delay = options.retryDelayMs
+          continue
+        }
+        trouble = 'it replied with something other than a v2 task snapshot'
+      } else {
+        const reply = waitReply.safeParse(result.result)
+        if (reply.success && reply.data.state === 'finished') return finished(plan, reply.data)
+        if (reply.success) {
+          troubleSince = undefined
+          delay = options.retryDelayMs
+          continue
+        }
+        trouble = 'it replied with something other than a task state'
       }
-      trouble = 'it replied with something other than a task state'
     } else if (result.kind === 'failed') {
       if (result.code === 'not-found') return failed(`${machine.name} no longer knows task ${taskId}; it may have restarted, and its Session there shows how far the task got`)
       if (result.code === 'unauthorized') return failed(`${machine.name} no longer accepts this computer; pair them again`)
@@ -339,6 +453,33 @@ function failed(diagnostic: string): SubagentResult {
   return { output: [], stopReason: 'error', diagnostic }
 }
 
+function finishedV2(plan: Plan, snap: V2TaskSnapshot): SubagentResult {
+  const { machine, taskId } = plan
+  const artifactLines = snap.artifacts.length === 0
+    ? []
+    : ['Artifacts:', ...snap.artifacts.map(a => `- ${a.path} (${a.size} bytes, sha256: ${a.sha256})`)]
+  const lines = [
+    `Task ${taskId} on ${machine.name} via external agent ${snap.agentId} (${snap.cwd}${snap.branch === undefined ? '' : `, branch ${snap.branch}`}).`,
+    ...snap.diagnostic === undefined ? [] : [`Diagnostic: ${snap.diagnostic}`],
+    ...artifactLines,
+  ]
+  const details = lines.join('\n')
+  if (snap.status === 'cancelled') {
+    return { output: snap.answer === '' ? [] : [{ type: 'text', text: `${snap.answer}\n\n${details}` }], stopReason: 'aborted' }
+  }
+  if (snap.status === 'error') {
+    return {
+      output: [{ type: 'text', text: snap.answer === '' ? details : `${snap.answer}\n\n${details}` }],
+      stopReason: 'error',
+      diagnostic: snap.diagnostic ?? `External agent task ended with status error on ${machine.name}`,
+    }
+  }
+  return {
+    output: [{ type: 'text', text: snap.answer === '' ? details : `${snap.answer}\n\n${details}` }],
+    stopReason: 'completed',
+  }
+}
+
 /**
  * The parent's notice of an ended task: the task's answer, then where its changes are.
  * @param plan - the task.
@@ -348,12 +489,14 @@ function failed(diagnostic: string): SubagentResult {
 function finished(plan: Plan, reply: Extract<WaitReply, { state: 'finished' }>): SubagentResult {
   const { machine, taskId } = plan
   const { project, branch, remote } = plan.reply as StartedReply
-  const lines = [
-    `Task ${taskId} on ${machine.name}, project ${project}, branch ${branch}: ${reply.pushed ? `pushed to its remote ${remote}` : 'not pushed'}.`,
-    ...reply.commits === '' ? ['No commits.'] : ['Commits:', reply.commits],
-    ...reply.diffStat === '' ? [] : ['Changed files:', reply.diffStat],
-    ...reply.uncommitted === '' ? [] : ['Uncommitted changes left on that computer:', reply.uncommitted],
-  ]
+  const lines = branch === ''
+    ? [`Task ${taskId} on ${machine.name} (workspace ${project}).`]
+    : [
+      `Task ${taskId} on ${machine.name}, project ${project}, branch ${branch}: ${reply.pushed ? `pushed to its remote ${remote}` : 'not pushed'}.`,
+      ...reply.commits === '' ? ['No commits.'] : ['Commits:', reply.commits],
+      ...reply.diffStat === '' ? [] : ['Changed files:', reply.diffStat],
+      ...reply.uncommitted === '' ? [] : ['Uncommitted changes left on that computer:', reply.uncommitted],
+    ]
   const details = lines.join('\n')
   if (reply.answer === '') {
     return {

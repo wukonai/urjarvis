@@ -56,6 +56,14 @@ export interface TaskHost {
    */
   start(project: Project, title: string, branch: string, from: string | undefined, signal: AbortSignal): Promise<StartedSession>
   /**
+   * Create a task's Session directly in a workspace without creating a Git worktree.
+   * @param project - the workspace.
+   * @param title - Session title.
+   * @param signal - cancellation.
+   * @returns the Session and workspace directory.
+   */
+  startDirect(project: Project, title: string, signal: AbortSignal): Promise<{ readonly sessionId: SessionId; readonly path: string }>
+  /**
    * Choose the model of a Session's next steps.
    * @param sessionId - the Session.
    * @param selection - the model's route and ID, and the reasoning effort.
@@ -97,22 +105,29 @@ export interface TaskHost {
  * @returns the host.
  */
 export function sessionTaskHost(ctx: Context): TaskHost {
-  const services = () => {
+  const sessionServices = () => {
     const sessions = ctx.get('sessionController')
     const registry = ctx.get('workspaceRegistry')
+    if (sessions === undefined || registry === undefined) {
+      throw new WireError('task-refused', 'This computer cannot run tasks: its app has no Sessions, projects, or worktrees')
+    }
+    return { sessions, registry }
+  }
+  const services = () => {
+    const { sessions, registry } = sessionServices()
     const worktrees = ctx.get('worktrees')
-    if (sessions === undefined || registry === undefined || worktrees === undefined) {
+    if (worktrees === undefined) {
       throw new WireError('task-refused', 'This computer cannot run tasks: its app has no Sessions, projects, or worktrees')
     }
     return { sessions, registry, worktrees }
   }
   const agentOf = async (sessionId: SessionId) => {
-    const resolved = await services().sessions.resolveAgent(sessionId)
+    const resolved = await sessionServices().sessions.resolveAgent(sessionId)
     if ('error' in resolved) throw resolved.error
     return resolved.agent
   }
   return {
-    projects: () => services().registry.list().map(({ id, path, title }) => ({ id, path, title })),
+    projects: () => sessionServices().registry.list().map(({ id, path, title }) => ({ id, path, title })),
     async start(project, title, branch, from, signal) {
       const { sessions, worktrees } = services()
       const { sessionId } = await sessions.create({ workspaceId: project.id })
@@ -121,19 +136,25 @@ export function sessionTaskHost(ctx: Context): TaskHost {
       const worktree = await worktrees.create(await agentOf(sessionId), options, signal)
       return { sessionId, path: worktree.path, branch: worktree.branch, baseCommit: worktree.baseCommit }
     },
+    async startDirect(project, title, _signal) {
+      const { sessions } = sessionServices()
+      const { sessionId } = await sessions.create({ workspaceId: project.id })
+      await sessions.rename({ sessionId, title })
+      return { sessionId, path: project.path }
+    },
     async selectModel(sessionId, selection) {
       (await agentOf(sessionId)).model.select(selection)
     },
     async cursor(sessionId, signal) {
-      return (await services().sessions.state({ sessionId }, signal)).cursor
+      return (await sessionServices().sessions.state({ sessionId }, signal)).cursor
     },
     async prompt(sessionId, text, signal) {
-      await services().sessions.prompt({
+      await sessionServices().sessions.prompt({
         requestId: brandString<SessionRequestId>(randomUUID()), sessionId, mode: 'queue', content: [{ type: 'text', text }],
       }, signal)
     },
     async wait(sessionId, afterSeq, waitMs, signal) {
-      const waited = await services().sessions.wait({ sessionId, afterSeq, timeoutMs: waitMs, maxMessages: 1 }, signal)
+      const waited = await sessionServices().sessions.wait({ sessionId, afterSeq, timeoutMs: waitMs, maxMessages: 1 }, signal)
       switch (waited.reason) {
         case 'timeout': return { kind: 'running' }
         case 'input-required': return { kind: 'needs-input' }
@@ -141,7 +162,7 @@ export function sessionTaskHost(ctx: Context): TaskHost {
       }
     },
     cancel(sessionId) {
-      services().sessions.cancel({ sessionId })
+      sessionServices().sessions.cancel({ sessionId })
     },
   }
 }

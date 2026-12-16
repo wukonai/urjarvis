@@ -20,6 +20,7 @@ import { WireError } from './wire.ts'
 
 /** A running or ended task. */
 interface Task {
+  readonly mode: 'git' | 'direct'
   readonly coordinator: CoordinatorId
   readonly sessionId: SessionId
   readonly project: string
@@ -50,6 +51,29 @@ export function remoteTaskPrompt(sender: string, branch: string, remote: string,
     `This task comes from ${sender}, another computer of the same user. You work in your own Git worktree on branch ${branch}.`,
     `Commit your changes on ${branch}, then push it with \`git push -u ${remote} ${branch}\`; do not merge or switch branches.`,
     'End with a short summary of what you changed.',
+    '',
+    task,
+  ].join('\n')
+}
+
+/**
+ * The first message of a direct non-Git task in the worker's Session.
+ * @param sender - name of the computer that sent the task.
+ * @param workspacePath - open workspace directory on this computer.
+ * @param task - the task as the sender wrote it.
+ * @param requestedDirectory - optional target directory requested by the sender.
+ * @returns the message.
+ */
+export function remoteDirectTaskPrompt(
+  sender: string, workspacePath: string, task: string, requestedDirectory?: string,
+): string {
+  const scopeNote = requestedDirectory !== undefined && requestedDirectory.trim() !== '' && requestedDirectory.trim() !== workspacePath
+    ? `Target directory requested by sender: ${requestedDirectory.trim()} (your session starts in workspace ${workspacePath}).`
+    : `You work directly in workspace ${workspacePath} on this computer (no Git worktree or git push is needed).`
+  return [
+    `This task comes from ${sender}, another computer of the same user.`,
+    scopeNote,
+    'End with a clear summary of what you checked, ran, or changed.',
     '',
     task,
   ].join('\n')
@@ -113,23 +137,51 @@ export class WorkerTasks {
     if (this.tasks.has(taskId) || this.starting.has(taskId)) throw new WireError('bad-request', 'A task with that ID exists')
     this.starting.add(taskId)
     try {
-      const match = await this.project(request.remotes, signal)
-      if (match === undefined) {
+      const match = request.directory === undefined && request.remotes.length > 0
+        ? await this.project(request.remotes, signal)
+        : undefined
+      if (match !== undefined) {
+        const { project, remote } = match
+        const from = request.base === undefined ? undefined : `refs/remotes/${remote}/${request.base}`
+        const branchName = request.branch === '' ? `remote-${taskId.slice(0, 8)}` : request.branch
+        const started = await this.host.start(project, request.title, branchName, from, signal).catch((error: unknown) => {
+          if (error instanceof WireError) throw error
+          throw new WireError('task-refused', `The task could not start: ${String(error)}`)
+        })
+        await this.borrow(requester, started.sessionId, request.model)
+        const afterSeq = await this.host.cursor(started.sessionId, signal)
+        await this.host.prompt(started.sessionId, remoteTaskPrompt(requester.name, started.branch, remote, request.prompt), signal)
+        this.tasks.set(taskId, {
+          mode: 'git', coordinator: requester.id, sessionId: started.sessionId, project: project.title, path: started.path,
+          branch: started.branch, baseCommit: started.baseCommit, remote, afterSeq,
+        })
+        return { project: project.title, branch: started.branch, remote }
+      }
+
+      if (request.remotes.length > 0 && request.base !== undefined) {
         throw new WireError('task-refused', 'No project open on this computer has the repository; open it in URJARVIS there first')
       }
-      const { project, remote } = match
-      const from = request.base === undefined ? undefined : `refs/remotes/${remote}/${request.base}`
-      const started = await this.host.start(project, request.title, request.branch, from, signal).catch((error: unknown) => {
+
+      const directProject = this.pickDirectProject(request.directory)
+      if (directProject === undefined) {
+        throw new WireError('task-refused', 'No workspace is open on this computer; open a workspace in URJARVIS there first')
+      }
+      const started = await this.host.startDirect(directProject, request.title, signal).catch((error: unknown) => {
+        if (error instanceof WireError) throw error
         throw new WireError('task-refused', `The task could not start: ${String(error)}`)
       })
       await this.borrow(requester, started.sessionId, request.model)
       const afterSeq = await this.host.cursor(started.sessionId, signal)
-      await this.host.prompt(started.sessionId, remoteTaskPrompt(requester.name, started.branch, remote, request.prompt), signal)
+      await this.host.prompt(
+        started.sessionId,
+        remoteDirectTaskPrompt(requester.name, started.path, request.prompt, request.directory),
+        signal,
+      )
       this.tasks.set(taskId, {
-        coordinator: requester.id, sessionId: started.sessionId, project: project.title, path: started.path,
-        branch: started.branch, baseCommit: started.baseCommit, remote, afterSeq,
+        mode: 'direct', coordinator: requester.id, sessionId: started.sessionId, project: directProject.title, path: started.path,
+        branch: '', baseCommit: '', remote: '', afterSeq,
       })
-      return { project: project.title, branch: started.branch, remote }
+      return { project: directProject.title, branch: '', remote: '' }
     } finally {
       this.starting.delete(taskId)
     }
@@ -155,7 +207,9 @@ export class WorkerTasks {
       case 'running': return { state: 'running' }
       case 'needs-input': return { state: 'needs-input' }
       case 'idle': {
-        const summary = await summarizeBranch(task.path, task.baseCommit, task.remote, task.branch, signal)
+        const summary = task.mode === 'git'
+          ? await summarizeBranch(task.path, task.baseCommit, task.remote, task.branch, signal)
+          : { commits: '', diffStat: '', uncommitted: '', pushed: false }
         return { state: 'finished', answer: state.answer, ...summary }
       }
     }
@@ -176,6 +230,20 @@ export class WorkerTasks {
       throw new WireError('not-found', 'This computer has no such task; it may have restarted since the task started')
     }
     return task
+  }
+
+  private pickDirectProject(directory?: string): Project | undefined {
+    const projects = this.host.projects()
+    const target = directory?.trim()
+    if (target !== undefined && target !== '') {
+      const normalized = target.replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase()
+      const matched = projects.find(
+        entry => entry.path.replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase() === normalized
+          || entry.title.trim().toLowerCase() === normalized,
+      )
+      if (matched !== undefined) return matched
+    }
+    return projects[0]
   }
 
   private async project(

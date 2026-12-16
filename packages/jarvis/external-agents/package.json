@@ -1,7 +1,7 @@
 {
   "name": "@urjarvis/dsh-external-agents",
   "description": "URJARVIS (贾维斯) external agent discovery, custom CLI registry, and hybrid OAR/ACP/PTY execution runtime with zero-login main-session LLM routing and resumable session mappings",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

@@ -6,6 +6,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { AppInfo, Packager } from 'app-builder-lib'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import {
@@ -278,6 +279,73 @@ describe('packaging identity', () => {
     const { localUnsignedPackageEnvironment } = await import('../scripts/desktop-package-environment.mjs')
     expect(localUnsignedPackageEnvironment({}).DSH_DESKTOP_APP_ID).toBe('com.wukonai.urjarvis')
     expect(localUnsignedPackageEnvironment({ URJARVIS_EDITION: 'cn' }).DSH_DESKTOP_APP_ID).toBe('cn.urjarvis.agent')
+  })
+
+  it('ships a standard DIB+PNG Windows application icon and wires NSIS/Windows update config', async () => {
+    const icoPath = fileURLToPath(new URL('../resources/icon-windows.ico', import.meta.url))
+    const ico = readFileSync(icoPath)
+    expect(ico.readUInt16LE(0)).toBe(0)
+    expect(ico.readUInt16LE(2)).toBe(1)
+    const count = ico.readUInt16LE(4)
+    expect(count).toBeGreaterThanOrEqual(7)
+    const entries = new Map<number, Buffer>()
+    for (let i = 0; i < count; i++) {
+      const at = 6 + i * 16
+      const width = ico.readUInt8(at) || 256
+      const size = ico.readUInt32LE(at + 8)
+      const offset = ico.readUInt32LE(at + 12)
+      entries.set(width, ico.subarray(offset, offset + size))
+    }
+    for (const dibSize of [16, 24, 32, 48, 64, 128]) {
+      const entry = entries.get(dibSize)
+      expect(entry?.readUInt32LE(0)).toBe(40)
+    }
+    expect(entries.get(256)?.subarray(0, 4)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+
+    const baseEnv = {
+      DSH_DESKTOP_APP_ID: 'com.wukonai.urjarvis',
+      DSH_DESKTOP_AUTO_UPDATE_ENV: 'production',
+      DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN: 'https://wukonai.com',
+      DSH_DESKTOP_TARGET_PLATFORM: 'win32',
+      DSH_DESKTOP_TARGET_ARCH: 'x64',
+      DSH_DESKTOP_UNSIGNED: '1',
+    }
+    for (const [name, value] of Object.entries({ ...baseEnv, JARVIS_BRAND: 'jarvis' })) vi.stubEnv(name, value)
+    const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
+
+    const plain = createElectronBuilderConfig(baseEnv, 'win32', 'x64') as unknown as {
+      win: { icon: string }
+      nsis: { installerIcon: string; uninstallerIcon: string }
+      publish: unknown
+    }
+    expect(plain.win.icon).toBe(icoPath)
+    expect(plain.nsis.installerIcon).toBe(icoPath)
+    expect(plain.nsis.uninstallerIcon).toBe(icoPath)
+    expect(plain.publish).toBeNull()
+
+    const globalWin = createElectronBuilderConfig({ ...baseEnv, URJARVIS_WINDOWS_AUTO_UPDATE: '1' }, 'win32', 'x64') as unknown as {
+      publish: Array<{ provider: string; url: string; channel: string }>
+    }
+    expect(globalWin.publish).toEqual([{
+      provider: 'generic',
+      url: 'https://wukonai.com/downloads/urjarvis-agent/feeds/win-x64/',
+      channel: 'stable',
+    }])
+
+    const cnWin = createElectronBuilderConfig({
+      ...baseEnv,
+      DSH_DESKTOP_APP_ID: 'cn.urjarvis.agent',
+      DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN: 'https://wukonai.cn',
+      URJARVIS_EDITION: 'cn',
+      URJARVIS_WINDOWS_AUTO_UPDATE: '1',
+    }, 'win32', 'x64') as unknown as {
+      publish: Array<{ provider: string; url: string; channel: string }>
+    }
+    expect(cnWin.publish).toEqual([{
+      provider: 'generic',
+      url: 'https://wukonai.cn/downloads/urjarvis-agent/feeds/win-x64/',
+      channel: 'stable',
+    }])
   })
 })
 

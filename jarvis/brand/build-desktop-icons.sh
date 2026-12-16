@@ -36,6 +36,69 @@ FILTER
 
 rounded 824 185 1024 100 "$out/icon-macos.png"
 rounded 960 170 1024 32 "$out/icon-windows.png"
+# Windows Explorer and NSIS require classic uncompressed 32-bit DIB+AND-mask entries for <=128 px
+# alongside the 256 px PNG entry; an all-PNG ICO breaks small shell/installer icon rendering.
+node --input-type=module -e '
+import { createRequire } from "node:module"
+import { readFileSync, writeFileSync } from "node:fs"
+const req = createRequire(process.argv[1])
+const sharp = req("sharp")
+const input = readFileSync(process.argv[2])
+const sizes = [16, 24, 32, 48, 64, 128, 256]
+function makeDibEntry(rgba, size) {
+  const header = Buffer.alloc(40)
+  header.writeUInt32LE(40, 0)
+  header.writeInt32LE(size, 4)
+  header.writeInt32LE(size * 2, 8)
+  header.writeUInt16LE(1, 12)
+  header.writeUInt16LE(32, 14)
+  header.writeUInt32LE(0, 16)
+  header.writeUInt32LE(size * size * 4, 20)
+  const xorBuf = Buffer.alloc(size * size * 4)
+  const maskStride = Math.ceil(size / 32) * 4
+  const andBuf = Buffer.alloc(maskStride * size)
+  for (let y = 0; y < size; y++) {
+    const srcY = size - 1 - y
+    for (let x = 0; x < size; x++) {
+      const sOff = (srcY * size + x) * 4
+      const dOff = (y * size + x) * 4
+      const [r, g, b, a] = [rgba[sOff], rgba[sOff + 1], rgba[sOff + 2], rgba[sOff + 3]]
+      xorBuf[dOff] = b
+      xorBuf[dOff + 1] = g
+      xorBuf[dOff + 2] = r
+      xorBuf[dOff + 3] = a
+      if (a < 128) andBuf[y * maskStride + (x >> 3)] |= 1 << (7 - (x & 7))
+    }
+  }
+  return Buffer.concat([header, xorBuf, andBuf])
+}
+const entries = []
+for (const size of sizes) {
+  entries.push({
+    size,
+    data: size < 256
+      ? makeDibEntry((await sharp(input).resize(size, size).ensureAlpha().raw().toBuffer()), size)
+      : await sharp(input).resize(size, size).png().toBuffer(),
+  })
+}
+const header = Buffer.alloc(6 + 16 * entries.length)
+header.writeUInt16LE(0, 0)
+header.writeUInt16LE(1, 2)
+header.writeUInt16LE(entries.length, 4)
+let offset = header.length
+entries.forEach((entry, idx) => {
+  const at = 6 + idx * 16
+  const edge = entry.size === 256 ? 0 : entry.size
+  header.writeUInt8(edge, at)
+  header.writeUInt8(edge, at + 1)
+  header.writeUInt16LE(1, at + 4)
+  header.writeUInt16LE(32, at + 6)
+  header.writeUInt32LE(entry.data.length, at + 8)
+  header.writeUInt32LE(offset, at + 12)
+  offset += entry.data.length
+})
+writeFileSync(process.argv[3], Buffer.concat([header, ...entries.map(e => e.data)]))
+' "$root/apps/desktop/package.json" "$out/icon-windows.png" "$out/icon-windows.ico"
 ffmpeg -v error -y -i "$source_png" \
   -vf "scale=1024:1024:flags=lanczos,format=rgba,pad=1104:1104:40:40:color=0x00000000" \
   -frames:v 1 "$out/icon.png"

@@ -409,6 +409,7 @@ jobs:
       - name: Build and smoke-test Global Windows x64 NSIS installer
         env:
           URJARVIS_EDITION: global
+          URJARVIS_WINDOWS_AUTO_UPDATE: '1'
         run: pnpm run package:desktop:win:x64:unsigned
       - name: Stage & sign Global Windows x64 installer
         env:
@@ -416,6 +417,14 @@ jobs:
           CERTUM_OTP: ${{ secrets.CERTUM_OTP_URI || secrets.CERTUM_OTP }}
           CERTUM_CERT_SHA1: ${{ secrets.CERTUM_CERT_SHA1 }}
         run: |
+          $appUpdate = "apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/win-unpacked/resources/app-update.yml"
+          if (-not (Test-Path -LiteralPath $appUpdate)) {
+            throw "Missing packaged Windows auto-update config: $appUpdate"
+          }
+          $appUpdateText = Get-Content -LiteralPath $appUpdate -Raw
+          if ($appUpdateText -notmatch "https://wukonai\.com/downloads/urjarvis-agent/feeds/win-x64/" -or $appUpdateText -notmatch "channel:\s*stable") {
+            throw "Unexpected Global Windows app-update.yml contents:`n$appUpdateText"
+          }
           New-Item -ItemType Directory -Force -Path 'dist-installers' | Out-Null
           $ver = node -p "require('./apps/desktop/package.json').version"
           $globalExe = "apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/URJARVIS-$ver-win-x64-unsigned.exe"
@@ -426,6 +435,7 @@ jobs:
             $outExe = "dist-installers/URJARVIS-$ver-win-x64.exe"
             Copy-Item -LiteralPath $globalExe -Destination $outExe -Force
             & jarvis/scripts/sign-windows-certum.ps1 -ProductName "URJARVIS" -ProductUrl "https://wukonai.com" $outExe
+            node jarvis/scripts/verify-windows-exe-icon.mjs $outExe
             $item = Get-Item -LiteralPath $outExe
             $stream = [System.IO.File]::OpenRead($item.FullName)
             try {
@@ -460,6 +470,7 @@ jobs:
       - name: Build and smoke-test Mainland China Windows x64 NSIS installer
         env:
           URJARVIS_EDITION: cn
+          URJARVIS_WINDOWS_AUTO_UPDATE: '1'
         run: pnpm run package:desktop:win:x64:unsigned
       - name: Build companion urj-winbridge binary
         working-directory: jarvis/winbridge
@@ -474,6 +485,14 @@ jobs:
           CERTUM_OTP: ${{ secrets.CERTUM_OTP_URI || secrets.CERTUM_OTP }}
           CERTUM_CERT_SHA1: ${{ secrets.CERTUM_CERT_SHA1 }}
         run: |
+          $appUpdate = "apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/win-unpacked/resources/app-update.yml"
+          if (-not (Test-Path -LiteralPath $appUpdate)) {
+            throw "Missing packaged Mainland China Windows auto-update config: $appUpdate"
+          }
+          $appUpdateText = Get-Content -LiteralPath $appUpdate -Raw
+          if ($appUpdateText -notmatch "https://wukonai\.cn/downloads/urjarvis-agent/feeds/win-x64/" -or $appUpdateText -notmatch "channel:\s*stable") {
+            throw "Unexpected CN Windows app-update.yml contents:`n$appUpdateText"
+          }
           $ver = node -p "require('./apps/desktop/package.json').version"
           $cnExe = "apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/jiaweisi-$ver-win-x64-unsigned.exe"
           if (-not (Test-Path -LiteralPath $cnExe)) {
@@ -483,6 +502,7 @@ jobs:
             $outCnExe = "dist-installers/jiaweisi-$ver-win-x64.exe"
             Copy-Item -LiteralPath $cnExe -Destination $outCnExe -Force
             & jarvis/scripts/sign-windows-certum.ps1 -ProductName "贾维斯" -ProductUrl "https://wukonai.cn" $outCnExe
+            node jarvis/scripts/verify-windows-exe-icon.mjs $outCnExe
             & jarvis/scripts/sign-windows-certum.ps1 -ProductName "URJARVIS WinBridge" -ProductUrl "https://wukonai.com" "dist-installers/urj-winbridge-win-x64.exe"
             $item = Get-Item -LiteralPath $outCnExe
             $stream = [System.IO.File]::OpenRead($item.FullName)

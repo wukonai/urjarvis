@@ -47,6 +47,14 @@ def draw_brand(icon_path: Path, output_path: Path, dark: bool) -> None:
     image.resize((1200, 392), Image.Resampling.LANCZOS).save(output_path.with_name(output_path.stem + '-2x.png'))
 
 
+def draw_uninstaller_sidebar(icon_path: Path, output_path: Path) -> None:
+    """Draw the 164x314 NSIS MUI uninstaller sidebar graphic from the URJARVIS icon."""
+    icon = Image.open(icon_path).convert('RGBA').resize((116, 116), Image.Resampling.LANCZOS)
+    sidebar = Image.new('RGBA', (164, 314), (245, 246, 248, 255))
+    sidebar.alpha_composite(icon, (24, 99))
+    sidebar.save(output_path)
+
+
 def main() -> None:
     """Parse paths and generate the light and dark installer brand assets."""
     parser = argparse.ArgumentParser()
@@ -56,6 +64,7 @@ def main() -> None:
     args.output.mkdir(parents=True, exist_ok=True)
     draw_brand(args.icon, args.output / 'brand.png', dark=False)
     draw_brand(args.icon, args.output / 'brand-dark.png', dark=True)
+    draw_uninstaller_sidebar(args.icon, args.output / 'uninstaller-sidebar.png')
 
 
 if __name__ == '__main__':

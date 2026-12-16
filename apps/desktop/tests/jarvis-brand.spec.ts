@@ -347,6 +347,21 @@ describe('packaging identity', () => {
       channel: 'stable',
     }])
   })
+
+  it('ships a 164x314 URJARVIS uninstaller sidebar image without the upstream whale', async () => {
+    const { default: sharp } = await import('sharp')
+    const sidebarPath = fileURLToPath(new URL('../installer/assets/uninstaller-sidebar.png', import.meta.url))
+    const image = sharp(sidebarPath)
+    const meta = await image.metadata()
+    expect(meta.width).toBe(164)
+    expect(meta.height).toBe(314)
+    // Sample a red tile pixel near (36, 120) inside the centered 116x116 icon to ensure it is URJARVIS red, not monochrome whale.
+    const { data } = await image.ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+    const off = (120 * 164 + 36) * 4
+    expect(data[off]).toBeGreaterThan(180)
+    expect(data[off + 1]).toBeLessThan(80)
+    expect(data[off + 2]).toBeLessThan(60)
+  })
 })
 
 describe('product home', () => {

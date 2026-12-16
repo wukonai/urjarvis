@@ -1,7 +1,7 @@
 {
   "name": "@urjarvis/dsh-agent-console",
   "description": "URJARVIS (贾维斯) unified Agent Console sidebar panel and composer engine switcher for local coding/office CLIs, custom agents, orchestrated workers, task DAGs, and remote computers",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

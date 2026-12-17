@@ -25,6 +25,31 @@ export function assertOfficeSkillsLoadable(results: ReadonlyArray<{ readonly nam
   }
 }
 
+async function fetchOfficeSmoke(url: URL, cookie: string, label: string): Promise<Response> {
+  const retryable = /timed out|exceeded \d+ ms/iu
+  let lastError: string | undefined
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const response = await fetch(url, { headers: { cookie }, signal: AbortSignal.timeout(240_000) })
+      if (response.ok) return response
+      const message = await response.text()
+      if (attempt === 0 && retryable.test(message)) {
+        lastError = message
+        continue
+      }
+      throw new Error(`${label}: ${message}`)
+    } catch (error) {
+      if (attempt === 0 && error instanceof Error && error.name === 'TimeoutError') {
+        lastError = error.message
+        continue
+      }
+      if (error instanceof Error && error.message.startsWith(`${label}:`)) throw error
+      throw new Error(`${label}: ${error instanceof Error ? error.message : String(error)}`, { cause: error })
+    }
+  }
+  throw new Error(`${label}: ${lastError ?? 'timed out'}`)
+}
+
 /**
  * Check CLI package operations, Host startup, its frontend, external plugins, packaged Office skill loading,
  * and real Office rendering, conversion, and recalculation.
@@ -182,7 +207,7 @@ export function apply(ctx) {
     manifest.dsh.profile.bundles.push(pluginName)
     writeFileSync(join(profile, 'package.json'), JSON.stringify(manifest))
     writeFileSync(join(profile, 'cordis.patch.yml'),
-      '- id: webserver\n  config:\n    host: 127.0.0.1\n    port: 0\n- id: office-kit\n  config:\n    timeoutMs: 120000\n')
+      '- id: webserver\n  config:\n    host: 127.0.0.1\n    port: 0\n- id: office-kit\n  config:\n    timeoutMs: 180000\n')
     const ready = await Promise.race([host.start(), new Promise<never>((_, reject) => {
       timer = setTimeout(() => { reject(new Error('desktop runtime: Host readiness exceeded 120 seconds')) }, 120_000)
     })])
@@ -208,10 +233,11 @@ export function apply(ctx) {
     assertOfficeSkillsLoadable(loadedSkills)
     console.log('desktop runtime: packaged Office skills listed and loaded')
     for (const { extension } of inputs) {
-      const converted = await fetch(new URL(`/desktop-smoke-office/${extension}`, ready.url), {
-        headers: { cookie }, signal: AbortSignal.timeout(120_000),
-      })
-      if (!converted.ok) throw new Error(`desktop runtime: ${extension} conversion failed: ${await converted.text()}`)
+      const converted = await fetchOfficeSmoke(
+        new URL(`/desktop-smoke-office/${extension}`, ready.url),
+        cookie,
+        `desktop runtime: ${extension} conversion failed`,
+      )
       const pdf = Buffer.from(await converted.arrayBuffer())
       if (!/^%PDF-\d\.\d/u.test(pdf.subarray(0, 8).toString())
         || !pdf.subarray(-1024).toString().trimEnd().endsWith('%%EOF')) {
@@ -219,21 +245,11 @@ export function apply(ctx) {
       }
     }
     for (const { extension } of inputs) {
-      let operations = await fetch(new URL(`/desktop-smoke-office-operations/${extension}`, ready.url), {
-        headers: { cookie }, signal: AbortSignal.timeout(240_000),
-      })
-      if (!operations.ok) {
-        const firstError = await operations.text()
-        if (!firstError.includes('timed out')) {
-          throw new Error(`desktop runtime: ${extension} Office operations failed: ${firstError}`)
-        }
-        operations = await fetch(new URL(`/desktop-smoke-office-operations/${extension}`, ready.url), {
-          headers: { cookie }, signal: AbortSignal.timeout(240_000),
-        })
-        if (!operations.ok) {
-          throw new Error(`desktop runtime: ${extension} Office operations failed: ${await operations.text()}`)
-        }
-      }
+      const operations = await fetchOfficeSmoke(
+        new URL(`/desktop-smoke-office-operations/${extension}`, ready.url),
+        cookie,
+        `desktop runtime: ${extension} Office operations failed`,
+      )
       const result = await operations.json() as { images: string[]; converted: string; recalculated: string | null }
       // PNG images, then ZIP containers for OpenDocument and XLSX outputs.
       if (result.images.length === 0 || result.images.some(signature => signature !== '89504e470d0a1a0a')

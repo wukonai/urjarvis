@@ -130,6 +130,7 @@ describe('FreefallBridgeService', () => {
         expect(entry.env?.FREEFALL_MODE).toBe('background')
         expect(entry.env?.FREEFALL_STT).toBe('urjarvis-local:sensevoice')
         expect(entry.env?.FREEFALL_STT_LANGUAGE).toBe('zh')
+        expect(entry.env?.FREEFALL_LOCAL_LIVE).toBeUndefined()
       }
 
       const prompt = ctx.get('systemPrompt')
@@ -148,6 +149,38 @@ describe('FreefallBridgeService', () => {
       await expect(fetch(`${proxyUrl}/models`)).rejects.toThrow()
     } finally {
       if (!disposed) await ctx.fiber.dispose()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('passes FREEFALL_LOCAL_LIVE=1 only when allowLocalDrive is true while keeping FREEFALL_MODE=background', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'freefall-local-drive-'))
+    const fakeBin = join(dir, 'freefall')
+    writeFileSync(fakeBin, '#!/bin/sh\nexit 0\n')
+    chmodSync(fakeBin, 0o755)
+
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime)
+    await ctx.plugin(MockSystemPrompt)
+    await ctx.plugin(MockMcpManager)
+    await ctx.plugin(FreefallBridgeService, {
+      freefallBin: fakeBin,
+      allowLocalDrive: true,
+    })
+
+    try {
+      const mcp = ctx.get('mcpManager')
+      if (!(mcp instanceof MockMcpManager)) {
+        throw new Error('expected MockMcpManager')
+      }
+      const entry = mcp.registered.get(SERVER_NAME)
+      expect(entry?.transport).toBe('stdio')
+      if (entry?.transport === 'stdio') {
+        expect(entry.env?.FREEFALL_LOCAL_LIVE).toBe('1')
+        expect(entry.env?.FREEFALL_MODE).toBe('background')
+      }
+    } finally {
+      await ctx.fiber.dispose()
       rmSync(dir, { recursive: true, force: true })
     }
   })

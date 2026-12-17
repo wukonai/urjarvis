@@ -42,7 +42,7 @@ kind: "package-reference"
     toolLoading: on-demand
 ```
 
-所有配置项均通过 `Config` 提供安全默认值（`127.0.0.1` 随机端口、单实例 32 字节十六进制 Bearer Token、`background` 模式，以及默认开启的瞬态截屏自动清理 `cleanupTransientImages: true`），绝不允许将 `drive` 作为默认配置。
+所有配置项均通过 `Config` 提供安全默认值（`127.0.0.1` 随机端口、单实例 32 字节十六进制 Bearer Token、`background` 模式、默认开启的瞬态截屏自动清理 `cleanupTransientImages: true` 与默认关闭的本机实控 `allowLocalDrive: false`），绝不允许将 `drive` 作为默认配置。
 
 -----
 
@@ -85,7 +85,7 @@ kind: "package-reference"
 ##### Freefall 桥接指引（原文）
 
 ```markdown
-Tools named `mcp__freefall__*` connect to the Freefall voice-and-screen companion (`freefall_observe`, `freefall_run_task`, `freefall_act`, `freefall_decide`, `freefall_point`, `freefall_stop`, `freefall_set_mode`). Every Freefall action runs through its SafetyGate and defaults to `background` mode (or `dry-run` when no desktop client is connected); `drive` requires explicit user consent inside Freefall. Use `guide` mode or `freefall_observe` for visual walkthroughs and fast companion feedback alongside native `cua` tools.
+Tools named `mcp__freefall__*` connect to the Freefall voice-and-screen companion (`freefall_observe`, `freefall_run_task`, `freefall_task_status`, `freefall_tasks`, `freefall_act`, `freefall_decide`, `freefall_stop`, `freefall_set_mode`). Prefer `freefall_observe` to inspect the screen, and `freefall_act` (lines such as `click X Y`, `double X Y`, `scroll X Y DX DY`, `type "text"`, `press "cmd+c"`) or `freefall_run_task` to act; do not call `freefall_point` unless a Dexter pointer lane is configured. Every action runs through Freefall SafetyGate and defaults to `background` (`dry-run` without the desktop app); switch to `drive` via `freefall_set_mode` before real input when local live control (`allowLocalDrive`) or desktop consent is enabled, and call `freefall_stop` (or press Esc twice) to halt.
 ```
 
 #### Token 影响

@@ -29,11 +29,13 @@ const SERVER_NAME = 'freefall'
 
 const GUIDANCE =
   'Tools named `mcp__freefall__*` connect to the Freefall voice-and-screen companion (`freefall_observe`,'
-  + ' `freefall_run_task`, `freefall_act`, `freefall_decide`, `freefall_point`, `freefall_stop`,'
-  + ' `freefall_set_mode`). Every Freefall action runs through its SafetyGate and defaults to'
-  + ' `background` mode (or `dry-run` when no desktop client is connected); `drive` requires explicit'
-  + ' user consent inside Freefall. Use `guide` mode or `freefall_observe` for visual walkthroughs and'
-  + ' fast companion feedback alongside native `cua` tools.'
+  + ' `freefall_run_task`, `freefall_task_status`, `freefall_tasks`, `freefall_act`, `freefall_decide`,'
+  + ' `freefall_stop`, `freefall_set_mode`). Prefer `freefall_observe` to inspect the screen, and'
+  + ' `freefall_act` (lines such as `click X Y`, `double X Y`, `scroll X Y DX DY`, `type "text"`, `press "cmd+c"`)'
+  + ' or `freefall_run_task` to act; do not call `freefall_point` unless a Dexter pointer lane is configured.'
+  + ' Every action runs through Freefall SafetyGate and defaults to `background` (`dry-run` without the'
+  + ' desktop app); switch to `drive` via `freefall_set_mode` before real input when local live control'
+  + ' (`allowLocalDrive`) or desktop consent is enabled, and call `freefall_stop` (or press Esc twice) to halt.'
 
 /** Safe operational modes permitted for bridge configuration (never `drive` by default). */
 export type SafeFreefallMode = 'background' | 'dry-run' | 'guide'
@@ -70,6 +72,8 @@ export interface Config {
   fallbackModel?: string
   /** Remove proxy-admitted transient screenshot attachments once each request finishes. Default: `true`. */
   cleanupTransientImages: boolean
+  /** Allow explicit opt-in local live OS execution via `freefall_set_mode(mode="drive")` without the Swift app. Default: `false`. */
+  allowLocalDrive: boolean
   /** Extra directories searched during binary auto-discovery. */
   searchDirs: string[]
 }
@@ -90,6 +94,7 @@ const Config: Schema<Partial<Config>, Config> = Schema.object({
   fallbackProvider: Schema.string().min(1),
   fallbackModel: Schema.string().min(1),
   cleanupTransientImages: Schema.boolean().default(true),
+  allowLocalDrive: Schema.boolean().default(false),
   searchDirs: Schema.array(Schema.string()).default([]),
 })
 
@@ -194,6 +199,9 @@ export class FreefallBridgeService extends Service {
     }
     if (this.config.sttLanguage.trim().length > 0) {
       env.FREEFALL_STT_LANGUAGE = this.config.sttLanguage.trim()
+    }
+    if (this.config.allowLocalDrive) {
+      env.FREEFALL_LOCAL_LIVE = '1'
     }
 
     this.mcpDisposer = this.ctx.mcpManager.register(SERVER_NAME, {

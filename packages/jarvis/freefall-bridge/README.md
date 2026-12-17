@@ -42,7 +42,7 @@ Choose this bridge when integrating the forked Freefall voice-and-screen compani
     toolLoading: on-demand
 ```
 
-All options have safe defaults via `Config` (`127.0.0.1` ephemeral proxy port, per-instance 32-byte hex bearer token, `background` mode, and automatic cleanup of transient proxy screenshots via `cleanupTransientImages: true`); `drive` is never permitted as a default bridge configuration.
+All options have safe defaults via `Config` (`127.0.0.1` ephemeral proxy port, per-instance 32-byte hex bearer token, `background` mode, automatic cleanup of transient proxy screenshots via `cleanupTransientImages: true`, and `allowLocalDrive: false`); `drive` is never permitted as a default bridge configuration.
 
 -----
 
@@ -85,7 +85,7 @@ When a `freefall` binary is discovered, the plugin registers the `MCP_SERVERS` g
 ##### Freefall bridge guidance (verbatim)
 
 ```markdown
-Tools named `mcp__freefall__*` connect to the Freefall voice-and-screen companion (`freefall_observe`, `freefall_run_task`, `freefall_act`, `freefall_decide`, `freefall_point`, `freefall_stop`, `freefall_set_mode`). Every Freefall action runs through its SafetyGate and defaults to `background` mode (or `dry-run` when no desktop client is connected); `drive` requires explicit user consent inside Freefall. Use `guide` mode or `freefall_observe` for visual walkthroughs and fast companion feedback alongside native `cua` tools.
+Tools named `mcp__freefall__*` connect to the Freefall voice-and-screen companion (`freefall_observe`, `freefall_run_task`, `freefall_task_status`, `freefall_tasks`, `freefall_act`, `freefall_decide`, `freefall_stop`, `freefall_set_mode`). Prefer `freefall_observe` to inspect the screen, and `freefall_act` (lines such as `click X Y`, `double X Y`, `scroll X Y DX DY`, `type "text"`, `press "cmd+c"`) or `freefall_run_task` to act; do not call `freefall_point` unless a Dexter pointer lane is configured. Every action runs through Freefall SafetyGate and defaults to `background` (`dry-run` without the desktop app); switch to `drive` via `freefall_set_mode` before real input when local live control (`allowLocalDrive`) or desktop consent is enabled, and call `freefall_stop` (or press Esc twice) to halt.
 ```
 
 #### Token effect

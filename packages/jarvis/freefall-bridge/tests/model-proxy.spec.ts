@@ -1,4 +1,9 @@
 import { Buffer } from 'node:buffer'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { AttachmentStore, type ImageAttachmentRef, type SaveImageAttachment, type StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
@@ -83,6 +88,62 @@ class StubAttachmentStore extends AttachmentStore {
 
   override async readImage(ref: ImageAttachmentRef): Promise<StoredImageAttachment> {
     return { ref, data: new Uint8Array() }
+  }
+}
+
+class TempFileAttachmentStore extends AttachmentStore {
+  override readonly imageLimits = {
+    maxImageBytes: 10_000_000,
+    maxImagesPerMessage: 8,
+    maxMessageImageBytes: 50_000_000,
+    maxImagePixels: 16_000_000,
+    maxImageDimension: 8192,
+    mediaTypes: ['image/jpeg', 'image/png', 'image/webp'] as const,
+  }
+
+  constructor(
+    ctx: Context,
+    private readonly root: string,
+    private readonly transformDigest = false,
+  ) {
+    super(ctx)
+  }
+
+  objectPath(id: AttachmentId): string {
+    const hex = String(id).replace(/^sha256:/, '')
+    return join(this.root, hex)
+  }
+
+  override async validateImage(): Promise<void> {}
+
+  override async saveImage(input: SaveImageAttachment): Promise<ImageAttachmentRef> {
+    const bytes = this.transformDigest
+      ? Buffer.concat([Buffer.from(input.data), Buffer.from('norm')])
+      : Buffer.from(input.data)
+    const hex = createHash('sha256').update(bytes).digest('hex')
+    const attachmentId = brandString<AttachmentId>(`sha256:${hex}`)
+    const filePath = this.objectPath(attachmentId)
+    await mkdir(this.root, { recursive: true })
+    if (!existsSync(filePath)) {
+      await writeFile(filePath, bytes)
+      await chmod(filePath, 0o400)
+    }
+    return {
+      attachmentId,
+      mediaType: input.mediaType,
+      width: 64,
+      height: 64,
+      bytes: bytes.byteLength,
+      ...input.name === undefined ? {} : { name: input.name },
+    }
+  }
+
+  override async readImage(ref: ImageAttachmentRef): Promise<StoredImageAttachment> {
+    return { ref, data: await readFile(this.objectPath(ref.attachmentId)) }
+  }
+
+  override imageHostPath(ref: ImageAttachmentRef): string {
+    return this.objectPath(ref.attachmentId)
   }
 }
 
@@ -240,6 +301,224 @@ describe('FreefallModelProxy', () => {
     } finally {
       await proxy.stop()
       await ctx.fiber.dispose()
+    }
+  })
+
+  it('deletes proxy-created transient screenshot objects after completion or mid-stream error', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'freefall-transient-'))
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime)
+    await ctx.plugin(TempFileAttachmentStore, dir)
+    const attachments = ctx.get('attachments')
+    if (!(attachments instanceof TempFileAttachmentStore)) {
+      throw new Error('expected TempFileAttachmentStore')
+    }
+    const store: TempFileAttachmentStore = attachments
+
+    let existedDuringStream = false
+    let capturedPath = ''
+    let shouldError = false
+    class InspectingAdapter extends LlmAdapter {
+      override providerInfo(): LlmProviderInfo { return { id: 'mock', name: 'Mock' } }
+      override listModels(): Promise<readonly LlmModelInfo[]> {
+        return Promise.resolve([{ provider: 'mock', id: 'm1', name: 'M1' }])
+      }
+      override async * stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
+        const userMsg = options.messages.find(m => m.role === 'user')
+        const img = userMsg?.content.find(b => b.type === 'image')
+        if (img && img.type === 'image') {
+          const path = store.imageHostPath(img.attachment)
+          capturedPath = path ?? ''
+          existedDuringStream = path !== undefined && existsSync(path)
+        }
+        if (shouldError) {
+          yield {
+            type: 'finish',
+            reason: { kind: 'error', failure: { message: 'boom', code: 'UNKNOWN' } },
+          }
+          return
+        }
+        yield { type: 'block-start', index: 0, blockType: 'text' }
+        yield { type: 'text-delta', index: 0, text: 'done "ok"\n' }
+        yield { type: 'block-end', index: 0, block: { type: 'text', text: 'done "ok"\n' } }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      }
+    }
+    ctx.llm.registerAdapter(['mock'], new InspectingAdapter())
+
+    const proxy = new FreefallModelProxy(ctx)
+    const addr = await proxy.start()
+    try {
+      const frame1 = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x01]).toString('base64')
+      const resp1 = await fetch(`${addr.v1Url}/chat/completions`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${addr.token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          model: 'mock/m1',
+          stream: true,
+          messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${frame1}` } }] }],
+        }),
+      })
+      expect(resp1.status).toBe(200)
+      await resp1.text()
+      expect(existedDuringStream).toBe(true)
+      expect(capturedPath.length).toBeGreaterThan(0)
+      expect(existsSync(capturedPath)).toBe(false)
+
+      // Also cleans up when upstream errors mid-stream.
+      shouldError = true
+      existedDuringStream = false
+      const frame2 = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x02]).toString('base64')
+      const resp2 = await fetch(`${addr.v1Url}/chat/completions`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${addr.token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          model: 'mock/m1',
+          stream: true,
+          messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${frame2}` } }] }],
+        }),
+      })
+      expect(resp2.status).toBe(200)
+      await resp2.text()
+      expect(existedDuringStream).toBe(true)
+      expect(existsSync(capturedPath)).toBe(false)
+    } finally {
+      await proxy.stop()
+      await ctx.fiber.dispose()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('preserves pre-existing durable attachments and refcounts concurrent identical frames', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'freefall-refcount-'))
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime)
+    await ctx.plugin(TempFileAttachmentStore, dir)
+    const attachments = ctx.get('attachments')
+    if (!(attachments instanceof TempFileAttachmentStore)) {
+      throw new Error('expected TempFileAttachmentStore')
+    }
+
+    // 1. Pre-seed a durable chat image on disk with identical bytes.
+    const durableBytes = Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0x42])
+    const durableRef = await attachments.saveImage({ data: durableBytes, mediaType: 'image/jpeg', name: 'chat-image.jpg' })
+    const durablePath = attachments.imageHostPath(durableRef)
+    expect(existsSync(durablePath)).toBe(true)
+
+    let releaseFirst!: () => void
+    const firstGate = new Promise<void>((resolve) => { releaseFirst = resolve })
+    let releaseSecond!: () => void
+    const secondGate = new Promise<void>((resolve) => { releaseSecond = resolve })
+    let streamCount = 0
+    class GatedAdapter extends LlmAdapter {
+      override providerInfo(): LlmProviderInfo { return { id: 'mock', name: 'Mock' } }
+      override listModels(): Promise<readonly LlmModelInfo[]> {
+        return Promise.resolve([{ provider: 'mock', id: 'm1', name: 'M1' }])
+      }
+      override async * stream(): AsyncIterable<StreamChunk> {
+        const idx = ++streamCount
+        if (idx === 2) await firstGate
+        if (idx === 3) await secondGate
+        yield { type: 'block-start', index: 0, blockType: 'text' }
+        yield { type: 'text-delta', index: 0, text: 'ok' }
+        yield { type: 'block-end', index: 0, block: { type: 'text', text: 'ok' } }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      }
+    }
+    ctx.llm.registerAdapter(['mock'], new GatedAdapter())
+
+    const proxy = new FreefallModelProxy(ctx)
+    const addr = await proxy.start()
+    try {
+      // Request 1 uses same bytes as durable chat attachment -> durable file must survive.
+      const respDurable = await fetch(`${addr.v1Url}/chat/completions`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${addr.token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          model: 'mock/m1',
+          stream: false,
+          messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${durableBytes.toString('base64')}` } }] }],
+        }),
+      })
+      expect(respDurable.status).toBe(200)
+      expect(existsSync(durablePath)).toBe(true)
+
+      // Requests 2 & 3 overlap with identical fresh screenshot bytes -> kept until both finish.
+      const freshBytes = Buffer.from([0xff, 0xd8, 0xff, 0xe2, 0x99])
+      const freshHex = createHash('sha256').update(freshBytes).digest('hex')
+      const freshPath = join(dir, freshHex)
+      const body = JSON.stringify({
+        model: 'mock/m1',
+        stream: false,
+        messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${freshBytes.toString('base64')}` } }] }],
+      })
+      const p2 = fetch(`${addr.v1Url}/chat/completions`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${addr.token}`, 'content-type': 'application/json' },
+        body,
+      })
+      const p3 = fetch(`${addr.v1Url}/chat/completions`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${addr.token}`, 'content-type': 'application/json' },
+        body,
+      })
+      while (streamCount < 3) {
+        await new Promise(resolve => setTimeout(resolve, 10))
+      }
+      expect(existsSync(freshPath)).toBe(true)
+
+      releaseFirst()
+      const r2 = await p2
+      expect(r2.status).toBe(200)
+      expect(existsSync(freshPath)).toBe(true)
+
+      releaseSecond()
+      const r3 = await p3
+      expect(r3.status).toBe(200)
+      expect(existsSync(freshPath)).toBe(false)
+    } finally {
+      await proxy.stop()
+      await ctx.fiber.dispose()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('retains admitted screenshots when cleanupTransientImages is false', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'freefall-keep-'))
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime)
+    await ctx.plugin(TempFileAttachmentStore, dir)
+    ctx.llm.registerAdapter(['mock'], new RecordingAdapter(
+      { id: 'mock', name: 'Mock' },
+      [{ provider: 'mock', id: 'm1', name: 'M1' }],
+      [
+        { type: 'block-start', index: 0, blockType: 'text' },
+        { type: 'text-delta', index: 0, text: 'ok' },
+        { type: 'block-end', index: 0, block: { type: 'text', text: 'ok' } },
+        { type: 'finish', reason: { kind: 'stop' } },
+      ],
+    ))
+
+    const proxy = new FreefallModelProxy(ctx, { cleanupTransientImages: false })
+    const addr = await proxy.start()
+    try {
+      const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xe3, 0x55])
+      const path = join(dir, createHash('sha256').update(bytes).digest('hex'))
+      const resp = await fetch(`${addr.v1Url}/chat/completions`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${addr.token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          model: 'mock/m1',
+          stream: false,
+          messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${bytes.toString('base64')}` } }] }],
+        }),
+      })
+      expect(resp.status).toBe(200)
+      expect(existsSync(path)).toBe(true)
+    } finally {
+      await proxy.stop()
+      await ctx.fiber.dispose()
+      rmSync(dir, { recursive: true, force: true })
     }
   })
 })

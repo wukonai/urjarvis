@@ -148,3 +148,7 @@
     # for local external agents, custom CLIs, orchestrated workers, task DAGs, and paired remote computers.
     - id: agent-console
       name: '@urjarvis/dsh-agent-console'
+    # Freefall Bridge (packages/jarvis/freefall-bridge): loopback OpenAI-compatible model/STT proxy backed
+    # by ctx.llm and ctx.speechToText plus local MCP server registration when the freefall binary exists.
+    - id: freefall-bridge
+      name: '@urjarvis/dsh-freefall-bridge'

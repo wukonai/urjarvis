@@ -393,6 +393,7 @@
     { "path": "./packages/jarvis/design-mode" },
     { "path": "./packages/jarvis/remote-workers/tsconfig.host.json" },
     { "path": "./packages/jarvis/external-agents" },
+    { "path": "./packages/jarvis/freefall-bridge" },
     { "path": "./packages/jarvis/orchestrator-mcp" },
     { "path": "./packages/jarvis/agent-console/tsconfig.host.json" },
     { "path": "./packages/util/official-bundles" },

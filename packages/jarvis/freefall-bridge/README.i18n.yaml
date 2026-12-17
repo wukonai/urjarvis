@@ -1,0 +1,55 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/jarvis/freefall-bridge/README.md
+/:
+  en: 9f5d50c82f801ed3
+  zh: f99839c1f10475bc
+/urjarvis-dsh-freefall-bridge:
+  en: 3e02b178e71a2dad
+  zh: ae7619211927d9ec
+/urjarvis-dsh-freefall-bridge/summary:
+  en: e7176a750041098b
+  zh: 1859c3d90f39d0e6
+/urjarvis-dsh-freefall-bridge/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 1a50917b989e740c
+/urjarvis-dsh-freefall-bridge/use-this-package:
+  en: 7fb403bfe4516826
+  zh: b659a6bdeb9c84b9
+/urjarvis-dsh-freefall-bridge/use-this-package/when-to-choose-it:
+  en: 7888ddb3455a29e2
+  zh: 085576b8d5f67471
+/urjarvis-dsh-freefall-bridge/use-this-package/minimal-configuration:
+  en: 0b70afd758ea77cd
+  zh: e195e0ae2150620b
+/urjarvis-dsh-freefall-bridge/understand-the-implementation:
+  en: 6e35917c4ebc1805
+  zh: 8ca9a5613c9162a2
+/urjarvis-dsh-freefall-bridge/further-exploration:
+  en: ec9ecaf76497f220
+  zh: 13dc99d761abb935
+/urjarvis-dsh-freefall-bridge/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/urjarvis-dsh-freefall-bridge/model-experience/system-prompt-and-mcp-tools:
+  en: eb80c272360af898
+  zh: 46725668725b0bbd
+/urjarvis-dsh-freefall-bridge/model-experience/system-prompt-and-mcp-tools/what-the-model-sees:
+  en: 2c8c9f741d9c57f1
+  zh: b04d60fc02d61ada
+/urjarvis-dsh-freefall-bridge/model-experience/system-prompt-and-mcp-tools/what-the-model-sees/freefall-bridge-guidance-verbatim:
+  en: d824071d392fb30e
+  zh: 3a1d11995516f438
+/urjarvis-dsh-freefall-bridge/model-experience/system-prompt-and-mcp-tools/token-effect:
+  en: cf2fa6a696761246
+  zh: 733fdbabb32fe688
+/urjarvis-dsh-freefall-bridge/model-experience/system-prompt-and-mcp-tools/kv-cache-effect:
+  en: c43c5e511b59597f
+  zh: eff91b17a6d3f64e
+/urjarvis-dsh-freefall-bridge/known-limitations-and-deferred-work:
+  en: 9887890c567e3f5a
+  zh: be5f6631b6c66491
+/urjarvis-dsh-freefall-bridge/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 8141b369cfb2bc26

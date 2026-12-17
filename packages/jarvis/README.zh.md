@@ -38,6 +38,7 @@ kind: "package-group"
 | [`external-agents/`](external-agents/README.zh.md) | 零登录本机外部 CLI 智能体自动探测、自定义 CLI 注册表与 OAR/ACP/PTY 混合执行运行时 | `ctx.urjarvisExternalAgents` |
 | [`orchestrator-mcp/`](orchestrator-mcp/README.zh.md) | 本机 HTTP MCP 多智能体编排服务、CLI 桥接、可恢复 Worker 管理与共享任务 DAG 看板 | `ctx.urjarvisOrchestrator` |
 | [`agent-console/`](agent-console/README.zh.md) | 统一侧边栏「Agent 总控台」面板与输入区引擎切换器，集中管理本机/远程多智能体协作 | `ctx.urjarvisAgentConsole` |
+| [`freefall-bridge/`](freefall-bridge/README.zh.md) | 本机回环模型/语音代理与 `freefall mcp` 挂载桥接 | `ctx.urjarvisFreefallBridge` |
 
 -----
 

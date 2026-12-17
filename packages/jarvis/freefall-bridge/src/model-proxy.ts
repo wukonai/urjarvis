@@ -10,12 +10,15 @@
  */
 
 import { Buffer } from 'node:buffer'
-import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import { access, chmod, stat, unlink } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Context } from '@deepseek-ai/cordis'
-import type { AttachmentStore, ImageMediaType, SaveImageAttachment } from '@deepseek-ai/dsh-attachment'
+import type { ImageAttachmentRef, ImageMediaType, SaveImageAttachment } from '@deepseek-ai/dsh-attachment'
+import type { AttachmentId } from '@deepseek-ai/dsh-attachment/types'
 import type {} from '@deepseek-ai/dsh-agent-default-model'
+import { brandString } from '@deepseek-ai/dsh-brand'
 import type {} from '@deepseek-ai/dsh-experimental-speech-to-text'
 import {
   createAssistantMessage,
@@ -43,6 +46,8 @@ export interface FreefallModelProxyOptions {
   readonly maxBodyBytes: number
   readonly fallbackProvider?: string
   readonly fallbackModel?: string
+  /** Remove proxy-admitted transient screenshot objects once the request completes. Default: `true`. */
+  readonly cleanupTransientImages?: boolean
 }
 
 interface RawOpenAIPart {
@@ -113,10 +118,51 @@ function normalizeMediaType(mime: string): ImageMediaType {
   return 'image/jpeg'
 }
 
-async function translateMessages(
-  rawMessages: readonly RawOpenAIMessage[],
-  attachments: AttachmentStore | undefined,
-): Promise<RequestMessage[]> {
+async function pathExists(filePath: string): Promise<boolean> {
+  try {
+    await access(filePath)
+    return true
+  } catch (error) {
+    // Missing or unreadable candidates count as absent before admission.
+    void error
+    return false
+  }
+}
+
+async function fileBirthOrChangeMs(filePath: string): Promise<number | undefined> {
+  try {
+    const info = await stat(filePath)
+    return Math.max(info.birthtimeMs, info.ctimeMs)
+  } catch (error) {
+    // Missing file cannot be inspected; treat creation time as unknown.
+    void error
+    return undefined
+  }
+}
+
+async function removeTransientFile(filePath: string): Promise<void> {
+  try {
+    await chmod(filePath, 0o600)
+  } catch (error) {
+    // Ignore missing file or unsupported mode; unlink attempts removal regardless.
+    void error
+  }
+  try {
+    await unlink(filePath)
+  } catch (error) {
+    // Best-effort cleanup of transient frame; ignore already-removed or locked files.
+    void error
+  }
+}
+
+interface TranslatedMessagesResult {
+  readonly messages: RequestMessage[]
+  readonly pendingImages: readonly SaveImageAttachment[]
+  readonly imageSlots: readonly { messageIndex: number; blockIndex: number; imageIndex: number }[]
+  readonly drafts: Array<{ role: 'system' | 'user' | 'assistant'; textParts: string[]; blocks: Array<ContentBlock | null> }>
+}
+
+function collectDraftMessages(rawMessages: readonly RawOpenAIMessage[]): Omit<TranslatedMessagesResult, 'messages'> {
   const pendingImages: SaveImageAttachment[] = []
   const imageSlots: { messageIndex: number; blockIndex: number; imageIndex: number }[] = []
   const drafts: Array<{ role: 'system' | 'user' | 'assistant'; textParts: string[]; blocks: Array<ContentBlock | null> }> = []
@@ -162,19 +208,21 @@ async function translateMessages(
     drafts.push({ role, textParts, blocks })
   }
 
-  if (pendingImages.length > 0) {
-    if (attachments === undefined) {
-      throw new HttpStatusError(503, 'AttachmentStore service is required to admit screenshot images')
+  return { pendingImages, imageSlots, drafts }
+}
+
+function finalizeDraftMessages(
+  drafts: Array<{ role: 'system' | 'user' | 'assistant'; textParts: string[]; blocks: Array<ContentBlock | null> }>,
+  imageSlots: readonly { messageIndex: number; blockIndex: number; imageIndex: number }[],
+  savedRefs: readonly ImageAttachmentRef[],
+): RequestMessage[] {
+  for (const slot of imageSlots) {
+    const ref = savedRefs[slot.imageIndex]
+    const draft = drafts[slot.messageIndex]
+    if (!ref || !draft) {
+      throw new HttpStatusError(500, 'AttachmentStore returned mismatched image count')
     }
-    const saved = await attachments.saveImages(pendingImages)
-    for (const slot of imageSlots) {
-      const ref = saved[slot.imageIndex]
-      const draft = drafts[slot.messageIndex]
-      if (!ref || !draft) {
-        throw new HttpStatusError(500, 'AttachmentStore returned mismatched image count')
-      }
-      draft.blocks[slot.blockIndex] = { type: 'image', attachment: ref }
-    }
+    draft.blocks[slot.blockIndex] = { type: 'image', attachment: ref }
   }
 
   const out: RequestMessage[] = []
@@ -260,14 +308,17 @@ export class FreefallModelProxy {
   private readonly maxBodyBytes: number
   private readonly fallbackProvider: string | undefined
   private readonly fallbackModel: string | undefined
+  private readonly cleanupTransientImages: boolean
   private readonly token = randomBytes(32).toString('hex')
   private readonly activeRequests = new Set<AbortController>()
+  private readonly transientImages = new Map<string, { count: number; createdByProxy: boolean }>()
+  private readonly pendingCleanups = new Set<Promise<void>>()
   private server: Server | undefined
   private addressInfo: FreefallProxyAddress | undefined
 
   /**
    * @param ctx - Cordis context hosting `llm`, optional `agentDefaultModel`, `attachments`, and `speechToText`.
-   * @param options - host, port, body size cap, and optional fallback route.
+   * @param options - host, port, body size cap, cleanup behavior, and optional fallback route.
    */
   constructor(private readonly ctx: Context, options?: Partial<FreefallModelProxyOptions>) {
     this.host = options?.host ?? '127.0.0.1'
@@ -275,6 +326,7 @@ export class FreefallModelProxy {
     this.maxBodyBytes = options?.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES
     this.fallbackProvider = options?.fallbackProvider
     this.fallbackModel = options?.fallbackModel
+    this.cleanupTransientImages = options?.cleanupTransientImages ?? true
   }
 
   /**
@@ -334,10 +386,95 @@ export class FreefallModelProxy {
     const server = this.server
     this.server = undefined
     this.addressInfo = undefined
-    if (!server) return
-    await new Promise<void>((resolve) => {
-      server.close(() => { resolve() })
-    })
+    if (server) {
+      await new Promise<void>((resolve) => {
+        server.close(() => { resolve() })
+      })
+    }
+    if (this.pendingCleanups.size > 0) {
+      await Promise.allSettled([...this.pendingCleanups])
+    }
+  }
+
+  private async admitTransientMessages(
+    rawMessages: readonly RawOpenAIMessage[],
+  ): Promise<{ messages: RequestMessage[]; heldPaths: string[] }> {
+    const { pendingImages, imageSlots, drafts } = collectDraftMessages(rawMessages)
+    if (pendingImages.length === 0) {
+      return { messages: finalizeDraftMessages(drafts, imageSlots, []), heldPaths: [] }
+    }
+    const attachments = this.ctx.get('attachments')
+    if (attachments === undefined) {
+      throw new HttpStatusError(503, 'AttachmentStore service is required to admit screenshot images')
+    }
+
+    const rawChecks = this.cleanupTransientImages
+      ? await Promise.all(pendingImages.map(async (img) => {
+        const rawId = brandString<AttachmentId>(`sha256:${createHash('sha256').update(img.data).digest('hex')}`)
+        const candidatePath = attachments.imageHostPath({
+          attachmentId: rawId,
+          mediaType: img.mediaType,
+          width: 1,
+          height: 1,
+          bytes: img.data.byteLength,
+        })
+        const existedBefore = candidatePath !== undefined && await pathExists(candidatePath)
+        return { rawId, existedBefore }
+      }))
+      : []
+    const beforeSaveMs = Date.now()
+    const saved = await attachments.saveImages(pendingImages)
+    const heldPaths: string[] = []
+
+    if (this.cleanupTransientImages) {
+      for (let i = 0; i < saved.length; i++) {
+        const ref = saved[i]
+        if (!ref) continue
+        const hostPath = attachments.imageHostPath(ref)
+        if (hostPath === undefined) continue
+        const existing = this.transientImages.get(hostPath)
+        if (existing !== undefined) {
+          existing.count += 1
+        } else {
+          const rawCheck = rawChecks[i]
+          let createdByProxy = false
+          if (rawCheck && rawCheck.rawId === ref.attachmentId) {
+            createdByProxy = !rawCheck.existedBefore
+          } else {
+            const ts = await fileBirthOrChangeMs(hostPath)
+            createdByProxy = ts !== undefined && ts >= beforeSaveMs - 50
+          }
+          this.transientImages.set(hostPath, { count: 1, createdByProxy })
+        }
+        heldPaths.push(hostPath)
+      }
+    }
+
+    return { messages: finalizeDraftMessages(drafts, imageSlots, saved), heldPaths }
+  }
+
+  private async releaseTransientImages(paths: readonly string[]): Promise<void> {
+    if (!this.cleanupTransientImages || paths.length === 0) return
+    const unlinks: Promise<void>[] = []
+    for (const hostPath of paths) {
+      const entry = this.transientImages.get(hostPath)
+      if (!entry) continue
+      entry.count -= 1
+      if (entry.count <= 0) {
+        this.transientImages.delete(hostPath)
+        if (entry.createdByProxy) {
+          const task = removeTransientFile(hostPath)
+          this.pendingCleanups.add(task)
+          void task.finally(() => {
+            this.pendingCleanups.delete(task)
+          })
+          unlinks.push(task)
+        }
+      }
+    }
+    if (unlinks.length > 0) {
+      await Promise.allSettled(unlinks)
+    }
   }
 
   private async resolveTarget(requestedModel: string): Promise<{ provider: string; model: string }> {
@@ -466,102 +603,111 @@ export class FreefallModelProxy {
     }
 
     const target = await this.resolveTarget(typeof body.model === 'string' ? body.model : 'default')
-    const messages = await translateMessages(
-      body.messages as readonly RawOpenAIMessage[],
-      this.ctx.get('attachments'),
-    )
-    const maxTokens = typeof body.max_tokens === 'number' && Number.isInteger(body.max_tokens) && body.max_tokens > 0
-      ? body.max_tokens
-      : undefined
-    const temperature = typeof body.temperature === 'number' && Number.isFinite(body.temperature)
-      ? body.temperature
-      : undefined
-    const wantsStream = body.stream !== false
+    const { messages, heldPaths } = await this.admitTransientMessages(body.messages as readonly RawOpenAIMessage[])
+    let released = false
+    const releaseOnce = async (): Promise<void> => {
+      if (released) return
+      released = true
+      await this.releaseTransientImages(heldPaths)
+    }
+    try {
+      const maxTokens = typeof body.max_tokens === 'number' && Number.isInteger(body.max_tokens) && body.max_tokens > 0
+        ? body.max_tokens
+        : undefined
+      const temperature = typeof body.temperature === 'number' && Number.isFinite(body.temperature)
+        ? body.temperature
+        : undefined
+      const wantsStream = body.stream !== false
 
-    const prepared = await this.ctx.llm.prepareCall(
-      {
-        provider: target.provider,
-        model: target.model,
-        ...maxTokens === undefined ? {} : { maxTokens },
-        ...temperature === undefined ? {} : { temperature },
-      },
-      signal,
-    )
+      const prepared = await this.ctx.llm.prepareCall(
+        {
+          provider: target.provider,
+          model: target.model,
+          ...maxTokens === undefined ? {} : { maxTokens },
+          ...temperature === undefined ? {} : { temperature },
+        },
+        signal,
+      )
 
-    const completionId = `chatcmpl_${randomUUID()}`
-    const created = Math.floor(Date.now() / 1000)
-    const modelLabel = `${target.provider}/${target.model}`
+      const completionId = `chatcmpl_${randomUUID()}`
+      const created = Math.floor(Date.now() / 1000)
+      const modelLabel = `${target.provider}/${target.model}`
 
-    if (wantsStream) {
-      res.writeHead(200, {
-        'content-type': 'text/event-stream; charset=utf-8',
-        'cache-control': 'no-cache, no-transform',
-        connection: 'keep-alive',
-      })
-      for await (const chunk of prepared.stream({ ...prepared.config, messages, signal })) {
-        if (signal.aborted) break
-        if (chunk.type === 'text-delta') {
-          const event = {
-            id: completionId,
-            object: 'chat.completion.chunk',
-            created,
-            model: modelLabel,
-            choices: [{ index: 0, delta: { content: chunk.text }, finish_reason: null }],
-          }
-          res.write(`data: ${JSON.stringify(event)}\n\n`)
-        } else if (chunk.type === 'usage') {
-          const event = {
-            id: completionId,
-            object: 'chat.completion.chunk',
-            created,
-            model: modelLabel,
-            choices: [],
-            usage: formatUsage(chunk.usage),
-          }
-          res.write(`data: ${JSON.stringify(event)}\n\n`)
-        } else if (chunk.type === 'finish') {
-          if (chunk.reason.kind === 'error' || chunk.reason.kind === 'aborted') {
-            res.write(`data: ${JSON.stringify({ error: { message: chunk.reason.failure.message, code: chunk.reason.failure.code } })}\n\n`)
-          } else {
+      if (wantsStream) {
+        res.writeHead(200, {
+          'content-type': 'text/event-stream; charset=utf-8',
+          'cache-control': 'no-cache, no-transform',
+          connection: 'keep-alive',
+        })
+        for await (const chunk of prepared.stream({ ...prepared.config, messages, signal })) {
+          if (signal.aborted) break
+          if (chunk.type === 'text-delta') {
             const event = {
               id: completionId,
               object: 'chat.completion.chunk',
               created,
               model: modelLabel,
-              choices: [{ index: 0, delta: {}, finish_reason: chunk.reason.kind === 'max-tokens' ? 'length' : 'stop' }],
+              choices: [{ index: 0, delta: { content: chunk.text }, finish_reason: null }],
             }
             res.write(`data: ${JSON.stringify(event)}\n\n`)
+          } else if (chunk.type === 'usage') {
+            const event = {
+              id: completionId,
+              object: 'chat.completion.chunk',
+              created,
+              model: modelLabel,
+              choices: [],
+              usage: formatUsage(chunk.usage),
+            }
+            res.write(`data: ${JSON.stringify(event)}\n\n`)
+          } else if (chunk.type === 'finish') {
+            if (chunk.reason.kind === 'error' || chunk.reason.kind === 'aborted') {
+              res.write(`data: ${JSON.stringify({ error: { message: chunk.reason.failure.message, code: chunk.reason.failure.code } })}\n\n`)
+            } else {
+              const event = {
+                id: completionId,
+                object: 'chat.completion.chunk',
+                created,
+                model: modelLabel,
+                choices: [{ index: 0, delta: {}, finish_reason: chunk.reason.kind === 'max-tokens' ? 'length' : 'stop' }],
+              }
+              res.write(`data: ${JSON.stringify(event)}\n\n`)
+            }
           }
         }
-      }
-      if (!res.writableEnded) {
-        res.write('data: [DONE]\n\n')
-        res.end()
-      }
-      return
-    }
-
-    let text = ''
-    let usage: TokenUsage | undefined
-    let finishReason: 'stop' | 'length' = 'stop'
-    for await (const chunk of prepared.stream({ ...prepared.config, messages, signal })) {
-      if (chunk.type === 'text-delta') text += chunk.text
-      else if (chunk.type === 'usage') usage = chunk.usage
-      else if (chunk.type === 'finish') {
-        if (chunk.reason.kind === 'error' || chunk.reason.kind === 'aborted') {
-          throw LlmError.fromFailure(chunk.reason.failure)
+        await releaseOnce()
+        if (!res.writableEnded) {
+          res.write('data: [DONE]\n\n')
+          res.end()
         }
-        if (chunk.reason.kind === 'max-tokens') finishReason = 'length'
+        return
       }
+
+      let text = ''
+      let usage: TokenUsage | undefined
+      let finishReason: 'stop' | 'length' = 'stop'
+      for await (const chunk of prepared.stream({ ...prepared.config, messages, signal })) {
+        if (chunk.type === 'text-delta') text += chunk.text
+        else if (chunk.type === 'usage') usage = chunk.usage
+        else if (chunk.type === 'finish') {
+          if (chunk.reason.kind === 'error' || chunk.reason.kind === 'aborted') {
+            throw LlmError.fromFailure(chunk.reason.failure)
+          }
+          if (chunk.reason.kind === 'max-tokens') finishReason = 'length'
+        }
+      }
+      await releaseOnce()
+      sendJson(res, 200, {
+        id: completionId,
+        object: 'chat.completion',
+        created,
+        model: modelLabel,
+        choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: finishReason }],
+        ...usage === undefined ? {} : { usage: formatUsage(usage) },
+      })
+    } finally {
+      await releaseOnce()
     }
-    sendJson(res, 200, {
-      id: completionId,
-      object: 'chat.completion',
-      created,
-      model: modelLabel,
-      choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: finishReason }],
-      ...usage === undefined ? {} : { usage: formatUsage(usage) },
-    })
   }
 
   private async handleTranscriptions(

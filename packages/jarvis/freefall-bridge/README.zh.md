@@ -42,7 +42,7 @@ kind: "package-reference"
     toolLoading: on-demand
 ```
 
-所有配置项均通过 `Config` 提供安全默认值（`127.0.0.1` 随机端口、单实例 32 字节十六进制 Bearer Token、`background` 模式），绝不允许将 `drive` 作为默认配置。
+所有配置项均通过 `Config` 提供安全默认值（`127.0.0.1` 随机端口、单实例 32 字节十六进制 Bearer Token、`background` 模式，以及默认开启的瞬态截屏自动清理 `cleanupTransientImages: true`），绝不允许将 `drive` 作为默认配置。
 
 -----
 
@@ -52,7 +52,7 @@ kind: "package-reference"
 <details>
 <summary>内部实现细节 — 点击展开</summary>
 
-`FreefallBridgeService` 在 `[Service.init]` 中启动 `FreefallModelProxy` 并通过 `this.ctx.effect` 注册清理逻辑。代理将 OpenAI 协议的 `/v1/models`、`/v1/chat/completions`（经 `ctx.attachments` 接入 base64 截屏 `image_url`）以及 `/v1/audio/transcriptions`（将 WAV 音频转发给 `ctx.speechToText`）转发至 Host 服务。当 `resolveFreefallBinary` 探测到可执行文件（`freefallBin`、`FREEFALL_BIN`、相邻仓库 `.venv/bin` 或 `PATH`）时，向 `ctx.mcpManager` 注册 `freefall mcp` 并在 `MCP_SERVERS` 段注入简要工具说明。
+`FreefallBridgeService` 在 `[Service.init]` 中启动 `FreefallModelProxy` 并通过 `this.ctx.effect` 注册清理逻辑。代理将 OpenAI 协议的 `/v1/models`、`/v1/chat/completions`（经 `ctx.attachments` 接入 base64 截屏 `image_url`，并在请求结束后自动删除代理新建的瞬态对象）以及 `/v1/audio/transcriptions`（将 WAV 音频转发给 `ctx.speechToText`）转发至 Host 服务。当 `resolveFreefallBinary` 探测到可执行文件（`freefallBin`、`FREEFALL_BIN`、相邻仓库 `.venv/bin` 或 `PATH`）时，向 `ctx.mcpManager` 注册 `freefall mcp` 并在 `MCP_SERVERS` 段注入简要工具说明。
 
 | 文件 | 职责 |
 |---|---|

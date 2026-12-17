@@ -15,6 +15,7 @@
     { "path": "../../experimental/speech-to-text" },
     { "path": "../../core/agent-default-model" },
     { "path": "../../llm/llm" },
-    { "path": "../../mcp/mcp-manager" }
+    { "path": "../../mcp/mcp-manager" },
+    { "path": "../../util/brand" }
   ]
 }

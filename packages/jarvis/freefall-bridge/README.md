@@ -42,7 +42,7 @@ Choose this bridge when integrating the forked Freefall voice-and-screen compani
     toolLoading: on-demand
 ```
 
-All options have safe defaults via `Config` (`127.0.0.1` ephemeral proxy port, per-instance 32-byte hex bearer token, `background` mode); `drive` is never permitted as a default bridge configuration.
+All options have safe defaults via `Config` (`127.0.0.1` ephemeral proxy port, per-instance 32-byte hex bearer token, `background` mode, and automatic cleanup of transient proxy screenshots via `cleanupTransientImages: true`); `drive` is never permitted as a default bridge configuration.
 
 -----
 
@@ -52,7 +52,7 @@ All options have safe defaults via `Config` (`127.0.0.1` ephemeral proxy port, p
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-`FreefallBridgeService` starts `FreefallModelProxy` in `[Service.init]` and registers teardown with `this.ctx.effect`. The proxy translates OpenAI `/v1/models`, `/v1/chat/completions` (admitting base64 screenshot `image_url` frames through `ctx.attachments`), and `/v1/audio/transcriptions` (forwarding WAV uploads to `ctx.speechToText`) into Host service calls. When `resolveFreefallBinary` locates an executable (`freefallBin`, `FREEFALL_BIN`, sibling repo `.venv/bin`, or `PATH`), the service registers `freefall mcp` with `ctx.mcpManager` and adds concise tool guidance under `MCP_SERVERS`.
+`FreefallBridgeService` starts `FreefallModelProxy` in `[Service.init]` and registers teardown with `this.ctx.effect`. The proxy translates OpenAI `/v1/models`, `/v1/chat/completions` (admitting base64 screenshot `image_url` frames through `ctx.attachments` and deleting proxy-created transient objects once the turn settles), and `/v1/audio/transcriptions` (forwarding WAV uploads to `ctx.speechToText`) into Host service calls. When `resolveFreefallBinary` locates an executable (`freefallBin`, `FREEFALL_BIN`, sibling repo `.venv/bin`, or `PATH`), the service registers `freefall mcp` with `ctx.mcpManager` and adds concise tool guidance under `MCP_SERVERS`.
 
 | File | Role |
 |---|---|

@@ -68,6 +68,8 @@ export interface Config {
   fallbackProvider?: string
   /** Optional fallback model id when `agentDefaultModel` is unset. */
   fallbackModel?: string
+  /** Remove proxy-admitted transient screenshot attachments once each request finishes. Default: `true`. */
+  cleanupTransientImages: boolean
   /** Extra directories searched during binary auto-discovery. */
   searchDirs: string[]
 }
@@ -87,6 +89,7 @@ const Config: Schema<Partial<Config>, Config> = Schema.object({
   maxProxyBodyBytes: Schema.number().step(1).min(1024).default(20 * 1024 * 1024),
   fallbackProvider: Schema.string().min(1),
   fallbackModel: Schema.string().min(1),
+  cleanupTransientImages: Schema.boolean().default(true),
   searchDirs: Schema.array(Schema.string()).default([]),
 })
 
@@ -125,6 +128,7 @@ export class FreefallBridgeService extends Service {
       host: config.proxyHost,
       port: config.proxyPort,
       maxBodyBytes: config.maxProxyBodyBytes,
+      cleanupTransientImages: config.cleanupTransientImages,
       ...config.fallbackProvider === undefined ? {} : { fallbackProvider: config.fallbackProvider },
       ...config.fallbackModel === undefined ? {} : { fallbackModel: config.fallbackModel },
     })

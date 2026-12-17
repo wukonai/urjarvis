@@ -1,0 +1,18 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types"
+  },
+  "include": [
+    "src"
+  ],
+  "references": [
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../../vendor/schemastery" },
+    { "path": "../../experimental/speech-to-text" },
+    { "path": "../account/tsconfig.host.json" },
+    { "path": "../../util/brand" },
+    { "path": "../../util/timeout" }
+  ]
+}

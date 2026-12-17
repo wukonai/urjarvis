@@ -39,6 +39,7 @@ The `jarvis/` group holds the open-source MIT packages of URJARVIS (贾维斯). 
 | [`orchestrator-mcp/`](orchestrator-mcp/README.md) | Local HTTP MCP orchestrator, CLI bridge, resumable multi-agent workers, and shared task DAG board | `ctx.urjarvisOrchestrator` |
 | [`agent-console/`](agent-console/README.md) | Unified Agent Console sidebar panel and composer engine switcher for local/remote multi-agent orchestration | `ctx.urjarvisAgentConsole` |
 | [`freefall-bridge/`](freefall-bridge/README.md) | Loopback OpenAI-compatible model/STT proxy and `freefall mcp` registration | `ctx.urjarvisFreefallBridge` |
+| [`speech-to-text-urjarvis/`](speech-to-text-urjarvis/README.md) | OpenAI-compatible cloud/gateway ASR provider (`qwen3-asr-1.7b`) for `ctx.speechToText` | — |
 
 -----
 

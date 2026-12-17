@@ -1,0 +1,48 @@
+{
+  "name": "@urjarvis/dsh-speech-to-text-urjarvis",
+  "description": "URJARVIS OpenAI-compatible cloud and custom-gateway speech recognition provider (Qwen3-ASR) for ctx.speechToText",
+  "version": "0.4.7",
+  "private": true,
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "locale/*.json",
+    "lib/index.js",
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "src"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@deepseek-ai/dsh-brand": "workspace:*",
+    "@deepseek-ai/dsh-timeout": "workspace:*",
+    "@deepseek-ai/schemastery": "workspace:~",
+    "zod": "4.6.6"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "workspace:~",
+    "@deepseek-ai/dsh-experimental-speech-to-text": "workspace:*",
+    "@urjarvis/dsh-account": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@urjarvis/dsh-account": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "workspace:~",
+    "@deepseek-ai/dsh-experimental-speech-to-text": "workspace:*",
+    "@urjarvis/dsh-account": "workspace:*"
+  }
+}

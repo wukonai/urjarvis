@@ -571,6 +571,7 @@
       "@urjarvis/dsh-review-loop": ["./packages/jarvis/review-loop/src/index.ts"],
       "@urjarvis/dsh-review-loop/client": ["./packages/jarvis/review-loop/src/client/index.ts"],
       "@urjarvis/dsh-review-loop/types": ["./packages/jarvis/review-loop/src/types.ts"],
+      "@urjarvis/dsh-speech-to-text-urjarvis": ["./packages/jarvis/speech-to-text-urjarvis/src/index.ts"],
       "@urjarvis/dsh-task-intake": ["./packages/jarvis/task-intake/src/index.ts"],
       "@urjarvis/dsh-task-intake/client": ["./packages/jarvis/task-intake/src/client/index.ts"],
       "@urjarvis/dsh-task-intake/types": ["./packages/jarvis/task-intake/src/types.ts"],

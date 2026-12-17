@@ -39,6 +39,7 @@ kind: "package-group"
 | [`orchestrator-mcp/`](orchestrator-mcp/README.zh.md) | 本机 HTTP MCP 多智能体编排服务、CLI 桥接、可恢复 Worker 管理与共享任务 DAG 看板 | `ctx.urjarvisOrchestrator` |
 | [`agent-console/`](agent-console/README.zh.md) | 统一侧边栏「Agent 总控台」面板与输入区引擎切换器，集中管理本机/远程多智能体协作 | `ctx.urjarvisAgentConsole` |
 | [`freefall-bridge/`](freefall-bridge/README.zh.md) | 本机回环模型/语音代理与 `freefall mcp` 挂载桥接 | `ctx.urjarvisFreefallBridge` |
+| [`speech-to-text-urjarvis/`](speech-to-text-urjarvis/README.zh.md) | 接入 `ctx.speechToText` 的 OpenAI 兼容云端/网关语音识别提供方（`qwen3-asr-1.7b`） | — |
 
 -----
 

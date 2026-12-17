@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/jarvis/speech-to-text-urjarvis/README.md
+/:
+  en: f03a5655046c7b19
+  zh: 05cfdb9dda28f87f
+/urjarvis-dsh-speech-to-text-urjarvis:
+  en: 0ce6e5a5c8a77edd
+  zh: 28ee12dc71e271c6
+/urjarvis-dsh-speech-to-text-urjarvis/summary:
+  en: ab9d32386db26538
+  zh: 8cdd4876981d0e05
+/urjarvis-dsh-speech-to-text-urjarvis/table-of-contents:
+  en: 70ff71aad9565c21
+  zh: 43c1b92034186f64
+/urjarvis-dsh-speech-to-text-urjarvis/use-this-package:
+  en: 62adc3008085ffe5
+  zh: 20b0b6967176f117
+/urjarvis-dsh-speech-to-text-urjarvis/understand-the-implementation:
+  en: 4b86cade4b9b598b
+  zh: d0a659f426f50848
+/urjarvis-dsh-speech-to-text-urjarvis/model-experience:
+  en: 76091a48421b2465
+  zh: 34cef274ba115d52

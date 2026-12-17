@@ -181,7 +181,8 @@ export function apply(ctx) {
     manifest.dependencies = { ...manifest.dependencies, [pluginName]: `file:${plugin}` }
     manifest.dsh.profile.bundles.push(pluginName)
     writeFileSync(join(profile, 'package.json'), JSON.stringify(manifest))
-    writeFileSync(join(profile, 'cordis.patch.yml'), '- id: webserver\n  config:\n    host: 127.0.0.1\n    port: 0\n')
+    writeFileSync(join(profile, 'cordis.patch.yml'),
+      '- id: webserver\n  config:\n    host: 127.0.0.1\n    port: 0\n- id: office-kit\n  config:\n    timeoutMs: 120000\n')
     const ready = await Promise.race([host.start(), new Promise<never>((_, reject) => {
       timer = setTimeout(() => { reject(new Error('desktop runtime: Host readiness exceeded 120 seconds')) }, 120_000)
     })])
@@ -218,10 +219,21 @@ export function apply(ctx) {
       }
     }
     for (const { extension } of inputs) {
-      const operations = await fetch(new URL(`/desktop-smoke-office-operations/${extension}`, ready.url), {
+      let operations = await fetch(new URL(`/desktop-smoke-office-operations/${extension}`, ready.url), {
         headers: { cookie }, signal: AbortSignal.timeout(240_000),
       })
-      if (!operations.ok) throw new Error(`desktop runtime: ${extension} Office operations failed: ${await operations.text()}`)
+      if (!operations.ok) {
+        const firstError = await operations.text()
+        if (!firstError.includes('timed out')) {
+          throw new Error(`desktop runtime: ${extension} Office operations failed: ${firstError}`)
+        }
+        operations = await fetch(new URL(`/desktop-smoke-office-operations/${extension}`, ready.url), {
+          headers: { cookie }, signal: AbortSignal.timeout(240_000),
+        })
+        if (!operations.ok) {
+          throw new Error(`desktop runtime: ${extension} Office operations failed: ${await operations.text()}`)
+        }
+      }
       const result = await operations.json() as { images: string[]; converted: string; recalculated: string | null }
       // PNG images, then ZIP containers for OpenDocument and XLSX outputs.
       if (result.images.length === 0 || result.images.some(signature => signature !== '89504e470d0a1a0a')

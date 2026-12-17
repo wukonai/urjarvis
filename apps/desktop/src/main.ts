@@ -37,6 +37,7 @@ import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError 
 import { DesktopPlatformView, PLATFORM_IPC, platformBounds } from './platform-view.ts'
 import { installDesktopFileDrag } from './file-drag.ts'
 import { installDesktopDirectoryPicker } from './directory-picker.ts'
+import { createFridayWindowController } from './friday-window.ts'
 import { installMicrophonePermissions } from './microphone-permissions.ts'
 import { DesktopBackendController } from './backend-controller.ts'
 import { DESKTOP_IPC, SCHEME, assertDesktopSender, type DesktopUpdateState } from './ipc.ts'
@@ -501,6 +502,13 @@ async function main(): Promise<void> {
   })
   const appPreload = fileURLToPath(new URL('./preload-app.cjs', import.meta.url))
   const applicationUrl = `${SCHEME}://app/`
+  const fridayWindow = createFridayWindowController({
+    appPreload,
+    applicationUrl,
+    getMainWindow: () => mainWindow,
+    hideMainWindow: (win) => { hideMainWindow(win) },
+    isQuitting: () => quitting,
+  })
   let hostUrl: string | undefined
   let hostCookie: string | undefined
   const browserGuests = new DesktopBrowserGuests(() => hostUrl)
@@ -873,10 +881,18 @@ async function main(): Promise<void> {
   })
 
   installDesktopDirectoryPicker(() => mainWindow)
-  installMicrophonePermissions(session.defaultSession, () => mainWindow?.webContents)
+  installMicrophonePermissions(session.defaultSession, () => mainWindow?.webContents, () => fridayWindow.webContents())
   const shortcuts = installDesktopShortcuts(() => mainWindow, app.getPath('userData'),
     process.platform === 'darwin' ? 'macos' : process.platform === 'win32' ? 'windows' : 'linux', () => { refreshApplicationMenu() }, window => updateOverlays.input(window))
-  app.on('will-quit', () => { shortcuts.dispose() })
+  app.on('will-quit', () => { shortcuts.dispose(); fridayWindow.dispose() })
+
+  const assertOwnedApplicationFrame = (event: IpcMainInvokeEvent): void => {
+    assertDesktopSender(event, ['app'])
+    const ownedContents = event.sender === mainWindow?.webContents || event.sender === fridayWindow.webContents()
+    if (!ownedContents || event.senderFrame === null || event.senderFrame !== event.sender.mainFrame) {
+      throw new Error('dsh desktop: rejected IPC from a non-owned application frame')
+    }
+  }
 
   ipcMain.handle(DESKTOP_IPC.boot, async (event) => {
     assertDesktopSender(event, ['app'])
@@ -886,12 +902,25 @@ async function main(): Promise<void> {
   })
 
   ipcMain.handle(DESKTOP_IPC.bootFailed, (event, message: unknown) => {
-    assertDesktopSender(event, ['app'])
-    if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) {
-      throw new Error('dsh desktop: rejected startup failure from a non-primary frame')
-    }
+    assertOwnedApplicationFrame(event)
     if (typeof message !== 'string') throw new Error('dsh desktop: startup failure must be text')
     reportFatal(new Error(message), 'web-boot')
+  })
+
+  ipcMain.handle(DESKTOP_IPC.fridayEnter, async (event) => {
+    assertOwnedApplicationFrame(event)
+    await fridayWindow.enter()
+  })
+
+  ipcMain.handle(DESKTOP_IPC.fridayExit, async (event) => {
+    assertOwnedApplicationFrame(event)
+    await fridayWindow.exit()
+  })
+
+  ipcMain.handle(DESKTOP_IPC.fridayResize, (event, height: unknown) => {
+    assertOwnedApplicationFrame(event)
+    if (typeof height !== 'number') throw new Error('dsh desktop: friday height must be a number')
+    fridayWindow.resize(height)
   })
 
   ipcMain.handle(DESKTOP_IPC.browserAcquire, (event, workspace: unknown) => {
@@ -904,7 +933,9 @@ async function main(): Promise<void> {
   })
 
   session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['ws://127.0.0.1/*', 'wss://127.0.0.1/*'] }, (details, callback) => {
-    if (hostUrl === undefined || hostCookie === undefined || details.webContentsId !== mainWindow?.webContents.id) {
+    const ownedSocketSender = details.webContentsId === mainWindow?.webContents.id
+      || details.webContentsId === fridayWindow.webContents()?.id
+    if (hostUrl === undefined || hostCookie === undefined || !ownedSocketSender) {
       callback({})
       return
     }
@@ -946,7 +977,8 @@ async function main(): Promise<void> {
     nativeTheme.themeSource = source
   })
   ipcMain.handle(DESKTOP_IPC.localeBootstrap, async (event) => {
-    if (event.sender !== mainWindow?.webContents || event.senderFrame !== mainWindow.webContents.mainFrame
+    const owned = event.sender === mainWindow?.webContents || event.sender === fridayWindow.webContents()
+    if (!owned || event.senderFrame !== event.sender.mainFrame
       || new URL(event.senderFrame.url).origin !== new URL(applicationUrl).origin) {
       throw new Error('desktop welcome: rejected locale request from an unowned frame')
     }
@@ -1630,6 +1662,7 @@ async function main(): Promise<void> {
     stopAccount?.()
     if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.hide()
     if (mainWindow !== undefined && !mainWindow.isDestroyed()) mainWindow.hide()
+    fridayWindow.dispose()
     updateSchedule.dispose()
     updateDialog.dispose()
     mandatoryUI?.dispose()

@@ -55,6 +55,20 @@ it('routes original-file requests through the trusted application bridge', async
   ])
 })
 
+it('forwards Friday Skydive window enter, exit, and resize commands', async () => {
+  vi.stubGlobal('location', new URL('dsh-app://app/'))
+  await import('../src/preload-app.ts')
+  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'dshDesktop')?.[1] as DshDesktopProductApi
+  await api.friday.enter()
+  await api.friday.resize(260)
+  await api.friday.exit()
+  expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
+    [DESKTOP_IPC.fridayEnter],
+    [DESKTOP_IPC.fridayResize, 260],
+    [DESKTOP_IPC.fridayExit],
+  ])
+})
+
 it('limits product documents to update status and a native confirmation action', async () => {
   vi.stubGlobal('location', new URL('dsh-app://app/index.html'))
   await import('../src/preload-app.ts')

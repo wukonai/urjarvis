@@ -98,7 +98,36 @@ describe('@urjarvis/dsh-speech-to-text-urjarvis', () => {
       expect(requests[0]!.auth).toBe('Bearer sk-test-asr-secret')
       expect(requests[0]!.bodyText).toContain('name="model"\r\n\r\nqwen3-asr-1.7b')
       expect(requests[0]!.bodyText).not.toContain('name="language"')
+      expect(requests[0]!.bodyText).not.toContain('name="prompt"')
       expect(requests[1]!.bodyText).toContain('name="language"\r\n\r\nzh')
+    } finally {
+      await ctx.fiber.dispose()
+      await srv.close()
+    }
+  })
+
+  it('includes multipart prompt hotwords when configured', async () => {
+    const requests: string[] = []
+    const srv = await startServer((_req, res, body) => {
+      requests.push(body.toString('utf8'))
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ text: '贾维斯，往下滚动' }))
+    })
+
+    process.env[ENV_NAME] = 'sk-test-asr-secret'
+    const ctx = new Context()
+    await ctx.plugin(SpeechToText, { defaultProvider: 'urjarvis-asr', language: 'zh' })
+    await ctx.plugin(UrjarvisAsrPlugin, {
+      baseURL: `${srv.url}/v1`,
+      apiKeyEnv: ENV_NAME,
+      prompt: '贾维斯, Jarvis, 反重力',
+    })
+
+    try {
+      const spec = ctx.speechToText.resolve({ audio: makeWavePcm16(), language: 'zh' })
+      await ctx.speechToText.transcribe(spec, AbortSignal.timeout(5000))
+      expect(requests).toHaveLength(1)
+      expect(requests[0]).toContain('name="prompt"\r\n\r\n贾维斯, Jarvis, 反重力')
     } finally {
       await ctx.fiber.dispose()
       await srv.close()

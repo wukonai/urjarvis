@@ -49,6 +49,9 @@ export const DESKTOP_IPC = {
   sharedTexture: 'dsh-desktop:shared-texture',
   sharedTextureImported: 'dsh-desktop:shared-texture-imported',
   sharedTextureReleased: 'dsh-desktop:shared-texture-released',
+  fridayEnter: 'dsh-desktop:friday-enter',
+  fridayExit: 'dsh-desktop:friday-exit',
+  fridayResize: 'dsh-desktop:friday-resize',
 } as const
 
 /** Desktop release update state rendered by desktop-owned UI. */
@@ -94,12 +97,20 @@ export interface DesktopUpdatePresentation {
   readonly configurationError?: DesktopChannelState['error']
 }
 
+/** Desktop window control API exposed to Skydive Friday surfaces. */
+export interface DesktopFridayBridge {
+  enter(): Promise<void>
+  exit(): Promise<void>
+  resize(height: number): Promise<void>
+}
+
 /** Product documents cannot supply update versions, package URLs, or installation authorization. */
 export interface DshDesktopProductApi {
   readonly fileActions: DesktopFileActions
   readonly protocolVersion: 1
   readonly browser: DesktopBrowserBridge
   readonly fileDrag: DesktopFileDrag
+  readonly friday: DesktopFridayBridge
   readonly keyboard: DesktopKeyboardApi
   readonly shortcuts: DesktopShortcutsApi
   /**

@@ -31,6 +31,7 @@
   },
   "dependencies": {
     "@deepseek-ai/dsh-browser-use": "workspace:*",
+    "@deepseek-ai/dsh-experimental-speech-to-text": "workspace:*",
     "@deepseek-ai/dsh-web-app": "workspace:*",
     "@urjarvis/dsh-account": "workspace:*",
     "@urjarvis/dsh-agent-console": "workspace:*",
@@ -38,12 +39,13 @@
     "@urjarvis/dsh-client-ui-brand-jarvis": "workspace:*",
     "@urjarvis/dsh-design-mode": "workspace:*",
     "@urjarvis/dsh-external-agents": "workspace:*",
-    "@urjarvis/dsh-freefall-bridge": "workspace:*",
+    "@urjarvis/dsh-friday": "workspace:*",
     "@urjarvis/dsh-genoffice": "workspace:*",
     "@urjarvis/dsh-llm-urjarvis": "workspace:*",
     "@urjarvis/dsh-orchestrator-mcp": "workspace:*",
     "@urjarvis/dsh-remote-workers": "workspace:*",
     "@urjarvis/dsh-review-loop": "workspace:*",
+    "@urjarvis/dsh-speech-to-text-urjarvis": "workspace:*",
     "@urjarvis/dsh-task-intake": "workspace:*",
     "@urjarvis/dsh-worktree-workers": "workspace:*"
   },

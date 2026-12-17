@@ -333,6 +333,18 @@
   white-space: nowrap;
 }
 
+.brandAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  -webkit-app-region: no-drag;
+}
+
+.brandAction:empty {
+  display: none;
+}
+
 .localBuildBrand {
   flex: none;
   display: inline-flex;

@@ -1,0 +1,505 @@
+.overlayRoot {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  max-width: calc(100vw - 24px);
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+}
+
+.windowRoot {
+  width: 100%;
+  padding: 8px 12px 10px;
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  background: transparent;
+}
+
+.surfaceStack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.voiceStack {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.headerDraggable {
+  -webkit-app-region: drag;
+}
+
+.headerDraggable button,
+.headerDraggable input {
+  -webkit-app-region: no-drag;
+}
+
+.orbButton {
+  position: relative;
+  z-index: 2;
+  margin-bottom: -9px;
+  box-sizing: border-box;
+  width: clamp(42px, 4.5vw, 48px);
+  height: clamp(42px, 4.5vw, 48px);
+  padding: 0;
+  border-radius: 50%;
+  corner-shape: round;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  background: radial-gradient(
+    circle at 38% 30%,
+    rgba(164, 194, 226, 0.58),
+    rgba(80, 102, 138, 0.44) 55%,
+    rgba(28, 32, 42, 0.86)
+  );
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.34), 0 8px 22px rgba(0, 0, 0, 0.38);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transform: scale(var(--friday-audio-scale, 1));
+  transition: transform 140ms ease, box-shadow 200ms ease, opacity 180ms ease;
+}
+
+.orbButton:hover {
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.4), 0 10px 26px rgba(0, 0, 0, 0.42);
+}
+
+.orbBody {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  corner-shape: round;
+}
+
+.orbRing {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  corner-shape: round;
+  pointer-events: none;
+  border: 1px solid transparent;
+  opacity: 0;
+}
+
+.orbButton[data-phase='listening'] .orbRing {
+  border-color: rgba(164, 198, 232, 0.48);
+  animation: fridayPulseSoft 3.2s ease-in-out infinite;
+}
+
+.orbButton[data-phase='speaking'] {
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.42), 0 0 0 3px rgba(245, 196, 81, 0.32), 0 10px 26px rgba(245, 196, 81, 0.24);
+}
+
+.orbButton[data-phase='speaking'] .orbRing {
+  border-color: rgba(245, 196, 81, 0.72);
+  opacity: 0.78;
+}
+
+.orbButton[data-phase='thinking'] .orbRing,
+.orbButton[data-phase='working'] .orbRing {
+  border-color: rgba(110, 168, 254, 0.78);
+  animation: fridayPulseActive 1.4s ease-in-out infinite;
+}
+
+.orbButton[data-phase='confirm'] .orbRing {
+  border-color: rgba(251, 191, 36, 0.88);
+  opacity: 0.9;
+}
+
+.orbButton[data-phase='error'] .orbRing {
+  border-color: rgba(248, 113, 113, 0.88);
+  opacity: 0.9;
+}
+
+.orbButton[data-phase='muted'],
+.orbButton[data-phase='paused'],
+.orbButton[data-phase='idle'] {
+  opacity: 0.82;
+}
+
+@keyframes fridayPulseSoft {
+  0%,
+  100% {
+    opacity: 0.28;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 0.72;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes fridayPulseActive {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.97);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.08);
+  }
+}
+
+.statusCapsuleWrap {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+}
+
+.statusCapsule {
+  box-sizing: border-box;
+  min-width: 118px;
+  height: 34px;
+  padding: 0 5px 0 14px;
+  border-radius: 999px;
+  corner-shape: round;
+  background: rgba(46, 46, 50, 0.78);
+  color: #f5f5f7;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(18px) saturate(1.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 8px 24px rgba(0, 0, 0, 0.34);
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.statusLabelBtn {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  color: #f5f5f7;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.stopCircleBtn,
+.stopCircleBtnLg {
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  corner-shape: round;
+  background: #ffffff;
+  color: #18181b;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.24);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 120ms ease, opacity 140ms ease;
+}
+
+.stopCircleBtn {
+  width: 24px;
+  height: 24px;
+}
+
+.stopCircleBtnLg {
+  width: 30px;
+  height: 30px;
+}
+
+.stopCircleBtn:hover,
+.stopCircleBtnLg:hover {
+  transform: scale(1.04);
+}
+
+.stopCircleBtnMuted {
+  opacity: 0.72;
+}
+
+.closeBadge,
+.closeBadgeAlways {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  z-index: 3;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  corner-shape: round;
+  background: rgba(66, 66, 72, 0.92);
+  color: #e4e4e7;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.34);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.closeBadge:hover,
+.closeBadgeAlways:hover {
+  background: rgba(88, 88, 96, 0.96);
+  color: #ffffff;
+}
+
+@media (hover: hover) {
+  .closeBadge {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 150ms ease;
+  }
+
+  .voiceStack:hover .closeBadge,
+  .voiceStack:focus-within .closeBadge {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+@media (hover: none) {
+  .closeBadge {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.killswitchPill {
+  margin-top: 6px;
+  box-sizing: border-box;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  corner-shape: round;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  background: rgba(28, 20, 22, 0.88);
+  color: #fecaca;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.24);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.killswitchPill:hover {
+  background: rgba(127, 29, 29, 0.88);
+  color: #ffffff;
+}
+
+.commandWrap {
+  position: relative;
+  pointer-events: auto;
+  width: min(304px, calc(100vw - 32px));
+}
+
+.commandPill {
+  width: 100%;
+  height: 44px;
+  padding: 0 7px 0 18px;
+  border-radius: 999px;
+  corner-shape: round;
+  box-sizing: border-box;
+  background: rgba(46, 46, 50, 0.8);
+  color: #f5f5f7;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(18px) saturate(1.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 10px 28px rgba(0, 0, 0, 0.36);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.commandInput {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  border: 0;
+  background: transparent;
+  color: #f5f5f7;
+  font-size: 14px;
+  font-weight: 500;
+  outline: none;
+}
+
+.commandInput::placeholder {
+  color: rgba(245, 245, 247, 0.62);
+}
+
+.micCircleBtn {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  corner-shape: round;
+  background: rgba(255, 255, 255, 0.14);
+  color: #f5f5f7;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.micCircleBtn:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.micCircleBtnMuted {
+  color: #fbbf24;
+}
+
+.captionCard {
+  pointer-events: auto;
+  position: relative;
+  width: min(360px, calc(100vw - 24px));
+  box-sizing: border-box;
+  padding: 12px 30px 12px 16px;
+  border-radius: 18px;
+  background: rgba(8, 8, 10, 0.92);
+  color: #f5f5f7;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.44);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.captionCloseBtn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  corner-shape: round;
+  background: transparent;
+  color: rgba(245, 245, 247, 0.56);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.captionCloseBtn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.captionUserLine {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.45;
+  color: rgba(245, 245, 247, 0.86);
+  word-break: break-word;
+}
+
+.captionReplyLine {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: #ffffff;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.compactNoticeStack {
+  pointer-events: auto;
+  width: min(304px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.confirmCard {
+  border-radius: 14px;
+  padding: 9px 10px;
+  background: rgba(24, 24, 28, 0.92);
+  color: #f4f4f5;
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  backdrop-filter: blur(14px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.confirmHeader {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.confirmSummary {
+  font-size: 12px;
+  color: #e4e4e7;
+  word-break: break-word;
+}
+
+.confirmActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.errorBanner {
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 11px;
+  background: rgba(127, 29, 29, 0.88);
+  color: #fee2e2;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  backdrop-filter: blur(12px);
+  text-align: center;
+  word-break: break-word;
+}
+
+.orbButton:focus-visible,
+.statusLabelBtn:focus-visible,
+.stopCircleBtn:focus-visible,
+.stopCircleBtnLg:focus-visible,
+.closeBadge:focus-visible,
+.closeBadgeAlways:focus-visible,
+.micCircleBtn:focus-visible,
+.killswitchPill:focus-visible,
+.captionCloseBtn:focus-visible {
+  outline: 2px solid var(--dsw-alias-button-primary-fill, #60a5fa);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .commandInput {
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orbButton,
+  .orbRing,
+  .closeBadge,
+  .stopCircleBtn,
+  .stopCircleBtnLg {
+    animation: none !important;
+    transition: none !important;
+  }
+}

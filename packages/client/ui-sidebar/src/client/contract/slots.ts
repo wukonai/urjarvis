@@ -46,6 +46,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      * package's `sidebar` entry; the shell supplies a generic text fallback.
      */
     'sidebar.brand.name': { kind: 'single'; scope: 'root'; owner: SidebarBrandNameOwnerProps }
+    /** Optional compact controls placed beside the expanded brand lockup in the sidebar header. */
+    'sidebar.brand.action': { kind: 'list'; scope: 'root'; owner: SidebarBrandActionOwnerProps }
     /**
      * Global panel icons. Each list id addresses the matching main panel;
      * the sidebar owns the button and resolves its label from list metadata.
@@ -110,6 +112,12 @@ export interface SidebarBrandMarkOwnerProps {
 export interface SidebarBrandNameOwnerProps {
   /** Marker field: the occupant owns its own content and width. */
   children?: never
+}
+
+/** Column state supplied to optional controls beside the expanded sidebar brand lockup. */
+export interface SidebarBrandActionOwnerProps {
+  /** Whether the sidebar is expanded (brand actions render only in expanded mode). */
+  readonly wide: boolean
 }
 
 /** Icon presentation supplied by the global panel row. */
@@ -271,6 +279,7 @@ export type SidebarRootComponentProps =
   & PropsRenderSlots<
     | 'sidebar.brand.mark'
     | 'sidebar.brand.name'
+    | 'sidebar.brand.action'
     | 'sidebar.toggle.badge'
     | 'sidebar.panellist.actions'
     | 'sidebar.workspaces'

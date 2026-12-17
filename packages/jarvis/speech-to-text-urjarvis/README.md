@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`@urjarvis/dsh-speech-to-text-urjarvis` registers an OpenAI-compatible `/v1/audio/transcriptions` recognizer into `ctx.speechToText`, defaulting to `qwen3-asr-1.7b`. It supports either an explicit `baseURL` + `apiKeyEnv` gateway (such as `https://api.wukonai.cn/v1`) or automatic credential fallback through `ctx.urjarvisAccount`, letting Web/Desktop voice input and `@urjarvis/dsh-freefall-bridge` share the same remote ASR backend.
+`@urjarvis/dsh-speech-to-text-urjarvis` registers an OpenAI-compatible `/v1/audio/transcriptions` recognizer into `ctx.speechToText`, defaulting to `qwen3-asr-1.7b`. It supports either an explicit `baseURL` + `apiKeyEnv` gateway (such as `https://api.wukonai.cn/v1`) or automatic credential fallback through `ctx.urjarvisAccount`, letting Web/Desktop voice input and `@urjarvis/dsh-friday` share the same remote ASR backend.
 
 ## Table of Contents
 
@@ -43,7 +43,7 @@ When `baseURL` and `apiKeyEnv` are omitted, requests target `${urjarvisAccount.o
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-[`src/index.ts`](src/index.ts) validates 16 kHz mono PCM16 WAV input via `@deepseek-ai/dsh-experimental-speech-to-text/wave`, encodes `multipart/form-data` (`file`, `model`, optional `language`) as a raw `Uint8Array`, validates `https://` or loopback `http://` endpoints without embedded credentials, and maps HTTP status codes to structured `SpeechTranscriptionError` codes.
+[`src/index.ts`](src/index.ts) validates 16 kHz mono PCM16 WAV input via `@deepseek-ai/dsh-experimental-speech-to-text/wave`, encodes `multipart/form-data` (`file`, `model`, optional `language` and `prompt` hotwords) as a raw `Uint8Array`, validates `https://` or loopback `http://` endpoints without embedded credentials, and maps HTTP status codes to structured `SpeechTranscriptionError` codes.
 
 </details>
 

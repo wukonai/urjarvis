@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=75.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "urjarvis-friday-engine"
+version = "0.2.0"
+description = "Embedded Freefall MIT screen-control and streaming planner engine for URJARVIS Friday (native WebSocket, zero MCP)"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [{ name = "Freefall contributors" }]
+dependencies = [
+  "pywin32==312; sys_platform == 'win32'",
+  "httpx==0.29.0",
+  "httpx-sse==0.4.3",
+  "anyio==4.16.0",
+  "certifi>=2024.0.0",
+  "pydantic>=2.10.0",
+  "websockets>=14.0",
+  "python-socks>=2.4",
+  "msgpack>=1.0",
+  "pillow>=11.0.0",
+  "mss>=10.0.0",
+  "pyobjc-core>=12.0; sys_platform == 'darwin'",
+  "pyobjc-framework-Cocoa>=12.0; sys_platform == 'darwin'",
+  "pyobjc-framework-Quartz>=12.0; sys_platform == 'darwin'",
+  "pyobjc-framework-ScreenCaptureKit>=12.0; sys_platform == 'darwin'",
+  "pyobjc-framework-ApplicationServices>=12.0; sys_platform == 'darwin'",
+  "pyobjc-framework-AVFoundation>=12.0; sys_platform == 'darwin'",
+  "pyobjc-framework-CoreMedia>=12.0; sys_platform == 'darwin'",
+  "pyobjc-framework-CoreAudio>=12.0; sys_platform == 'darwin'",
+  "pyobjc-framework-CoreText>=12.0; sys_platform == 'darwin'",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+freefall = ["tested_models.json", "update_keys.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

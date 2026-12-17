@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 简介
 
-`@urjarvis/dsh-speech-to-text-urjarvis` 向 `ctx.speechToText` 注册兼容 OpenAI `/v1/audio/transcriptions` 协议的语音识别提供方，默认模型为 `qwen3-asr-1.7b`。支持显式配置 `baseURL` + `apiKeyEnv` 网关（如 `https://api.wukonai.cn/v1`），也支持通过 `ctx.urjarvisAccount` 自动复用账号凭证，使 Web/Desktop 语音输入与 `@urjarvis/dsh-freefall-bridge` 共用同一套远程 ASR 服务。
+`@urjarvis/dsh-speech-to-text-urjarvis` 向 `ctx.speechToText` 注册兼容 OpenAI `/v1/audio/transcriptions` 协议的语音识别提供方，默认模型为 `qwen3-asr-1.7b`。支持显式配置 `baseURL` + `apiKeyEnv` 网关（如 `https://api.wukonai.cn/v1`），也支持通过 `ctx.urjarvisAccount` 自动复用账号凭证，使 Web/Desktop 语音输入与 `@urjarvis/dsh-friday` 共用同一套远程 ASR 服务。
 
 ## 目录
 
@@ -43,7 +43,7 @@ kind: "package-reference"
 <details>
 <summary>内部实现细节 — 点击展开</summary>
 
-[`src/index.ts`](src/index.ts) 使用 `@deepseek-ai/dsh-experimental-speech-to-text/wave` 校验 16 kHz 单声道 PCM16 WAV 音频，将 `multipart/form-data`（`file`、`model` 及可选 `language`）拼装为原始字节缓冲，强制检查 `https://` 或本机回环 `http://` 且禁止 URL 内嵌凭据，并将服务端状态码映射为结构化的 `SpeechTranscriptionError`。
+[`src/index.ts`](src/index.ts) 使用 `@deepseek-ai/dsh-experimental-speech-to-text/wave` 校验 16 kHz 单声道 PCM16 WAV 音频，将 `multipart/form-data`（`file`、`model` 及可选 `language`、`prompt` 热词偏置）拼装为原始字节缓冲，强制检查 `https://` 或本机回环 `http://` 且禁止 URL 内嵌凭据，并将服务端状态码映射为结构化的 `SpeechTranscriptionError`。
 
 </details>
 

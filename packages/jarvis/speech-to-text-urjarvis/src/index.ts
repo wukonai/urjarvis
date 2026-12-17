@@ -60,6 +60,8 @@ export interface Config {
   apiKeyEnv?: string
   /** ASR model id sent in the multipart `model` field (`qwen3-asr-1.7b` by default). */
   model?: string
+  /** Optional recognition biasing prompt / hotwords sent when non-empty. */
+  prompt?: string
   /** Request timeout including response body, in milliseconds. */
   timeoutMs?: number
   /** Largest accepted WAV recording size, in bytes. */
@@ -77,6 +79,7 @@ export const Config: z<Config, Required<Config>> = z.object({
   baseURL: z.string().default(''),
   apiKeyEnv: z.string().default(''),
   model: z.string().min(1).default('qwen3-asr-1.7b'),
+  prompt: z.string().default(''),
   timeoutMs: z.natural().min(1).max(MAX_TIMER_DELAY_MS).default(30_000),
   maxRequestBytes: z.natural().min(1).default(8 * 1024 * 1024),
   maxDurationSeconds: z.number().min(1).default(120),
@@ -89,6 +92,7 @@ interface ResolvedOptions {
   readonly baseURL: string
   readonly apiKeyEnv: string
   readonly model: string
+  readonly prompt: string
   readonly timeoutMs: number
   readonly maxRequestBytes: number
   readonly maxDurationSeconds: number
@@ -136,6 +140,7 @@ function resolveOptions(rawConfig: Config): ResolvedOptions {
     baseURL: validateBaseUrl(parsed.baseURL),
     apiKeyEnv: parsed.apiKeyEnv.trim(),
     model: parsed.model,
+    prompt: parsed.prompt.trim(),
     timeoutMs: parsed.timeoutMs,
     maxRequestBytes: parsed.maxRequestBytes,
     maxDurationSeconds: parsed.maxDurationSeconds,
@@ -156,7 +161,12 @@ function recordingSeconds(audio: Uint8Array, maxDurationSeconds: number, maxByte
   return seconds
 }
 
-function encodeMultipart(audio: Uint8Array, model: string, language: string): { body: Uint8Array<ArrayBuffer>; contentType: string } {
+function encodeMultipart(
+  audio: Uint8Array,
+  model: string,
+  language: string,
+  prompt: string,
+): { body: Uint8Array<ArrayBuffer>; contentType: string } {
   const boundary = `urjarvis-asr-${randomUUID()}`
   const parts: Uint8Array[] = [
     Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="recording.wav"\r\nContent-Type: audio/wav\r\n\r\n`),
@@ -165,6 +175,9 @@ function encodeMultipart(audio: Uint8Array, model: string, language: string): { 
   ]
   if (language.length > 0 && language !== 'auto') {
     parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="language"\r\n\r\n${language}\r\n`))
+  }
+  if (prompt.length > 0) {
+    parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="prompt"\r\n\r\n${prompt}\r\n`))
   }
   parts.push(Buffer.from(`--${boundary}--\r\n`))
   return {
@@ -321,7 +334,7 @@ async function transcribeAudio(
     throw new SpeechTranscriptionError('service-unavailable', 'No URJARVIS ASR endpoint or account service is configured')
   }
   const auth = await resolveAuth(ctx, options, endpoint)
-  const { body, contentType } = encodeMultipart(input.audio, options.model, input.language)
+  const { body, contentType } = encodeMultipart(input.audio, options.model, input.language, options.prompt)
   const timeout = AbortSignal.timeout(options.timeoutMs)
   const revoked = auth.kind === 'account' ? auth.revoked : undefined
   const combined = AbortSignal.any(revoked === undefined ? [signal, timeout] : [signal, timeout, revoked])

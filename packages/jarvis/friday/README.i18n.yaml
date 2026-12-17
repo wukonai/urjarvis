@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/jarvis/friday/README.md
+/:
+  en: 98a73c6998f3f091
+  zh: 1bb35a71f143f14b
+/urjarvis-dsh-friday:
+  en: 4d12bf32bb192e0a
+  zh: 1c01b44afcc27961
+/urjarvis-dsh-friday/summary:
+  en: bb19811bbcc2ca31
+  zh: 11b49224798df5dc
+/urjarvis-dsh-friday/table-of-contents:
+  en: 70ff71aad9565c21
+  zh: 43c1b92034186f64
+/urjarvis-dsh-friday/use-this-package:
+  en: 8f556d37cc8b3318
+  zh: c02171dfdcfb9105
+/urjarvis-dsh-friday/understand-the-implementation:
+  en: f59b947a0f93ad84
+  zh: 1a7d6eeeb2e20698
+/urjarvis-dsh-friday/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/urjarvis-dsh-friday/model-experience/native-friday-desktop-tools-and-companion-execution:
+  en: 78caac8128a65f0a
+  zh: a7876cdb5e9b5fe6
+/urjarvis-dsh-friday/model-experience/native-friday-desktop-tools-and-companion-execution/what-the-model-sees:
+  en: 9dfae656723f97d1
+  zh: c6c0b728af4ed040
+/urjarvis-dsh-friday/model-experience/native-friday-desktop-tools-and-companion-execution/token-effect:
+  en: ea4dfe40c8d8e33e
+  zh: ed375bba1f47f2e5
+/urjarvis-dsh-friday/model-experience/native-friday-desktop-tools-and-companion-execution/kv-cache-effect:
+  en: 6297c992eeb276ce
+  zh: c916cb6affb0a225

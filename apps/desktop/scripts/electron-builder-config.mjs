@@ -91,7 +91,9 @@ export function createElectronBuilderConfig(
     '**/node_modules/@deepseek-ai/dsh-cua-windows/native/bin/**/*',
     // The animator reads the files its build leaves beside it from disk: the border shader on macOS, and its
     // configuration file on Windows.
-    '**/node_modules/@deepseek-ai/dsh-cua-animations/native/bin/**/*']
+    '**/node_modules/@deepseek-ai/dsh-cua-animations/native/bin/**/*',
+    // Friday's embedded Freefall Python engine and compiled macOS native overlay client run outside ASAR.
+    '**/node_modules/@urjarvis/dsh-friday/engine/**/*']
   const windowsSigner = packagesWindows && !unsigned
     ? createWindowsTokenSigner({
         certificateFile: env.DSH_DESKTOP_WINDOWS_CER_FILE,

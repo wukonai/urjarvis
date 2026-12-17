@@ -1,0 +1,29 @@
+Metadata-Version: 2.4
+Name: urjarvis-friday-engine
+Version: 0.2.0
+Summary: Embedded Freefall MIT screen-control and streaming planner engine for URJARVIS Friday (native WebSocket, zero MCP)
+Author: Freefall contributors
+License: MIT
+Requires-Python: >=3.11
+License-File: LICENSE
+Requires-Dist: pywin32==312; sys_platform == "win32"
+Requires-Dist: httpx==0.29.0
+Requires-Dist: httpx-sse==0.4.3
+Requires-Dist: anyio==4.16.0
+Requires-Dist: certifi>=2024.0.0
+Requires-Dist: pydantic>=2.10.0
+Requires-Dist: websockets>=14.0
+Requires-Dist: python-socks>=2.4
+Requires-Dist: msgpack>=1.0
+Requires-Dist: pillow>=11.0.0
+Requires-Dist: mss>=10.0.0
+Requires-Dist: pyobjc-core>=12.0; sys_platform == "darwin"
+Requires-Dist: pyobjc-framework-Cocoa>=12.0; sys_platform == "darwin"
+Requires-Dist: pyobjc-framework-Quartz>=12.0; sys_platform == "darwin"
+Requires-Dist: pyobjc-framework-ScreenCaptureKit>=12.0; sys_platform == "darwin"
+Requires-Dist: pyobjc-framework-ApplicationServices>=12.0; sys_platform == "darwin"
+Requires-Dist: pyobjc-framework-AVFoundation>=12.0; sys_platform == "darwin"
+Requires-Dist: pyobjc-framework-CoreMedia>=12.0; sys_platform == "darwin"
+Requires-Dist: pyobjc-framework-CoreAudio>=12.0; sys_platform == "darwin"
+Requires-Dist: pyobjc-framework-CoreText>=12.0; sys_platform == "darwin"
+Dynamic: license-file

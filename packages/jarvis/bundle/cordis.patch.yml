@@ -148,7 +148,12 @@
     # for local external agents, custom CLIs, orchestrated workers, task DAGs, and paired remote computers.
     - id: agent-console
       name: '@urjarvis/dsh-agent-console'
-    # Freefall Bridge (packages/jarvis/freefall-bridge): loopback OpenAI-compatible model/STT proxy backed
-    # by ctx.llm and ctx.speechToText plus local MCP server registration when the freefall binary exists.
-    - id: freefall-bridge
-      name: '@urjarvis/dsh-freefall-bridge'
+    # Speech-to-text registry and URJARVIS Cloud/gateway ASR provider (qwen3-asr-1.7b).
+    - id: speech-to-text
+      name: '@deepseek-ai/dsh-experimental-speech-to-text'
+    - id: speech-to-text-urjarvis
+      name: '@urjarvis/dsh-speech-to-text-urjarvis'
+    # Friday (packages/jarvis/friday): Skydive desktop companion & embedded Freefall WebSocket engine
+    # (zero MCP), three-tier voice router, SafetyGate confirmations, and native friday_* Jarvis tools.
+    - id: friday
+      name: '@urjarvis/dsh-friday'

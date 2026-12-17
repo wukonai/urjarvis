@@ -353,6 +353,11 @@ export function SidebarRoot({
               </button>
             )
         })()}
+        {wide && (
+          <span className={clsx(css.brandAction, css.wide)}>
+            {renderSlot('sidebar.brand.action', { wide })}
+          </span>
+        )}
         {!darwinDesktop && toggle}
       </div>
 

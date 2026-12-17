@@ -99,6 +99,9 @@ describe('@urjarvis/dsh-jarvis-bundle', () => {
       ['external-agents', '@urjarvis/dsh-external-agents'],
       ['orchestrator-mcp', '@urjarvis/dsh-orchestrator-mcp'],
       ['agent-console', '@urjarvis/dsh-agent-console'],
+      ['speech-to-text', '@deepseek-ai/dsh-experimental-speech-to-text'],
+      ['speech-to-text-urjarvis', '@urjarvis/dsh-speech-to-text-urjarvis'],
+      ['friday', '@urjarvis/dsh-friday'],
     ]) {
       expect(row(rows, id!).name, id).toBe(packageName)
       expect(row(rows, id!).disabled, id).not.toBe(true)

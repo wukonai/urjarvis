@@ -42,7 +42,7 @@ kind: "package-reference"
     toolLoading: on-demand
 ```
 
-所有配置项均通过 `Config` 提供安全默认值（`127.0.0.1` 随机端口、单实例 32 字节十六进制 Bearer Token、`background` 模式、默认开启的瞬态截屏自动清理 `cleanupTransientImages: true` 与默认关闭的本机实控 `allowLocalDrive: false`），绝不允许将 `drive` 作为默认配置。
+所有配置项均通过 `Config` 提供安全默认值（`127.0.0.1` 随机端口、单实例 32 字节十六进制 Bearer Token、`background` 模式、`maxEdge: 1024`、`jpegQuality: 60`、`cleanupTransientImages: true` 与 `allowLocalDrive: false`），绝不允许将 `drive` 作为默认配置。动态字段（`enabled`、`defaultMode`、`sttLanguage`、`maxEdge`、`jpegQuality`、`allowLocalDrive`）声明为 `.volatile()`，可通过 `configure()` 持久化并在不重启回环代理的前提下刷新 MCP 环境。
 
 -----
 
@@ -85,7 +85,7 @@ kind: "package-reference"
 ##### Freefall 桥接指引（原文）
 
 ```markdown
-Tools named `mcp__freefall__*` connect to the Freefall voice-and-screen companion (`freefall_observe`, `freefall_run_task`, `freefall_task_status`, `freefall_tasks`, `freefall_act`, `freefall_decide`, `freefall_stop`, `freefall_set_mode`). Prefer `freefall_observe` to inspect the screen, and `freefall_act` (lines such as `click X Y`, `double X Y`, `scroll X Y DX DY`, `type "text"`, `press "cmd+c"`) or `freefall_run_task` to act; do not call `freefall_point` unless a Dexter pointer lane is configured. Every action runs through Freefall SafetyGate and defaults to `background` (`dry-run` without the desktop app); switch to `drive` via `freefall_set_mode` before real input when local live control (`allowLocalDrive`) or desktop consent is enabled, and call `freefall_stop` (or press Esc twice) to halt.
+Tools named `mcp__freefall__*` connect to the Freefall desktop companion (`freefall_observe`, `freefall_run_task`, `freefall_task_status`, `freefall_tasks`, `freefall_act`, `freefall_decide`, `freefall_stop`, `freefall_set_mode`). Route requests to minimize round-trips and context images: use `freefall_run_task` with `wait_s` (e.g. `5`–`15`) for simple instant commands (scroll, page, open app, tabs, zoom, press, type) and multi-step visual tasks so screenshots stay inside Freefall; use `freefall_observe` to inspect the screen, and `freefall_act` (with `observe: true` when you need visual confirmation) for targeted pixel actions; skip `freefall_point` unless a Dexter pointer lane is configured. Actions default to `dry-run` (`background` with desktop app) through SafetyGate; switch to `drive` via `freefall_set_mode` before real input when local live control or desktop consent is enabled, and call `freefall_stop` (or press Esc twice) to halt.
 ```
 
 #### Token 影响

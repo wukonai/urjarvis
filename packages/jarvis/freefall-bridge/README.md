@@ -42,7 +42,7 @@ Choose this bridge when integrating the forked Freefall voice-and-screen compani
     toolLoading: on-demand
 ```
 
-All options have safe defaults via `Config` (`127.0.0.1` ephemeral proxy port, per-instance 32-byte hex bearer token, `background` mode, `maxEdge: 1024`, `jpegQuality: 60`, `cleanupTransientImages: true`, and `allowLocalDrive: false`); `drive` is never permitted as a default bridge configuration. Live fields (`enabled`, `defaultMode`, `sttLanguage`, `maxEdge`, `jpegQuality`, `allowLocalDrive`) use `.volatile()` and can be persisted through `configure()` without restarting the loopback proxy.
+All options have safe defaults via `Config` (`127.0.0.1` ephemeral proxy port, per-instance 32-byte hex bearer token, `background` mode, `maxEdge: 1024`, `jpegQuality: 60`, `reasoningEffort: 'off'` / `FREEFALL_REASONING_EFFORT=none`, `cleanupTransientImages: true`, and `allowLocalDrive: false`); `drive` is never permitted as a default bridge configuration. Live fields (`enabled`, `defaultMode`, `sttLanguage`, `maxEdge`, `jpegQuality`, `allowLocalDrive`, `reasoningEffort`) use `.volatile()` and can be persisted through `configure()` without restarting the loopback proxy.
 
 -----
 
@@ -85,7 +85,7 @@ When a `freefall` binary is discovered, the plugin registers the `MCP_SERVERS` g
 ##### Freefall bridge guidance (verbatim)
 
 ```markdown
-Tools named `mcp__freefall__*` connect to the Freefall desktop companion (`freefall_observe`, `freefall_run_task`, `freefall_task_status`, `freefall_tasks`, `freefall_act`, `freefall_decide`, `freefall_stop`, `freefall_set_mode`). Route requests to minimize round-trips and context images: use `freefall_run_task` with `wait_s` (e.g. `5`–`15`) for simple instant commands (scroll, page, open app, tabs, zoom, press, type) and multi-step visual tasks so screenshots stay inside Freefall; use `freefall_observe` to inspect the screen, and `freefall_act` (with `observe: true` when you need visual confirmation) for targeted pixel actions; skip `freefall_point` unless a Dexter pointer lane is configured. Actions default to `dry-run` (`background` with desktop app) through SafetyGate; switch to `drive` via `freefall_set_mode` before real input when local live control or desktop consent is enabled, and call `freefall_stop` (or press Esc twice) to halt.
+Tools named `mcp__freefall__*` connect to the Freefall desktop companion (`freefall_observe`, `freefall_run_task`, `freefall_task_status`, `freefall_tasks`, `freefall_act`, `freefall_decide`, `freefall_stop`, `freefall_set_mode`). Route requests to minimize round-trips and context images: use `freefall_run_task` with `wait_s` (e.g. `5`–`15`) for simple instant commands (scroll, page, open app, tabs, zoom, press, type) and multi-step visual tasks so screenshots stay inside Freefall; use `freefall_observe` to inspect the screen, and `freefall_act` (with `observe: true` when you need visual confirmation) for targeted pixel actions; skip `freefall_point` unless a Dexter pointer lane is configured. Actions default to `dry-run` (`background` with desktop app) through SafetyGate; switch to `drive` via `freefall_set_mode` before real input (calling `freefall_set_mode("drive")` alongside `freefall_observe` in the same turn when live input is enabled avoids an extra round-trip), and call `freefall_stop` (or press Esc twice) to halt.
 ```
 
 #### Token effect

@@ -15,9 +15,9 @@ import type {} from '@deepseek-ai/dsh-mcp-manager'
 import type {} from '@deepseek-ai/dsh-settings'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 import { resolveFreefallBinary } from './discovery.ts'
-import { FreefallModelProxy, type FreefallProxyAddress } from './model-proxy.ts'
+import { FreefallModelProxy, type FreefallProxyAddress, type FreefallReasoningEffort } from './model-proxy.ts'
 
-export type { FreefallModelProxyOptions, FreefallProxyAddress } from './model-proxy.ts'
+export type { FreefallModelProxyOptions, FreefallProxyAddress, FreefallReasoningEffort } from './model-proxy.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -39,8 +39,9 @@ const GUIDANCE =
   + ' use `freefall_observe` to inspect the screen, and `freefall_act` (with `observe: true` when you need'
   + ' visual confirmation) for targeted pixel actions; skip `freefall_point` unless a Dexter pointer lane'
   + ' is configured. Actions default to `dry-run` (`background` with desktop app) through SafetyGate;'
-  + ' switch to `drive` via `freefall_set_mode` before real input when local live control or desktop'
-  + ' consent is enabled, and call `freefall_stop` (or press Esc twice) to halt.'
+  + ' switch to `drive` via `freefall_set_mode` before real input (calling `freefall_set_mode("drive")`'
+  + ' alongside `freefall_observe` in the same turn when live input is enabled avoids an extra round-trip),'
+  + ' and call `freefall_stop` (or press Esc twice) to halt.'
 
 /** Safe operational modes permitted for bridge configuration (never `drive` by default). */
 export type SafeFreefallMode = 'background' | 'dry-run' | 'guide'
@@ -83,6 +84,8 @@ export interface ConfigInput {
   cleanupTransientImages?: boolean
   /** Allow explicit opt-in local live OS execution via `freefall_set_mode(mode="drive")` without the Swift app. Default: `false`. */
   allowLocalDrive?: boolean
+  /** Reasoning effort for Freefall control turns (`'off'` by default, or `'inherit'` to keep provider default). */
+  reasoningEffort?: FreefallReasoningEffort
   /** Extra directories searched during binary auto-discovery. */
   searchDirs?: string[]
 }
@@ -125,13 +128,15 @@ export interface Config {
   cleanupTransientImages: boolean
   /** Live-updatable opt-in allowing `freefall_set_mode(mode="drive")` without the Swift app. Default: `false`. */
   allowLocalDrive: Volatile<boolean>
+  /** Live-updatable reasoning effort for Freefall control turns (`'off'` by default). */
+  reasoningEffort: Volatile<FreefallReasoningEffort>
   /** Extra directories searched during binary auto-discovery. */
   searchDirs: string[]
 }
 
 /** Live-configurable fields persisted through {@link FreefallBridgeService.configure}. */
 export type FreefallBridgePatch = Partial<
-  Pick<ConfigInput, 'enabled' | 'defaultMode' | 'sttLanguage' | 'maxEdge' | 'jpegQuality' | 'allowLocalDrive'>
+  Pick<ConfigInput, 'enabled' | 'defaultMode' | 'sttLanguage' | 'maxEdge' | 'jpegQuality' | 'allowLocalDrive' | 'reasoningEffort'>
 >
 
 const ConfigSchema: Schema<ConfigInput, Config> = Schema.object({
@@ -153,6 +158,7 @@ const ConfigSchema: Schema<ConfigInput, Config> = Schema.object({
   fallbackModel: Schema.string().min(1),
   cleanupTransientImages: Schema.boolean().default(true),
   allowLocalDrive: Schema.boolean().default(false).volatile(),
+  reasoningEffort: Schema.union(['off', 'minimal', 'low', 'medium', 'high', 'inherit'] as const).default('off').volatile(),
   searchDirs: Schema.array(Schema.string()).default([]),
 })
 
@@ -164,6 +170,7 @@ export interface FreefallBridgeStatus {
   readonly binaryPath: string | undefined
   readonly mode: SafeFreefallMode
   readonly allowLocalDrive: boolean
+  readonly reasoningEffort: FreefallReasoningEffort
   readonly maxEdge: number
   readonly jpegQuality: number
   readonly reason?: string
@@ -198,6 +205,7 @@ export class FreefallBridgeService extends Service {
       port: config.proxyPort,
       maxBodyBytes: config.maxProxyBodyBytes,
       cleanupTransientImages: config.cleanupTransientImages,
+      resolveReasoningEffort: () => config.reasoningEffort.get(),
       ...config.fallbackProvider === undefined ? {} : { fallbackProvider: config.fallbackProvider },
       ...config.fallbackModel === undefined ? {} : { fallbackModel: config.fallbackModel },
     })
@@ -228,6 +236,7 @@ export class FreefallBridgeService extends Service {
       binaryPath: this.binaryPath,
       mode: this.config.defaultMode.get(),
       allowLocalDrive: this.config.allowLocalDrive.get(),
+      reasoningEffort: this.config.reasoningEffort.get(),
       maxEdge: this.config.maxEdge.get(),
       jpegQuality: this.config.jpegQuality.get(),
       ...this.reason === undefined ? {} : { reason: this.reason },
@@ -260,6 +269,7 @@ export class FreefallBridgeService extends Service {
       ...patch.maxEdge === undefined ? {} : { maxEdge: patch.maxEdge },
       ...patch.jpegQuality === undefined ? {} : { jpegQuality: patch.jpegQuality },
       ...patch.allowLocalDrive === undefined ? {} : { allowLocalDrive: patch.allowLocalDrive },
+      ...patch.reasoningEffort === undefined ? {} : { reasoningEffort: patch.reasoningEffort },
     }
     await settings.update(entry, update)
   }
@@ -298,6 +308,7 @@ export class FreefallBridgeService extends Service {
     const maxEdge = this.config.maxEdge.get()
     const jpegQuality = this.config.jpegQuality.get()
     const allowLocalDrive = this.config.allowLocalDrive.get()
+    const reasoningEffort = this.config.reasoningEffort.get()
 
     const env: Record<string, string> = {
       FREEFALL_URJARVIS_BASE_URL: proxyAddress.v1Url,
@@ -307,6 +318,11 @@ export class FreefallBridgeService extends Service {
       FREEFALL_MODE: defaultMode,
       FREEFALL_MAX_EDGE: String(maxEdge),
       FREEFALL_JPEG_QUALITY: String(jpegQuality),
+    }
+    if (reasoningEffort === 'off') {
+      env.FREEFALL_REASONING_EFFORT = 'none'
+    } else if (reasoningEffort !== 'inherit') {
+      env.FREEFALL_REASONING_EFFORT = reasoningEffort
     }
     if (this.config.stt.trim().length > 0) {
       env.FREEFALL_STT = this.config.stt.trim()

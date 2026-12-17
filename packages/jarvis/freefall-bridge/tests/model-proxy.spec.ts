@@ -15,8 +15,10 @@ import LlmRuntime, {
   LlmAdapter,
   type GenerateOptions,
   type LlmModelInfo,
+  type LlmModelReasoningInfo,
   type LlmProviderInfo,
   type LlmResolvedModelInfo,
+  type ReasoningEffortId,
   type StreamChunk,
 } from '@deepseek-ai/dsh-llm'
 import { FreefallModelProxy } from '../src/model-proxy.ts'
@@ -28,6 +30,7 @@ class RecordingAdapter extends LlmAdapter {
     private readonly info: LlmProviderInfo,
     private readonly models: readonly LlmModelInfo[],
     private readonly chunks: readonly StreamChunk[],
+    private readonly reasoning?: LlmModelReasoningInfo,
   ) {
     super()
   }
@@ -46,6 +49,7 @@ class RecordingAdapter extends LlmAdapter {
       id: model,
       name: model,
       inputModalities: ['text', 'image'],
+      ...this.reasoning === undefined ? {} : { reasoning: this.reasoning },
     })
   }
 
@@ -457,13 +461,16 @@ describe('FreefallModelProxy', () => {
         headers: { authorization: `Bearer ${addr.token}`, 'content-type': 'application/json' },
         body,
       })
+      while (streamCount < 2) {
+        await new Promise(resolve => setTimeout(resolve, 5))
+      }
       const p3 = fetch(`${addr.v1Url}/chat/completions`, {
         method: 'POST',
         headers: { authorization: `Bearer ${addr.token}`, 'content-type': 'application/json' },
         body,
       })
       while (streamCount < 3) {
-        await new Promise(resolve => setTimeout(resolve, 10))
+        await new Promise(resolve => setTimeout(resolve, 5))
       }
       expect(existsSync(freshPath)).toBe(true)
 
@@ -519,6 +526,79 @@ describe('FreefallModelProxy', () => {
       await proxy.stop()
       await ctx.fiber.dispose()
       rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('forwards configured or wire-requested reasoningEffort when supported and omits it cleanly otherwise', async () => {
+    const okChunks: StreamChunk[] = [
+      { type: 'block-start', index: 0, blockType: 'text' },
+      { type: 'text-delta', index: 0, text: 'ok' },
+      { type: 'block-end', index: 0, block: { type: 'text', text: 'ok' } },
+      { type: 'finish', reason: { kind: 'stop' } },
+    ]
+    const fullEfforts: LlmModelReasoningInfo = {
+      efforts: [
+        { id: brandString<ReasoningEffortId>('off'), name: 'Off' },
+        { id: brandString<ReasoningEffortId>('minimal'), name: 'Minimal' },
+        { id: brandString<ReasoningEffortId>('low'), name: 'Low' },
+        { id: brandString<ReasoningEffortId>('high'), name: 'High' },
+      ],
+    }
+    const minOnlyEfforts: LlmModelReasoningInfo = {
+      efforts: [
+        { id: brandString<ReasoningEffortId>('minimal'), name: 'Minimal' },
+        { id: brandString<ReasoningEffortId>('high'), name: 'High' },
+      ],
+    }
+
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime)
+    const fullAdapter = new RecordingAdapter({ id: 'mock-full', name: 'Full' }, [{ provider: 'mock-full', id: 'm1', name: 'M1' }], okChunks, fullEfforts)
+    const minOnlyAdapter = new RecordingAdapter({ id: 'mock-min', name: 'Min' }, [{ provider: 'mock-min', id: 'm2', name: 'M2' }], okChunks, minOnlyEfforts)
+    const plainAdapter = new RecordingAdapter({ id: 'mock-plain', name: 'Plain' }, [{ provider: 'mock-plain', id: 'm3', name: 'M3' }], okChunks)
+    ctx.llm.registerAdapter(['mock-full'], fullAdapter)
+    ctx.llm.registerAdapter(['mock-min'], minOnlyAdapter)
+    ctx.llm.registerAdapter(['mock-plain'], plainAdapter)
+
+    let configured: 'off' | 'inherit' = 'off'
+    const proxy = new FreefallModelProxy(ctx, { resolveReasoningEffort: () => configured })
+    const addr = await proxy.start()
+    const post = async (body: object) => fetch(`${addr.v1Url}/chat/completions`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${addr.token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ stream: false, messages: [{ role: 'user', content: 'hi' }], ...body }),
+    })
+
+    try {
+      // 1. Default 'off' applies to reasoning-capable model and omits on non-reasoning model
+      expect((await post({ model: 'mock-full/m1' })).status).toBe(200)
+      expect(fullAdapter.lastOptions?.reasoningEffort).toBe('off')
+
+      expect((await post({ model: 'mock-min/m2' })).status).toBe(200)
+      expect(minOnlyAdapter.lastOptions?.reasoningEffort).toBe('minimal')
+
+      expect((await post({ model: 'mock-plain/m3' })).status).toBe(200)
+      expect(plainAdapter.lastOptions?.reasoningEffort).toBeUndefined()
+
+      // 2. Inherit omits effort unless wire body explicitly requests one
+      configured = 'inherit'
+      expect((await post({ model: 'mock-full/m1' })).status).toBe(200)
+      expect(fullAdapter.lastOptions?.reasoningEffort).toBeUndefined()
+
+      expect((await post({ model: 'mock-full/m1', reasoning_effort: 'none' })).status).toBe(200)
+      expect(fullAdapter.lastOptions?.reasoningEffort).toBe('off')
+
+      expect((await post({ model: 'mock-full/m1', enable_thinking: false })).status).toBe(200)
+      expect(fullAdapter.lastOptions?.reasoningEffort).toBe('off')
+
+      expect((await post({ model: 'mock-full/m1', chat_template_kwargs: { enable_thinking: false } })).status).toBe(200)
+      expect(fullAdapter.lastOptions?.reasoningEffort).toBe('off')
+
+      expect((await post({ model: 'mock-full/m1', reasoning_effort: 'low' })).status).toBe(200)
+      expect(fullAdapter.lastOptions?.reasoningEffort).toBe('low')
+    } finally {
+      await proxy.stop()
+      await ctx.fiber.dispose()
     }
   })
 })

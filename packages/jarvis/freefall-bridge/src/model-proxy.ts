@@ -26,9 +26,14 @@ import {
   createUserMessage,
   LlmError,
   type ContentBlock,
+  type LlmResolvedModelInfo,
+  type ReasoningEffortId,
   type RequestMessage,
   type TokenUsage,
 } from '@deepseek-ai/dsh-llm'
+
+/** Reasoning-effort setting applied by {@link FreefallModelProxy} (`'inherit'` leaves the upstream provider default intact). */
+export type FreefallReasoningEffort = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'inherit'
 
 /** Bound host/port and per-instance Bearer token for {@link FreefallModelProxy}. */
 export interface FreefallProxyAddress {
@@ -48,6 +53,8 @@ export interface FreefallModelProxyOptions {
   readonly fallbackModel?: string
   /** Remove proxy-admitted transient screenshot objects once the request completes. Default: `true`. */
   readonly cleanupTransientImages?: boolean
+  /** Resolve the configured reasoning effort for Freefall turns (`'off'` by default). */
+  readonly resolveReasoningEffort?: () => FreefallReasoningEffort
 }
 
 interface RawOpenAIPart {
@@ -297,6 +304,45 @@ function formatUsage(usage: TokenUsage | undefined): {
   }
 }
 
+type ConcreteReasoningEffort = Exclude<FreefallReasoningEffort, 'inherit'>
+
+function parseRequestedReasoningEffort(body: {
+  reasoning_effort?: unknown
+  enable_thinking?: unknown
+  chat_template_kwargs?: unknown
+  thinking?: unknown
+}): ConcreteReasoningEffort | undefined {
+  if (typeof body.reasoning_effort === 'string') {
+    const normalized = body.reasoning_effort.trim().toLowerCase()
+    if (normalized === 'none' || normalized === 'off') return 'off'
+    if (normalized === 'minimal' || normalized === 'low' || normalized === 'medium' || normalized === 'high') {
+      return normalized
+    }
+  }
+  if (body.enable_thinking === false) return 'off'
+  if (typeof body.chat_template_kwargs === 'object' && body.chat_template_kwargs !== null) {
+    const kwargs = body.chat_template_kwargs as { enable_thinking?: unknown }
+    if (kwargs.enable_thinking === false) return 'off'
+  }
+  if (typeof body.thinking === 'object' && body.thinking !== null) {
+    const thinking = body.thinking as { type?: unknown }
+    if (thinking.type === 'disabled') return 'off'
+  }
+  return undefined
+}
+
+function selectModelReasoningEffort(
+  modelInfo: LlmResolvedModelInfo,
+  desired: ConcreteReasoningEffort,
+): ReasoningEffortId | undefined {
+  const efforts = modelInfo.reasoning?.efforts
+  if (!efforts || efforts.length === 0) return undefined
+  const exact = efforts.find(e => e.id === desired)
+  if (exact) return exact.id
+  if (desired === 'off') return efforts[0]?.id
+  return undefined
+}
+
 /**
  * Local loopback HTTP server bridging Freefall's `urjarvis:` provider and
  * `urjarvis-local:` STT requests to URJARVIS `ctx.llm`, `ctx.attachments`,
@@ -309,6 +355,7 @@ export class FreefallModelProxy {
   private readonly fallbackProvider: string | undefined
   private readonly fallbackModel: string | undefined
   private readonly cleanupTransientImages: boolean
+  private readonly resolveReasoningEffort: () => FreefallReasoningEffort
   private readonly token = randomBytes(32).toString('hex')
   private readonly activeRequests = new Set<AbortController>()
   private readonly transientImages = new Map<string, { count: number; createdByProxy: boolean }>()
@@ -327,6 +374,7 @@ export class FreefallModelProxy {
     this.fallbackProvider = options?.fallbackProvider
     this.fallbackModel = options?.fallbackModel
     this.cleanupTransientImages = options?.cleanupTransientImages ?? true
+    this.resolveReasoningEffort = options?.resolveReasoningEffort ?? (() => 'off')
   }
 
   /**
@@ -597,6 +645,10 @@ export class FreefallModelProxy {
       stream?: unknown
       max_tokens?: unknown
       temperature?: unknown
+      reasoning_effort?: unknown
+      enable_thinking?: unknown
+      chat_template_kwargs?: unknown
+      thinking?: unknown
     }
     if (!Array.isArray(body.messages)) {
       throw new HttpStatusError(400, 'Request body must include a messages array')
@@ -618,6 +670,15 @@ export class FreefallModelProxy {
         ? body.temperature
         : undefined
       const wantsStream = body.stream !== false
+      const configuredEffort = this.resolveReasoningEffort()
+      const desiredEffort = parseRequestedReasoningEffort(body)
+        ?? (configuredEffort === 'inherit' ? undefined : configuredEffort)
+      const reasoningEffort = desiredEffort === undefined
+        ? undefined
+        : selectModelReasoningEffort(
+          await this.ctx.llm.resolveModelInfo(target.provider, target.model, signal),
+          desiredEffort,
+        )
 
       const prepared = await this.ctx.llm.prepareCall(
         {
@@ -625,6 +686,7 @@ export class FreefallModelProxy {
           model: target.model,
           ...maxTokens === undefined ? {} : { maxTokens },
           ...temperature === undefined ? {} : { temperature },
+          ...reasoningEffort === undefined ? {} : { reasoningEffort },
         },
         signal,
       )

@@ -113,6 +113,7 @@ describe('FreefallBridgeService', () => {
       expect(status.binaryPath).toBe(fakeBin)
       expect(status.mode).toBe('background')
       expect(status.allowLocalDrive).toBe(false)
+      expect(status.reasoningEffort).toBe('off')
       expect(status.maxEdge).toBe(1024)
       expect(status.jpegQuality).toBe(60)
       expect(status.proxyUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/v1$/)
@@ -135,6 +136,7 @@ describe('FreefallBridgeService', () => {
         expect(entry.env?.FREEFALL_MODE).toBe('background')
         expect(entry.env?.FREEFALL_MAX_EDGE).toBe('1024')
         expect(entry.env?.FREEFALL_JPEG_QUALITY).toBe('60')
+        expect(entry.env?.FREEFALL_REASONING_EFFORT).toBe('none')
         expect(entry.env?.FREEFALL_STT).toBe('urjarvis-local:sensevoice')
         expect(entry.env?.FREEFALL_STT_LANGUAGE).toBe('zh')
         expect(entry.env?.FREEFALL_LOCAL_LIVE).toBeUndefined()
@@ -236,14 +238,15 @@ describe('FreefallBridgeService', () => {
         }),
       } as never)
 
-      await bridge.configure({ allowLocalDrive: true, maxEdge: 1280, jpegQuality: 75 })
+      await bridge.configure({ allowLocalDrive: true, maxEdge: 1280, jpegQuality: 75, reasoningEffort: 'low' })
       expect(updates).toEqual([{
         id,
-        patch: { allowLocalDrive: true, maxEdge: 1280, jpegQuality: 75 },
+        patch: { allowLocalDrive: true, maxEdge: 1280, jpegQuality: 75, reasoningEffort: 'low' },
       }])
       expect(entry.fiber).toBe(fiberBefore)
       expect(bridge.status().proxyUrl).toBe(initialProxy)
       expect(bridge.status().allowLocalDrive).toBe(true)
+      expect(bridge.status().reasoningEffort).toBe('low')
       expect(bridge.status().maxEdge).toBe(1280)
       expect(bridge.status().jpegQuality).toBe(75)
 
@@ -253,7 +256,14 @@ describe('FreefallBridgeService', () => {
         expect(updatedReg.env?.FREEFALL_LOCAL_LIVE).toBe('1')
         expect(updatedReg.env?.FREEFALL_MAX_EDGE).toBe('1280')
         expect(updatedReg.env?.FREEFALL_JPEG_QUALITY).toBe('75')
+        expect(updatedReg.env?.FREEFALL_REASONING_EFFORT).toBe('low')
         expect(updatedReg.env?.FREEFALL_URJARVIS_BASE_URL).toBe(initialProxy)
+      }
+
+      await bridge.configure({ reasoningEffort: 'inherit' })
+      const inheritReg = mcp.registered.get(SERVER_NAME)
+      if (inheritReg?.transport === 'stdio') {
+        expect(inheritReg.env?.FREEFALL_REASONING_EFFORT).toBeUndefined()
       }
 
       // 3. Toggling enabled: false disposes registration while keeping proxy alive, and true restores it

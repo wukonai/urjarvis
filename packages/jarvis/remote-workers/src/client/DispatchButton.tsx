@@ -12,7 +12,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { MachineView } from '../types.ts'
+import type { MachineView, RemoteApprovalDecision } from '../types.ts'
 import type { NS } from './locales.ts'
 import type { RemoteWorkersSnapshot } from './store.ts'
 import css from './DispatchButton.module.css'
@@ -23,12 +23,18 @@ const MANAGE_ACTION_ID = 'manage'
 /** Prefix of per-machine menu item ids. */
 const MACHINE_PREFIX = 'machine:'
 
+/** Prefix of pending remote approval allow/reject menu item ids. */
+const APPROVAL_ALLOW_PREFIX = 'approval-allow:'
+const APPROVAL_REJECT_PREFIX = 'approval-reject:'
+
 /** Business face injected for the composer quick-dispatch button. */
 export interface DispatchButtonInjected {
   /** Reactive remote-workers store bound to `useRemoteWorkers`. */
   readonly hooks: { readonly remoteWorkers: ObservableSnapshot<RemoteWorkersSnapshot> }
   /** Insert a dispatch instruction quote for the chosen computer into this Session's composer. */
   readonly dispatch: (machine: MachineView) => void
+  /** Resolve a pending remote approval forwarded from a paired worker computer. */
+  readonly decideApproval?: (id: string, decision: RemoteApprovalDecision) => Promise<unknown> | void
   /** Navigate to the standalone Multi-computer dispatch panel. */
   readonly openPanel: () => void
 }
@@ -41,13 +47,31 @@ export type DispatchButtonProps = PropsLocale<typeof NS> & InjectFace<DispatchBu
  * @param props - reactive store hook, dispatch/navigation callbacks, and localized copy.
  * @returns the dropdown menu trigger.
  */
-export function DispatchButton({ useRemoteWorkers, dispatch, openPanel, t }: DispatchButtonProps): ReactNode {
+export function DispatchButton({ useRemoteWorkers, dispatch, decideApproval, openPanel, t }: DispatchButtonProps): ReactNode {
   const [open, setOpen] = useState(false)
   const machines = useRemoteWorkers(snapshot => snapshot.view?.machines)
+  const pendingApprovals = useRemoteWorkers(snapshot => snapshot.view?.pendingApprovals ?? [])
   const paired = machines ?? []
   const byId = new Map(paired.map(machine => [`${MACHINE_PREFIX}${machine.id}`, machine]))
 
-  const items: MenuEntry[] = paired.length > 0
+  const approvalEntries: MenuEntry[] = pendingApprovals.length > 0 && decideApproval !== undefined
+    ? [
+      { type: 'label', id: 'approvals-heading', text: t('approvals.title') },
+      ...pendingApprovals.flatMap(item => [
+        {
+          id: `${APPROVAL_ALLOW_PREFIX}${item.id}`,
+          label: t('approvals.menuAllow', { tool: item.toolName, machine: item.machineName }),
+        },
+        {
+          id: `${APPROVAL_REJECT_PREFIX}${item.id}`,
+          label: t('approvals.menuReject', { tool: item.toolName, machine: item.machineName }),
+        },
+      ]),
+      { type: 'separator', id: 'approvals-sep' },
+    ]
+    : []
+
+  const machineEntries: MenuEntry[] = paired.length > 0
     ? [
       { type: 'label', id: 'heading', text: t('composer.menuHeading') },
       ...paired.map(machine => ({
@@ -68,8 +92,18 @@ export function DispatchButton({ useRemoteWorkers, dispatch, openPanel, t }: Dis
       { id: MANAGE_ACTION_ID, label: t('composer.pairNow') },
     ]
 
+  const items: MenuEntry[] = [...approvalEntries, ...machineEntries]
+
   const handleSelect = (id: string): void => {
     setOpen(false)
+    if (id.startsWith(APPROVAL_ALLOW_PREFIX)) {
+      void decideApproval?.(id.slice(APPROVAL_ALLOW_PREFIX.length), 'allow')
+      return
+    }
+    if (id.startsWith(APPROVAL_REJECT_PREFIX)) {
+      void decideApproval?.(id.slice(APPROVAL_REJECT_PREFIX.length), 'reject')
+      return
+    }
     const chosen = byId.get(id)
     if (chosen !== undefined) dispatch(chosen)
     else openPanel()
@@ -89,7 +123,7 @@ export function DispatchButton({ useRemoteWorkers, dispatch, openPanel, t }: Dis
         <Tooltip label={t('composer.tooltip')} side="top" delayMs={500} disabled={open} portal>
           <button
             type="button"
-            className={clsx(css.trigger)}
+            className={clsx(css.trigger, pendingApprovals.length > 0 && css.triggerPending)}
             aria-label={t('composer.label')}
             aria-haspopup="menu"
             aria-expanded={open}
@@ -100,9 +134,11 @@ export function DispatchButton({ useRemoteWorkers, dispatch, openPanel, t }: Dis
               <IconLinkOutlineRegular size={14} />
             </span>
             <span className={clsx(css.triggerLabel)}>{t('composer.label')}</span>
-            {machines !== undefined && machines !== null && machines.length > 0 && (
-              <span className={clsx(css.count)}>{machines.length}</span>
-            )}
+            {pendingApprovals.length > 0
+              ? <span className={clsx(css.count, css.approvalCount)}>{pendingApprovals.length}</span>
+              : machines !== undefined && machines !== null && machines.length > 0 && (
+                <span className={clsx(css.count)}>{machines.length}</span>
+              )}
             <span className={clsx(css.chevron, open && css.chevronOpen)} aria-hidden="true">
               <IconChevronDownOutlineRegular size={12} />
             </span>

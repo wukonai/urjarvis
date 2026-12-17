@@ -6,6 +6,8 @@
     "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo"
   },
   "files": [
+    "src/approval-relay.ts",
+    "src/approval-wire.ts",
     "src/dispatch.ts",
     "src/git.ts",
     "src/index.ts",
@@ -35,6 +37,8 @@
     { "path": "../../core/tools" },
     { "path": "../../credentials/credentials" },
     { "path": "../../experimental/worktree" },
+    { "path": "../../interaction/permission-presets" },
+    { "path": "../../interaction/user-approval" },
     { "path": "../../llm/llm" },
     { "path": "../../subagent/subagent" },
     { "path": "../../typert/protocol" },

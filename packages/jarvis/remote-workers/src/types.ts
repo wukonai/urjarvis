@@ -30,6 +30,26 @@ export interface Config {
   retryDelayMs?: number
   /** Largest model request or output batch of a borrowed model between the two computers, in bytes. */
   maxModelBytes?: number
+  /** Base directory for auto-created peer workspaces when no matching workspace or absolute path is provided. */
+  remoteWorkspaceRoot?: string
+}
+
+/** Remote task default permission preset configured on the worker computer. */
+export type RemotePermissionMode = 'workspace-write' | 'full-access'
+
+/** Decision sent by the coordinator for a worker's pending approval request. */
+export type RemoteApprovalDecision = 'allow' | 'reject'
+
+/** One pending approval request forwarded from a paired worker computer. */
+export interface RemoteApprovalView {
+  readonly id: string
+  readonly machineId: MachineId
+  readonly machineName: string
+  readonly taskId: string
+  readonly taskTitle: string
+  readonly toolName: string
+  readonly reason?: string
+  readonly createdAt: number
 }
 
 /** Identity of a computer that accepts tasks, minted when it first accepts them. */
@@ -63,6 +83,8 @@ export interface WorkerView {
   readonly failure: string | null
   /** The name the computers it pairs with see. */
   readonly name: string
+  /** Default permission preset applied to remote tasks running on this computer. */
+  readonly permissionMode: RemotePermissionMode
   readonly coordinators: readonly CoordinatorView[]
 }
 
@@ -71,6 +93,8 @@ export interface RemoteWorkersView {
   readonly worker: WorkerView
   /** The computers this one can send tasks to, or null while their stored list cannot be read. */
   readonly machines: readonly MachineView[] | null
+  /** Pending approval prompts relayed from running tasks on paired computers. */
+  readonly pendingApprovals: readonly RemoteApprovalView[]
 }
 
 /** A pairing code for another computer to paste, and when it stops working. */
@@ -120,5 +144,9 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'urjarvisRemoteWorkers/pair-failed': Record<string, never>
     /** The stored list of paired computers cannot be read. */
     'urjarvisRemoteWorkers/store-unreadable': Record<string, never>
+    /** The requested remote permission mode is not supported. */
+    'urjarvisRemoteWorkers/invalid-permission-mode': Record<string, never>
+    /** The named remote approval prompt is unknown or already resolved. */
+    'urjarvisRemoteWorkers/unknown-approval': Record<string, never>
   }
 }

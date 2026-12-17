@@ -16,12 +16,19 @@ import { RemoteWorkersPage } from '../src/client/RemoteWorkersPage.tsx'
 import { RemoteWorkersSection, type RemoteWorkersSectionInjected } from '../src/client/RemoteWorkersSection.tsx'
 import { SectionIcon } from '../src/client/SectionIcon.tsx'
 import { RemoteWorkersStore, remoteWorkersOperations, type RemoteWorkersRemote } from '../src/client/store.ts'
-import type { CoordinatorId, MachineId, MachineView, RemoteWorkersView, WorkerView } from '../src/types.ts'
+import type {
+  CoordinatorId,
+  MachineId,
+  MachineView,
+  RemotePermissionMode,
+  RemoteWorkersView,
+  WorkerView,
+} from '../src/types.ts'
 
 afterEach(() => { vi.restoreAllMocks() })
 
 const REMOTE: TypertRemoteContribution = { package: '@urjarvis/dsh-remote-workers', descriptors: [] }
-const OFF: WorkerView = { accepting: false, listening: null, failure: null, name: 'studio', coordinators: [] }
+const OFF: WorkerView = { accepting: false, listening: null, failure: null, name: 'studio', permissionMode: 'workspace-write', coordinators: [] }
 const ON: WorkerView = { ...OFF, accepting: true, listening: { port: 1, addresses: ['127.0.0.1:1'] } }
 const MACHINE: MachineView = { id: brandString<MachineId>('m1'), name: 'build-box', address: '127.0.0.1:2', pairedAt: 1 }
 const SESSION_ID = brandString<SessionId>('session-1')
@@ -155,12 +162,12 @@ describe('mountRemoteWorkers', () => {
     expect(f.namespace.watch).toHaveBeenCalledWith(f.opened[0])
     const store = injected.hooks.remoteWorkers
     expect(store.getSnapshot().view).toBeUndefined()
-    f.stream.push({ worker: OFF, machines: [MACHINE] })
-    await vi.waitFor(() => { expect(store.getSnapshot().view).toEqual({ worker: OFF, machines: [MACHINE] }) })
+    f.stream.push({ worker: OFF, machines: [MACHINE], pendingApprovals: [] })
+    await vi.waitFor(() => { expect(store.getSnapshot().view).toEqual({ worker: OFF, machines: [MACHINE], pendingApprovals: [] }) })
 
     // An operation's worker side shows at once.
     await injected.operations.setAccepting(true)
-    expect(store.getSnapshot().view).toEqual({ worker: ON, machines: [MACHINE] })
+    expect(store.getSnapshot().view).toEqual({ worker: ON, machines: [MACHINE], pendingApprovals: [] })
 
     // Composer entry opens the standalone panel and quotes paired machines.
     const resolveComposer = composerEntry?.inject as NonNullable<NonNullable<typeof composerEntry>['inject']> & ((id: SessionId) => DispatchButtonInjected)
@@ -211,7 +218,7 @@ describe('mountRemoteWorkers', () => {
     await g.fiber
     const store = section(g.ctx).hooks.remoteWorkers
     g.revoke()
-    g.stream.push({ worker: OFF, machines: [] })
+    g.stream.push({ worker: OFF, machines: [], pendingApprovals: [] })
     await Promise.resolve()
     expect(store.getSnapshot().view).toBeUndefined()
   })
@@ -232,11 +239,13 @@ describe('remoteWorkersOperations', () => {
   function remote(overrides: Partial<RemoteWorkersRemote> = {}): RemoteWorkersRemote {
     return {
       setAccepting: vi.fn(() => ok(ON)),
+      setPermissionMode: vi.fn((mode: RemotePermissionMode) => ok({ ...ON, permissionMode: mode })),
       createPairingCode: vi.fn(() => ok({ code: 'c', expiresAt: 1 })),
       revokeComputer: vi.fn(() => ok(OFF)),
       pair: vi.fn(() => ok(MACHINE)),
       checkMachine: vi.fn(() => ok({ kind: 'reachable' as const, name: 'build-box' })),
       removeMachine: vi.fn(() => ok(undefined)),
+      decideApproval: vi.fn(() => ok(undefined)),
       ...overrides,
     }
   }
@@ -251,7 +260,7 @@ describe('remoteWorkersOperations', () => {
     // Without a state yet there is nothing to update.
     expect(await operations.setAccepting(true)).toEqual({ ok: true, value: ON })
     expect(store.getSnapshot().view).toBeUndefined()
-    store.publish({ worker: OFF, machines: [] })
+    store.publish({ worker: OFF, machines: [], pendingApprovals: [] })
     expect(await operations.revokeComputer(brandString<CoordinatorId>('c1'))).toEqual({ ok: true, value: OFF })
     expect(revokeComputer).toHaveBeenCalledWith('c1')
     expect(await operations.createPairingCode()).toEqual({ ok: true, value: { code: 'c', expiresAt: 1 } })
@@ -267,7 +276,7 @@ describe('remoteWorkersOperations', () => {
 
   it('names each Host failure in copy, and an unknown or unreached one as a lost connection', async () => {
     const store = new RemoteWorkersStore()
-    store.publish({ worker: OFF, machines: [] })
+    store.publish({ worker: OFF, machines: [], pendingApprovals: [] })
     const operations = remoteWorkersOperations(remote({
       setAccepting: vi.fn(() => refused('urjarvisRemoteWorkers/listen-failed')),
       pair: vi.fn()

@@ -38,6 +38,15 @@ export type RemoteWorkersNavCountProps = Pick<PropsRuntime<'sidebar.panellist.tr
  */
 export function RemoteWorkersNavCount({ useRemoteWorkers, wide, t }: RemoteWorkersNavCountProps): ReactNode {
   const count = useRemoteWorkers(snapshot => snapshot.view?.machines?.length ?? 0)
+  const approvals = useRemoteWorkers(snapshot => snapshot.view?.pendingApprovals.length ?? 0)
+  if (approvals > 0) {
+    return (
+      <span className={clsx(css.navCount, css.navApproval)} data-wide={wide ? '' : undefined}>
+        <span aria-hidden="true">{approvals > MAX_SHOWN ? `${MAX_SHOWN}+` : approvals}</span>
+        <span className={clsx(css.visuallyHidden)}>{t('panel.approvalsAria', { count: approvals })}</span>
+      </span>
+    )
+  }
   if (count === 0) return null
   return (
     <span className={clsx(css.navCount)} data-wide={wide ? '' : undefined}>

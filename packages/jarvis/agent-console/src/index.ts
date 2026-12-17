@@ -131,6 +131,17 @@ export class AgentConsoleService extends TypertRemoteService {
       kind: q.kind,
       createdAt: q.createdAt,
     }))
+    const remoteApprovals: ConsoleQuestionView[] = remoteWorkers === undefined
+      ? []
+      : remoteWorkers.pendingApprovals().map(a => ({
+        id: `remote-approval:${a.id}`,
+        workerId: `remote:${a.machineId}`,
+        workerTitle: `${a.machineName} · ${a.taskTitle}`,
+        question: `[${a.toolName}] ${a.reason ?? 'Permission requested'}`,
+        options: ['Allow', 'Deny'],
+        kind: 'permission',
+        createdAt: a.createdAt,
+      }))
 
     const rawTasks = orchestrator === undefined ? [] : await orchestrator.listTasks()
     const tasks: ConsoleTaskView[] = rawTasks.map(t => ({
@@ -164,7 +175,7 @@ export class AgentConsoleService extends TypertRemoteService {
       agents: visibleAgents,
       customAgents,
       workers,
-      questions,
+      questions: [...questions, ...remoteApprovals],
       tasks,
       remoteMachines,
     }
@@ -216,6 +227,20 @@ export class AgentConsoleService extends TypertRemoteService {
   /** Answer a worker's pending question or permission escalation card. */
   @Remote
   async answerQuestion(workerId: string, answer: string, questionId?: string): Promise<AgentConsoleView> {
+    if (questionId !== undefined && questionId.startsWith('remote-approval:')) {
+      const remoteWorkers = this.ctx.get('urjarvisRemoteWorkers')
+      if (remoteWorkers === undefined) {
+        throw new RemoteError('urjarvisAgentConsole/unavailable', 'Remote workers service is not enabled', {})
+      }
+      const approvalId = questionId.slice('remote-approval:'.length)
+      const normalized = answer.trim().toLowerCase()
+      const isAllow = normalized === 'y'
+        || /\b(allow|approve|yes)\b/.test(normalized)
+        || normalized.includes('允许')
+        || normalized.includes('同意')
+      await remoteWorkers.decideApproval(approvalId, isAllow ? 'allow' : 'reject', new AbortController().signal)
+      return await this.snapshot()
+    }
     const orchestrator = this.ctx.get('urjarvisOrchestrator')
     if (orchestrator === undefined) {
       throw new RemoteError('urjarvisAgentConsole/unavailable', 'Orchestrator service is not enabled', {})
@@ -250,6 +275,7 @@ export class AgentConsoleService extends TypertRemoteService {
 
     const offAgents = this.ctx.on('urjarvis-external-agents/updated', trigger)
     const offOrchestrator = this.ctx.on('urjarvis-orchestrator/updated', trigger)
+    const offRemoteApprovals = this.ctx.get('urjarvisRemoteWorkers')?.watchApprovals(trigger)
     const onAbort = (): void => { trigger() }
     signal.addEventListener('abort', onAbort, { once: true })
 
@@ -266,6 +292,7 @@ export class AgentConsoleService extends TypertRemoteService {
     } finally {
       offAgents()
       offOrchestrator()
+      offRemoteApprovals?.()
       signal.removeEventListener('abort', onAbort)
     }
   }

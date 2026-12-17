@@ -6,10 +6,13 @@
  */
 import { useEffect, useId, useState, type SyntheticEvent } from 'react'
 import clsx from 'clsx'
-import { Button, IconLoadingOutlineRegular, Input, Switch, useClipboardCopy } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, IconLoadingOutlineRegular, Input, SegmentedControl, Switch, useClipboardCopy } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { MachineCheck, MachineId, MachineView, PairingCode, WorkerView } from '../types.ts'
+import type {
+  MachineCheck, MachineId, MachineView, PairingCode, RemoteApprovalDecision, RemoteApprovalView,
+  RemotePermissionMode, WorkerView,
+} from '../types.ts'
 import type { RemoteWorkersKey } from './locales.ts'
 import type { RemoteWorkersOperations, RemoteWorkersSnapshot } from './store.ts'
 import css from './RemoteWorkersSection.module.css'
@@ -58,6 +61,7 @@ function WorkerCard({ worker, operations, locale, t }: {
   t: Translate
 }) {
   const hintId = useId()
+  const permissionControlId = useId()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<RemoteWorkersKey | undefined>(undefined)
   const [code, setCode] = useState<{ readonly code: PairingCode; readonly paired: number } | undefined>(undefined)
@@ -97,6 +101,28 @@ function WorkerCard({ worker, operations, locale, t }: {
         />
       </div>
       {!worker.accepting && <span className={clsx(css.secondary)} role="status">{t('accept.off')}</span>}
+      <div className={clsx(css.divider)} />
+      <div className={clsx(css.permissionRow)}>
+        <div className={clsx(css.copy)}>
+          <span className={clsx(css.title)}>{t('permission.title')}</span>
+          <span className={clsx(css.secondary)}>{t('permission.hint')}</span>
+        </div>
+        <SegmentedControl<RemotePermissionMode>
+          id={permissionControlId}
+          label={t('permission.label')}
+          value={worker.permissionMode}
+          disabled={busy}
+          className={clsx(css.permissionControl)}
+          options={[
+            { value: 'workspace-write', label: t('permission.workspaceWrite') },
+            { value: 'full-access', label: t('permission.fullAccess') },
+          ]}
+          onChange={(next) => { void run(() => operations.setPermissionMode(next)) }}
+        />
+      </div>
+      {worker.permissionMode === 'full-access' && (
+        <span className={clsx(css.warning)} role="note">{t('permission.fullAccessWarn')}</span>
+      )}
       {worker.listening !== null && (
         <div className={clsx(css.copy)}>
           <span className={clsx(css.secondary)}>{t('accept.name', { name: worker.name })}</span>
@@ -279,6 +305,69 @@ function TargetsCard({ machines, operations, t }: {
 }
 
 /**
+ * Pending approval prompts forwarded from paired worker computers, with one-click Allow / Reject actions.
+ */
+function ApprovalsCard({ approvals, operations, t }: {
+  approvals: readonly RemoteApprovalView[]
+  operations: RemoteWorkersOperations
+  t: Translate
+}) {
+  const [decidingId, setDecidingId] = useState<string | null>(null)
+  const [error, setError] = useState<RemoteWorkersKey | undefined>(undefined)
+
+  if (approvals.length === 0) return null
+
+  const decide = async (id: string, decision: RemoteApprovalDecision) => {
+    setDecidingId(id)
+    setError(undefined)
+    const outcome = await operations.decideApproval(id, decision)
+    setDecidingId(null)
+    if (!outcome.ok) setError(outcome.error)
+  }
+
+  return (
+    <div className={clsx(css.card, css.approvalCard)}>
+      <div className={clsx(css.copy)}>
+        <span className={clsx(css.title)}>{t('approvals.title')}</span>
+        <span className={clsx(css.secondary)}>{t('approvals.hint')}</span>
+      </div>
+      <ul className={clsx(css.list)}>
+        {approvals.map(item => (
+          <li key={item.id} className={clsx(css.row)}>
+            <div className={clsx(css.copy)}>
+              <span>{`${item.machineName} · ${item.taskTitle}`}</span>
+              <span className={clsx(css.secondary)}>{t('approvals.tool', { tool: item.toolName })}</span>
+              {item.reason !== undefined && item.reason !== '' && (
+                <span className={clsx(css.secondary)}>{item.reason}</span>
+              )}
+            </div>
+            <div className={clsx(css.actions)}>
+              <Button
+                variant="outline"
+                className={clsx(css.button)}
+                disabled={decidingId === item.id}
+                onClick={() => { void decide(item.id, 'reject') }}
+              >
+                {t('approvals.reject')}
+              </Button>
+              <Button
+                variant="primary"
+                className={clsx(css.button)}
+                disabled={decidingId === item.id}
+                onClick={() => { void decide(item.id, 'allow') }}
+              >
+                {t('approvals.allow')}
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {error !== undefined && <p className={clsx(css.error)} role="alert">{t(error)}</p>}
+    </div>
+  )
+}
+
+/**
  * Show both sides of this computer.
  * @param props - the Host state, operations, the locale, and copy.
  * @returns the page.
@@ -293,6 +382,7 @@ export function RemoteWorkersSection({ useRemoteWorkers, operations, locale, t }
   )
   return (
     <section className={clsx(css.section)} aria-label={t('nav')}>
+      <ApprovalsCard approvals={view.pendingApprovals} operations={operations} t={t} />
       <WorkerCard worker={view.worker} operations={operations} locale={locale()} t={t} />
       <TargetsCard machines={view.machines} operations={operations} t={t} />
     </section>

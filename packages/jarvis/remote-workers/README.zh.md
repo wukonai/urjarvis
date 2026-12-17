@@ -55,13 +55,14 @@ plugins:
 | `unreachableLimitMs` | `600000` | 任务所在电脑保持无法连接或持续失败多久后，任务报告为丢失。 |
 | `retryDelayMs` | `1000` | 再次询问这类电脑前的首次停顿；之后每次停顿翻倍，最多为该值的 30 倍。 |
 | `maxModelBytes` | `33554432` | 两台电脑之间借用模型的单个模型请求或输出批次的最大字节数。 |
+| `remoteWorkspaceRoot` | `~/URJARVIS-Remote` | 当非 Git 或未匹配仓库的任务未显式传入绝对目录时，受控端自动创建对等工作区的根目录。 |
 
-`urjarvisRemoteWorkers` Remote 为应用提供服务。`worker`、`setAccepting`、`createPairingCode` 和 `revokeComputer` 以 worker 身份作用于这台电脑；`machines`、`pair`、`checkMachine` 和 `removeMachine` 作用于这台电脑向其发送任务的电脑。每个修改配对的方法只服务这台电脑的主人，其他调用方（例如共享 Session 的访客）调用时以 `urjarvisRemoteWorkers/owner-only` 失败。流 `watch` 在两者都读取后产出一次 `{ worker, machines }`，此后任一方变化时（例如另一台电脑凭这台电脑的配对码完成配对）再次产出；无法读取已保存的列表时 `machines` 为 `null`。调用方停止流或插件卸载时，流结束。
+`urjarvisRemoteWorkers` Remote 为应用提供服务。`worker`、`setAccepting`、`setPermissionMode`、`createPairingCode` 和 `revokeComputer` 以 worker 身份作用于这台电脑；`machines`、`pair`、`checkMachine`、`removeMachine` 和 `decideApproval` 作用于已配对的电脑与远程审批请求。每个修改配对、权限档位或处理远程审批的方法只服务这台电脑的主人，其他调用方（例如共享 Session 的访客）调用时以 `urjarvisRemoteWorkers/owner-only` 失败。流 `watch` 在读取后产出 `{ worker, machines, pendingApprovals }`，此后任一方或待审批列表变化时再次产出；无法读取已保存的列表时 `machines` 为 `null`。调用方停止流或插件卸载时，流结束。
 
 <a id="settings-page"></a>
 ### 设置页面
 
-浏览器部分在设置中加入其他电脑页面，位于 Agent 预设之后，提供应用的八种语言。页面跟随 `watch`，因此另一台电脑配对或解除配对时两张卡片都会更新。第一张卡片是作为 worker 的这台电脑：接受派活开关、其他电脑看到的名称和地址、生成配对码的按钮（附复制按钮和配对码的失效时间），以及可以向这里派活的电脑，每台都带解除配对按钮。配对码在过期、有电脑完成配对或接受派活关闭时消失。第二张卡片列出这台电脑可以派活的电脑，每台都带检查连接和移除按钮，还有一个表单，凭粘贴的配对码和可选的地址（用于用户自己的组网）完成配对。每项失败都以用户的语言显示在发生失败的卡片中。
+浏览器部分在设置中加入其他电脑页面，位于 Agent 预设之后，提供应用的八种语言。页面跟随 `watch`，因此两张卡片及顶部待审批卡片都会实时更新。当受控电脑在默认权限下请求提权时，页面顶部会弹出待审批卡片支持一键「允许一次 / 拒绝」（同时在聊天输入框「多电脑派活」菜单、侧边栏角标及 Agent 总控台中同步提醒）。第一张卡片是作为 worker 的这台电脑：接受派活开关、远程任务默认权限切换（工作区内修改 vs 无人值守完全权限）、其他电脑看到的名称和地址、生成配对码的按钮（附复制按钮和配对码的失效时间），以及可以向这里派活的电脑，每台都带解除配对按钮。配对码在过期、有电脑完成配对或接受派活关闭时消失。第二张卡片列出这台电脑可以派活的电脑，每台都带检查连接和移除按钮，还有一个表单，凭粘贴的配对码和可选的地址（用于用户自己的组网）完成配对。每项失败都以用户的语言显示在发生失败的卡片中。
 
 <a id="accept-tasks"></a>
 ### 接受派活
@@ -88,7 +89,7 @@ worker 上的 `revokeComputer(id)` 删除发送方的令牌哈希，因此发送
 至少有一台电脑已配对时，插件注册 `dispatch_to_computer`，并在每次变化时重新注册，因为其描述列出了已配对的电脑。调用按名称（不区分大小写）或 ID 指定电脑，并携带简短描述和完整任务。
 
 - **Git 仓库任务**：当发起调用的 Session 位于带远程的 Git checkout 中且未指定 `directory` 时，调用会发送缩减为主机和路径的远程 URL（匹配同一仓库的 HTTPS 与 SSH 地址）；可选 `branch` 指定新分支名，`base` 指定拉取并作为起点的远程分支。
-- **非 Git / 系统运维 / 办公直连任务**：当本机工作目录不是 Git 仓库（或未配置 `git remote`）、传入了 `directory`、或未指定 `base` 且远端无匹配 Git 仓库时，`dispatch_to_computer` 直接在受控电脑对应或首个已打开的工作区中执行，不再强制要求 Git 仓库。
+- **非 Git / 系统运维 / 办公直连任务**：当本机工作目录不是 Git 仓库（或未配置 `git remote`）、传入了 `directory`、或未指定 `base` 且远端无匹配 Git 仓库时，`dispatch_to_computer` 会自动携带发送方工作区名称 `workspaceName` 或目标 `directory`，受控电脑优先匹配已有同名/同路径工作区，否则自动在本地创建并注册一个对等工作区执行，不再错落进无关项目。
 - **远端原生外部 Agent（协议 v2）**：传入可选 `agent`（或在无内置模型的零登录 Session 中派活）时，直接通过 `/v2/tasks/*` 调度受控电脑上已安装的外部 Agent 执行，无需借用发送方模型。
 
 任务通过 `remote-computer` subagent 后端作为后台子 agent 运行，启动后返回任务 ID、子 agent 名称、项目/工作区和分支（非 Git 直连任务分支为空）。任务结束时，父 agent 会收到回答及分支提交统计（Git 任务）或 SHA-256 产物清单（v2 任务）。停止子 agent 会通知 worker 取消对应任务。
@@ -98,7 +99,7 @@ worker 上的 `revokeComputer(id)` 删除发送方的令牌哈希，因此发送
 <a id="run-tasks"></a>
 ### 运行任务
 
-worker 只在接受派活打开时服务任务请求，且每个任务只服务启动它的电脑。若为匹配远程 URL 的 Git 仓库请求，则在对应已打开项目中创建新 worktree 和分支，不修改用户正在编辑的工作树；若为非 Git 直连工作区请求（`remotes: []`、指定 `directory` 或未指定 `base` 的回退），则直接在目标或首个已打开的工作区中新建 Session 运行（仅当受控电脑未打开任何工作区时才拒绝）。该 Session 出现在 worker 的会话列表中，按 v1 借用发送方模型或按 v2 调用本地外部 Agent，并遵循 worker 本机的权限配置。
+worker 只在接受派活打开时服务任务请求，且每个任务只服务启动它的电脑。若为匹配远程 URL 的 Git 仓库请求，则在对应已打开项目中创建新 worktree 和分支，不修改用户正在编辑的工作树；若为非 Git 直连工作区请求（`remotes: []`、指定 `directory` 或未指定 `base` 的回退），则按路径/名称匹配或自动在 `remoteWorkspaceRoot/<workspaceName>`（或显式绝对路径）创建并注册对等工作区新建 Session 运行（仅当未提供任何名称或路径且无工作区打开时才拒绝）。每个远程 Session 会自动应用受控端配置的远程默认权限（默认「工作区内修改 + ask」，无人值守模式为「完全权限 + never」），默认模式下触发的 `approval/request` 会经 `/v1/approvals/next` 透传回主控端并用 `/v1/approvals/decide` 回传结果。
 
 -----
 

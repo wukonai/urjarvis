@@ -20,7 +20,7 @@ import { readWorker, WORKER_KEY, writeRecord } from './store.ts'
 import type { StoredCoordinator, WorkerRecord } from './store.ts'
 import { Serial } from './serial.ts'
 import { createTlsIdentity, isTrustAnchor } from './tls.ts'
-import type { CoordinatorId, ListeningView, MachineId, PairingCode, WorkerView } from './types.ts'
+import type { CoordinatorId, ListeningView, MachineId, PairingCode, RemotePermissionMode, WorkerView } from './types.ts'
 import { readBody, replyError, replyResult, WireError } from './wire.ts'
 import type { WorkerTasks } from './worker-tasks.ts'
 
@@ -107,6 +107,11 @@ export class WorkerSide {
     })
   }
 
+  /** Default permission mode applied to remote tasks running on this computer. */
+  permissionMode(): RemotePermissionMode {
+    return this.record?.permissionMode ?? 'workspace-write'
+  }
+
   /**
    * Describe the worker side.
    * @returns it as its settings show it.
@@ -117,6 +122,7 @@ export class WorkerSide {
       listening: this.listening,
       failure: this.record?.accepting === true && this.listening === null ? this.failure : null,
       name: this.options.name,
+      permissionMode: this.permissionMode(),
       coordinators: (this.record?.coordinators ?? []).map(({ id, name, pairedAt }) => ({ id, name, pairedAt })),
     }
   }
@@ -148,7 +154,7 @@ export class WorkerSide {
         return
       }
       const record: WorkerRecord = this.record === undefined
-        ? { version: 1, accepting: false, id: brandString<MachineId>(randomUUID()), tls: createTlsIdentity(), coordinators: [] }
+        ? { version: 1, accepting: false, permissionMode: 'workspace-write', id: brandString<MachineId>(randomUUID()), tls: createTlsIdentity(), coordinators: [] }
         : this.ensureTrustAnchor(this.record).record
       if (this.server === undefined) {
         try {
@@ -164,6 +170,33 @@ export class WorkerSide {
         await this.stop()
         throw error
       }
+    }))
+    return this.view()
+  }
+
+  /**
+   * Persist the default permission mode for remote tasks dispatched to this computer.
+   * @param mode - `'workspace-write'` or `'full-access'`.
+   * @returns the updated worker view.
+   * @throws `urjarvisRemoteWorkers/invalid-permission-mode` when `mode` is not supported.
+   */
+  async setPermissionMode(mode: RemotePermissionMode): Promise<WorkerView> {
+    const raw: unknown = mode
+    if (raw !== 'workspace-write' && raw !== 'full-access') {
+      throw new RemoteError('urjarvisRemoteWorkers/invalid-permission-mode', `Invalid permission mode "${String(raw)}"`, {})
+    }
+    await this.serial.run(() => this.changing(async () => {
+      const record: WorkerRecord = this.record === undefined
+        ? {
+          version: 1,
+          accepting: false,
+          permissionMode: mode,
+          id: brandString<MachineId>(randomUUID()),
+          tls: createTlsIdentity(),
+          coordinators: [],
+        }
+        : { ...this.ensureTrustAnchor(this.record).record, permissionMode: mode }
+      await this.save(record)
     }))
     return this.view()
   }

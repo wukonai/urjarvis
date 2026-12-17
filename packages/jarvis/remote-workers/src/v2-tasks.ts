@@ -19,7 +19,7 @@ import { normalizeRemote, remotesOf } from './git.ts'
 import { Serial } from './serial.ts'
 import type { TaskHost } from './session-host.ts'
 import { SCOPE } from './store.ts'
-import type { CoordinatorId } from './types.ts'
+import type { CoordinatorId, RemotePermissionMode } from './types.ts'
 import {
   v2CancelRequest,
   v2SendRequest,
@@ -154,6 +154,10 @@ export class WorkerTasksV2 {
     private readonly ctx: Context,
     private readonly host: TaskHost,
     private readonly maxWaitMs: number,
+    private readonly options: {
+      readonly getPermissionMode?: () => RemotePermissionMode
+      readonly remoteWorkspaceRoot?: string
+    } = {},
   ) {}
 
   /** Restore persisted v2 tasks from `ctx.credentials` after a host restart. */
@@ -271,11 +275,14 @@ export class WorkerTasksV2 {
     this.tasks.set(task.taskId, task)
     await this.persist()
 
+    const resolvedPermission = this.options.getPermissionMode?.() === 'full-access'
+      ? 'auto'
+      : (request.permissionMode ?? 'workspace-write')
     this.launchTurn(
       externalAgents,
       task,
       request.prompt,
-      request.permissionMode ?? 'workspace-write',
+      resolvedPermission,
       request.collectArtifacts !== false,
     )
 
@@ -303,11 +310,14 @@ export class WorkerTasksV2 {
     task.updatedAt = Date.now()
     await this.persist()
 
+    const resolvedPermission = this.options.getPermissionMode?.() === 'full-access'
+      ? 'auto'
+      : (request.permissionMode ?? 'workspace-write')
     this.launchTurn(
       externalAgents,
       task,
       request.prompt,
-      request.permissionMode ?? 'workspace-write',
+      resolvedPermission,
       request.collectArtifacts !== false,
     )
 
@@ -466,9 +476,12 @@ export class WorkerTasksV2 {
 
     // Non-Git plain directory workspace
     const requestedPath = request.workspace.path?.trim()
+    const fallbackRoot = this.options.remoteWorkspaceRoot?.trim()
     const baseDir = requestedPath !== undefined && requestedPath.length > 0
       ? requestedPath
-      : join(tmpdir(), 'urjarvis-remote-tasks')
+      : fallbackRoot !== undefined && fallbackRoot.length > 0
+        ? fallbackRoot
+        : join(tmpdir(), 'urjarvis-remote-tasks')
     if (!isAbsolute(baseDir)) {
       throw new WireError('bad-request', 'Non-Git workspace path must be absolute')
     }

@@ -6,18 +6,22 @@
  * `dispatch_to_computer` tool sends it tasks, which run there as Sessions of its app.
  */
 
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { Service } from '@deepseek-ai/cordis'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-credentials'
 import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
 import { principalOf, Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import z from '@deepseek-ai/schemastery'
+import { CoordinatorApprovalRelay, WorkerApprovalRelay } from './approval-relay.ts'
 import { registerDispatch } from './dispatch.ts'
 import { BorrowedModels } from './model-borrow.ts'
 import { defaultName, SenderSide } from './sender.ts'
 import { sessionTaskHost } from './session-host.ts'
 import type {
-  Config, CoordinatorId, MachineCheck, MachineId, MachineView, PairingCode, RemoteWorkersView, WorkerView,
+  Config, CoordinatorId, MachineCheck, MachineId, MachineView, PairingCode, RemoteApprovalDecision,
+  RemoteApprovalView, RemotePermissionMode, RemoteWorkersView, WorkerView,
 } from './types.ts'
 import { WorkerTasksV2 } from './v2-tasks.ts'
 import {
@@ -66,11 +70,14 @@ export class RemoteWorkersService extends TypertRemoteService {
     unreachableLimitMs: z.natural().min(1).default(600_000),
     retryDelayMs: z.natural().min(1).default(1_000),
     maxModelBytes: z.natural().min(1).default(33_554_432),
+    remoteWorkspaceRoot: z.string().default(''),
   })
 
   private readonly workerSide: WorkerSide
   private readonly senderSide: SenderSide
   private readonly v2Tasks: WorkerTasksV2
+  private readonly workerApprovals: WorkerApprovalRelay
+  private readonly coordinatorApprovals: CoordinatorApprovalRelay
   private closed = false
   /** Wakes each `watch` stream when the plugin stops. */
   private readonly followers = new Set<() => void>()
@@ -87,6 +94,7 @@ export class RemoteWorkersService extends TypertRemoteService {
     const limits = { requestTimeoutMs: resolved.requestTimeoutMs, maxBodyBytes: resolved.maxBodyBytes }
     const {
       port, host, pairingTtlMs, toolName, provider, branchPrefix, pollWaitMs, unreachableLimitMs, retryDelayMs, maxModelBytes,
+      remoteWorkspaceRoot,
     } = resolved
     for (const [key, total] of [
       ['pollWaitMs and requestTimeoutMs', pollWaitMs + resolved.requestTimeoutMs],
@@ -94,26 +102,44 @@ export class RemoteWorkersService extends TypertRemoteService {
     ] as const) {
       if (total > MAX_TIMER_DELAY_MS) throw new Error(`remote-workers: ${key} must be no greater than ${MAX_TIMER_DELAY_MS}`)
     }
+    const workspaceRoot = remoteWorkspaceRoot.trim() === '' ? join(homedir(), 'URJARVIS-Remote') : remoteWorkspaceRoot.trim()
     // A borrowed model's request waits one collecting request for pickup, and one heartbeat for output.
     const silenceMs = pollWaitMs + resolved.requestTimeoutMs
     const models = new BorrowedModels({ routePrefix: `${provider}:`, pickupMs: silenceMs, idleMs: silenceMs, maxWaitMs: pollWaitMs })
     ctx.inject(['llm'], (sub) => { sub.effect(() => models.attach(sub.llm), 'remote-workers: borrowed models') })
     const hostRef = sessionTaskHost(ctx)
-    this.v2Tasks = new WorkerTasksV2(ctx, hostRef, pollWaitMs)
-    const tasks = new WorkerTasks(hostRef, pollWaitMs, models, this.v2Tasks)
+    const getPermissionMode = (): RemotePermissionMode => this.workerSide.permissionMode()
+    this.v2Tasks = new WorkerTasksV2(ctx, hostRef, pollWaitMs, {
+      getPermissionMode,
+      remoteWorkspaceRoot: workspaceRoot,
+    })
+    this.workerApprovals = new WorkerApprovalRelay(pollWaitMs)
+    const tasks = new WorkerTasks(hostRef, pollWaitMs, models, this.v2Tasks, {
+      getPermissionMode,
+      remoteWorkspaceRoot: workspaceRoot,
+      approvalRelay: this.workerApprovals,
+    })
     this.workerSide = new WorkerSide(ctx, { port, host, name, pairingTtlMs, maxModelBytes, ...limits }, tasks)
     this.senderSide = new SenderSide(ctx, { name, ...limits })
+    this.coordinatorApprovals = new CoordinatorApprovalRelay(this.senderSide, {
+      pollWaitMs,
+      requestTimeoutMs: resolved.requestTimeoutMs,
+      retryDelayMs,
+    })
     registerDispatch(ctx, this.senderSide, {
       toolName, provider, branchPrefix, pollWaitMs, unreachableLimitMs, retryDelayMs, maxModelBytes,
       requestTimeoutMs: resolved.requestTimeoutMs,
-    })
+    }, this.coordinatorApprovals)
   }
 
   /** Start the listener when the user left accepting tasks on; it stops when the plugin unloads. */
   async [Service.init](): Promise<void> {
+    this.ctx.effect(() => this.workerApprovals.attach(this.ctx), 'remote-workers: approval relay')
     this.ctx.effect(() => () => {
       this.closed = true
       for (const follower of this.followers) follower()
+      this.workerApprovals.dispose()
+      this.coordinatorApprovals.dispose()
       this.v2Tasks.disposeAll()
       return this.workerSide.close()
     }, 'remote-workers: listener')
@@ -147,6 +173,7 @@ export class RemoteWorkersService extends TypertRemoteService {
     }
     const stopped = (): boolean => this.closed || signal.aborted
     const stopWorker = this.workerSide.watch(changed)
+    const stopApprovals = this.coordinatorApprovals.watch(changed)
     const stopMachines = this.senderSide.watch((next) => {
       machines = next instanceof Error ? null : next
       changed()
@@ -157,7 +184,11 @@ export class RemoteWorkersService extends TypertRemoteService {
       while (!stopped()) {
         if (pending && machines !== undefined) {
           pending = false
-          const view: RemoteWorkersView = { worker: this.workerSide.view(), machines }
+          const view: RemoteWorkersView = {
+            worker: this.workerSide.view(),
+            machines,
+            pendingApprovals: this.coordinatorApprovals.list(),
+          }
           const key = JSON.stringify(view)
           if (key === last) continue
           last = key
@@ -168,6 +199,7 @@ export class RemoteWorkersService extends TypertRemoteService {
       }
     } finally {
       stopWorker()
+      stopApprovals()
       stopMachines()
       this.followers.delete(changed)
       signal.removeEventListener('abort', changed)
@@ -187,6 +219,46 @@ export class RemoteWorkersService extends TypertRemoteService {
     signal.throwIfAborted()
     this.ownerOnly()
     return this.workerSide.setAccepting(accepting)
+  }
+
+  /**
+   * Set the default permission preset applied to remote tasks running on this computer.
+   * @param mode - `'workspace-write'` (default) or `'full-access'` (unattended).
+   * @param signal - request cancellation.
+   * @returns this computer as a worker afterwards.
+   */
+  @Remote
+  async setPermissionMode(mode: RemotePermissionMode, signal: AbortSignal): Promise<WorkerView> {
+    signal.throwIfAborted()
+    this.ownerOnly()
+    return this.workerSide.setPermissionMode(mode)
+  }
+
+  /**
+   * Resolve a pending approval prompt forwarded from a paired worker computer.
+   * @param id - approval prompt ID.
+   * @param decision - `'allow'` or `'reject'`.
+   * @param signal - request cancellation.
+   */
+  @Remote
+  async decideApproval(id: string, decision: RemoteApprovalDecision, signal: AbortSignal): Promise<void> {
+    signal.throwIfAborted()
+    this.ownerOnly()
+    const raw: unknown = decision
+    if (raw !== 'allow' && raw !== 'reject') {
+      throw new RemoteError('urjarvisRemoteWorkers/unknown-approval', `Invalid decision "${String(raw)}"`, {})
+    }
+    await this.coordinatorApprovals.decide(id, decision, signal)
+  }
+
+  /** Current pending remote approvals for aggregation services such as Agent Console. */
+  pendingApprovals(): readonly RemoteApprovalView[] {
+    return this.coordinatorApprovals.list()
+  }
+
+  /** Subscribe to pending remote approval changes on this computer. */
+  watchApprovals(listener: () => void): () => void {
+    return this.coordinatorApprovals.watch(listener)
   }
 
   /**
@@ -268,6 +340,7 @@ export class RemoteWorkersService extends TypertRemoteService {
     signal.throwIfAborted()
     this.ownerOnly()
     await this.senderSide.remove(id, signal)
+    this.coordinatorApprovals.clearMachine(id)
   }
 
   /**

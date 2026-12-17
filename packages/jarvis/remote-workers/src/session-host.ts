@@ -6,15 +6,20 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { mkdir } from 'node:fs/promises'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ModelSelection } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-api-session-controller'
 import type { SessionHistoryRecord, SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type {} from '@deepseek-ai/dsh-experimental-worktree'
+import type {} from '@deepseek-ai/dsh-permission-presets'
+import type {} from '@deepseek-ai/dsh-sandbox-policy'
 import type { SessionId } from '@deepseek-ai/dsh-session'
+import type {} from '@deepseek-ai/dsh-user-approval'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import { z } from 'zod'
+import type { RemotePermissionMode } from './types.ts'
 import { WireError } from './wire.ts'
 
 /** A project open on the worker. */
@@ -63,6 +68,19 @@ export interface TaskHost {
    * @returns the Session and workspace directory.
    */
   startDirect(project: Project, title: string, signal: AbortSignal): Promise<{ readonly sessionId: SessionId; readonly path: string }>
+  /**
+   * Ensure a directory exists and is registered as a Workspace on this computer.
+   * @param dirPath - absolute directory path on this computer.
+   * @param title - optional display title when creating a new Workspace.
+   * @returns the existing or newly registered Workspace.
+   */
+  ensureWorkspace?(dirPath: string, title?: string): Promise<Project>
+  /**
+   * Apply the worker's configured remote task permission mode to a newly created Session.
+   * @param sessionId - the Session.
+   * @param mode - the remote permission mode.
+   */
+  setPermission?(sessionId: SessionId, mode: RemotePermissionMode): Promise<void>
   /**
    * Choose the model of a Session's next steps.
    * @param sessionId - the Session.
@@ -141,6 +159,22 @@ export function sessionTaskHost(ctx: Context): TaskHost {
       const { sessionId } = await sessions.create({ workspaceId: project.id })
       await sessions.rename({ sessionId, title })
       return { sessionId, path: project.path }
+    },
+    async ensureWorkspace(dirPath, title) {
+      await mkdir(dirPath, { recursive: true })
+      const created = await sessionServices().registry.create(dirPath, title)
+      return { id: created.id, path: created.path, title: created.title }
+    },
+    async setPermission(sessionId, mode) {
+      const agent = await agentOf(sessionId)
+      const presetName = mode === 'full-access' ? 'danger-full-access' : 'workspace-write'
+      const presets = ctx.get('permissionPresets')
+      if (presets !== undefined) {
+        presets.set(agent.session, presetName)
+        return
+      }
+      agent.session.append('sandbox/mode', { mode: mode === 'full-access' ? 'danger-full-access' : 'workspace-write' })
+      agent.session.append('approval/policy', { policy: mode === 'full-access' ? 'never' : 'ask' })
     },
     async selectModel(sessionId, selection) {
       (await agentOf(sessionId)).model.select(selection)

@@ -5,6 +5,18 @@
   font-variant-numeric: tabular-nums;
 }
 
+.navApproval {
+  display: inline-block;
+  min-width: 14px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-label-primary-foreground);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
+
 .navCount:not([data-wide]) {
   display: inline-block;
   min-width: 14px;

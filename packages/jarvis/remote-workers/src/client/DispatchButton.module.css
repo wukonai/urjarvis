@@ -59,6 +59,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+.triggerPending {
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.approvalCount {
+  background: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-label-primary-foreground);
+}
+
 .chevron {
   display: inline-flex;
   flex: 0 0 auto;

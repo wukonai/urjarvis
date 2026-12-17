@@ -7,7 +7,7 @@
 
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, realpath, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
@@ -34,6 +34,7 @@ import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import ApprovalService from '@deepseek-ai/dsh-user-approval'
 import WorkingDirectoryService from '@deepseek-ai/dsh-working-directory'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import { MockAdapter } from '../../../core/agent-loop/tests/mock-adapter.ts'
@@ -57,6 +58,20 @@ class TestWorkspaces extends Service {
 
   list(): TestWorkspace[] {
     return this.workspaces
+  }
+
+  async create(dirPath: string, title?: string): Promise<TestWorkspace> {
+    await mkdir(dirPath, { recursive: true })
+    const canonical = await realpath(dirPath)
+    const existing = this.workspaces.find(w => w.path === canonical)
+    if (existing !== undefined) return existing
+    const entry: TestWorkspace = {
+      id: brandString<WorkspaceId>(`ws-${randomUUID().slice(0, 8)}`),
+      path: canonical,
+      title: title ?? canonical,
+    }
+    this.workspaces.push(entry)
+    return entry
   }
 }
 
@@ -142,6 +157,7 @@ const MODULES = new Map<string, unknown>([
   ['@deepseek-ai/dsh-subprocess-local', LocalSubprocessRuntime],
   ['@deepseek-ai/dsh-sandbox-local', LocalSandbox],
   ['@deepseek-ai/dsh-sandbox-policy', SandboxPolicyService],
+  ['@deepseek-ai/dsh-user-approval', ApprovalService],
   ['@deepseek-ai/dsh-working-directory', WorkingDirectoryService],
   ['@deepseek-ai/dsh-experimental-worktree', WorktreeService],
   ['@deepseek-ai/dsh-subagent', SubagentRuntime],
@@ -181,7 +197,11 @@ export async function composeTasks(
     '@deepseek-ai/dsh-agent-loop': ['agents: []'],
     '@deepseek-ai/dsh-session-persistence-jsonl': [`root: ${JSON.stringify(join(root, 'sessions'))}`],
     '@urjarvis/dsh-remote-workers': [
-      'host: 127.0.0.1', 'port: 0', ...config.some(line => line.startsWith('pollWaitMs:')) ? [] : ['pollWaitMs: 100'], ...config,
+      'host: 127.0.0.1',
+      'port: 0',
+      ...config.some(line => line.startsWith('pollWaitMs:')) ? [] : ['pollWaitMs: 100'],
+      ...config.some(line => line.startsWith('remoteWorkspaceRoot:')) ? [] : [`remoteWorkspaceRoot: ${JSON.stringify(join(root, 'remote-workspaces'))}`],
+      ...config,
     ],
   }
   const lines = [...MODULES.keys()].filter(name => !omit.includes(name)).flatMap((name) => {

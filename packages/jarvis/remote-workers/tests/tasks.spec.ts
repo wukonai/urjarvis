@@ -12,9 +12,11 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm'
+import { defineTool } from '@deepseek-ai/dsh-tools'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace'
-import { textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import type { RemoteWorkersView } from '../src/types.ts'
+import { textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { remoteDirectTaskPrompt, remoteTaskPrompt } from '../src/worker-tasks.ts'
 import { composeTasks, gitIn, repositories } from './tasks-composition.ts'
 import type { TaskComposition } from './tasks-composition.ts'
@@ -153,7 +155,7 @@ describe('dispatch_to_computer through a real Loader composition', () => {
     expect(notice).toContain('No commits.')
   })
 
-  it('dispatches directly to an open non-Git workspace when sender is not in a Git checkout and supports follow-ups', async () => {
+  it('auto-creates and reuses a matching peer workspace when sender is not in a Git checkout and supports follow-ups', async () => {
     root = await realpath(await mkdtemp(join(tmpdir(), 'jarvis-remote-nongit-')))
     const plainSender = join(root, 'sender-plain')
     const plainWorker = join(root, 'worker-plain')
@@ -175,24 +177,26 @@ describe('dispatch_to_computer through a real Loader composition', () => {
     const first = await dispatch(ctx, parent, { computer: 'cathy', description: 'flash device', prompt: 'Check fastboot devices.' })
     expect(first.isError).not.toBe(true)
     const { task, branch, project } = first.value as { task: string; branch: string; project: string }
-    expect(project).toBe('ops-workspace')
+    expect(project).toBe('sender-plain')
     expect(branch).toBe('')
     await settle(ctx, parent)
 
+    const peerDir = join(root, 'remote-workspaces', 'sender-plain')
+    expect(workspaces.list().some(w => w.title === 'sender-plain' && w.path === peerDir)).toBe(true)
     expect(ended).toHaveLength(1)
     expect(ended[0]!.stopReason).toBe('completed')
     const firstMsg = JSON.stringify(ended[0]!.lastAssistantMessage)
     expect(firstMsg).toContain('Flashed device via fastboot.')
-    expect(firstMsg).toContain('(workspace ops-workspace).')
+    expect(firstMsg).toContain('(workspace sender-plain).')
     expect(firstMsg).not.toContain('not pushed')
     expect(firstMsg).not.toContain('No commits.')
     expect(JSON.stringify(adapter.requests[0]!.messages)).toContain(
-      JSON.stringify(remoteDirectTaskPrompt('cathy', plainWorker, 'Check fastboot devices.')).slice(1, -1),
+      JSON.stringify(remoteDirectTaskPrompt('cathy', peerDir, 'Check fastboot devices.')).slice(1, -1),
     )
 
     const followUp = await dispatch(ctx, parent, { computer: 'cathy', description: 'verify device', prompt: 'Verify boot state.', task })
     expect(followUp.isError).not.toBe(true)
-    expect(followUp.value).toMatchObject({ task, project: 'ops-workspace', branch: '' })
+    expect(followUp.value).toMatchObject({ task, project: 'sender-plain', branch: '' })
     await settle(ctx, parent)
 
     expect(sessions.agents.size).toBe(1)
@@ -200,27 +204,146 @@ describe('dispatch_to_computer through a real Loader composition', () => {
     expect(JSON.stringify(ended[1]!.lastAssistantMessage)).toContain('Verified bootloader unlock.')
   })
 
-  it('falls back to the paired computer open workspace when Git remote is unmatched and base is omitted', async () => {
+  it('auto-creates a peer workspace when Git remote is unmatched and base is omitted, and supports explicit absolute directory', async () => {
     root = await realpath(await mkdtemp(join(tmpdir(), 'jarvis-remote-fallback-')))
     const repos = await repositories(root)
-    const workerPlain = join(root, 'worker-default')
-    await mkdir(workerPlain, { recursive: true })
+    const explicitDir = join(root, 'explicit-urmobile')
 
     composition = await composeTasks(root, repos.sender, [
       textResponse('Checked local tools.'),
       textResponse('noted'),
+      textResponse('Ran inside explicit path.'),
+      textResponse('noted again'),
     ], ['machineName: lab-pc'])
     const { ctx, parent, workspaces, ended } = composition
-    workspaces.workspaces.push({ id: brandString<WorkspaceId>('workspace-default'), path: workerPlain, title: 'lab-default' })
     await ctx.urjarvisRemoteWorkers.setAccepting(true, signal)
     await ctx.urjarvisRemoteWorkers.pair(ctx.urjarvisRemoteWorkers.createPairingCode(signal).code, '', signal)
     await vi.waitFor(() => { expect(ctx.tools.get('dispatch_to_computer')).toBeDefined() })
 
     const result = await dispatch(ctx, parent, { computer: 'lab-pc', description: 'check tools', prompt: 'Check adb and fastboot.' })
     expect(result.isError).not.toBe(true)
-    expect(result.value).toMatchObject({ computer: 'lab-pc', project: 'lab-default', branch: '' })
+    expect(result.value).toMatchObject({ computer: 'lab-pc', project: 'sender', branch: '' })
     await settle(ctx, parent)
     expect(ended[0]!.stopReason).toBe('completed')
+
+    const explicit = await dispatch(ctx, parent, {
+      computer: 'lab-pc', description: 'explicit dir', prompt: 'Run in explicit folder.', directory: explicitDir,
+    })
+    expect(explicit.isError).not.toBe(true)
+    expect(explicit.value).toMatchObject({ computer: 'lab-pc', project: 'explicit-urmobile', branch: '' })
+    await settle(ctx, parent)
+    expect(workspaces.list().some(w => w.path === explicitDir)).toBe(true)
+    expect(ended[1]!.stopReason).toBe('completed')
+  })
+
+  it('applies worker permissionMode to remote v1 Sessions (workspace-write vs full-access)', async () => {
+    const { ctx, parent, sessions } = await paired([
+      textResponse('safe mode ok'), textResponse('noted'),
+      textResponse('unattended ok'), textResponse('noted again'),
+    ], ['machineName: win-rig'])
+
+    const safe = await dispatch(ctx, parent, { computer: 'win-rig', description: 'safe task', prompt: 'Do safe task.' })
+    expect(safe.isError).not.toBe(true)
+    await settle(ctx, parent)
+
+    await ctx.urjarvisRemoteWorkers.setPermissionMode('full-access', signal)
+    const full = await dispatch(ctx, parent, { computer: 'win-rig', description: 'flash task', prompt: 'Flash phone.' })
+    expect(full.isError).not.toBe(true)
+    await settle(ctx, parent)
+
+    const sessionList = [...sessions.agents.values()]
+    expect(sessionList).toHaveLength(2)
+    expect(sessionList[0]!.session.ownEvents()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: 'sandbox/mode', data: { mode: 'workspace-write' } }),
+      expect.objectContaining({ type: 'approval/policy', data: { policy: 'ask' } }),
+    ]))
+    expect(sessionList[1]!.session.ownEvents()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: 'sandbox/mode', data: { mode: 'danger-full-access' } }),
+      expect.objectContaining({ type: 'approval/policy', data: { policy: 'never' } }),
+    ]))
+  })
+
+  it('relays worker approval/request prompts to coordinator and resolves allowed-once, rejected, and local UI answers', async () => {
+    const { ctx, parent, sessions, ended } = await paired([
+      toolCallResponse('call-1', 'probe_approval', { reason: 'Needs escalation #1' }),
+      textResponse('Approved step finished.'),
+      textResponse('noted allow'),
+      toolCallResponse('call-2', 'probe_approval', { reason: 'Needs escalation #2' }),
+      textResponse('Denied step handled.'),
+      textResponse('noted reject'),
+      toolCallResponse('call-3', 'probe_approval', { reason: 'Needs escalation #3' }),
+      textResponse('Local UI decided.'),
+      textResponse('noted local'),
+    ], ['machineName: cathy'])
+
+    const stopWatch = new AbortController()
+    const frames = ctx.urjarvisRemoteWorkers.watch(stopWatch.signal)[Symbol.asyncIterator]()
+    const nextPending = async (): Promise<RemoteWorkersView['pendingApprovals']> => {
+      for (;;) {
+        const frame = await frames.next()
+        if (frame.done) throw new Error('watch stream ended early')
+        if (frame.value.pendingApprovals.length > 0) return frame.value.pendingApprovals
+      }
+    }
+
+    const approvalOutcomes: string[] = []
+    const unregisterTool = ctx.tools.register(defineTool({
+      name: 'probe_approval',
+      description: 'Test tool requesting approval during an open worker turn.',
+      parameters: { reason: { type: 'string', description: 'Approval reason', required: true } },
+      output: {
+        schema: { type: 'object', additionalProperties: false, properties: { outcome: { type: 'string', required: true } } } as const,
+        render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+      },
+      async execute(args: { readonly reason: string }, exec) {
+        const outcome = await ctx.approval.request({
+          agent: exec.agent!,
+          toolName: 'bash',
+          reason: args.reason,
+          signal: exec.signal,
+        })
+        approvalOutcomes.push(outcome)
+        return { outcome }
+      },
+    }))
+
+    try {
+      // 1. Coordinator allows
+      await dispatch(ctx, parent, { computer: 'cathy', description: 'approval allow', prompt: 'Need permission 1' })
+      const allowList = await nextPending()
+      expect(allowList[0]).toMatchObject({
+        machineName: 'cathy',
+        taskTitle: 'approval allow',
+        toolName: 'bash',
+        reason: 'Needs escalation #1',
+      })
+      await ctx.urjarvisRemoteWorkers.decideApproval(allowList[0]!.id, 'allow', signal)
+      await settle(ctx, parent)
+      expect(approvalOutcomes[0]).toBe('allowed-once')
+      expect(ctx.urjarvisRemoteWorkers.pendingApprovals()).toEqual([])
+
+      // 2. Coordinator rejects
+      await dispatch(ctx, parent, { computer: 'cathy', description: 'approval reject', prompt: 'Need permission 2' })
+      const rejectList = await nextPending()
+      await ctx.urjarvisRemoteWorkers.decideApproval(rejectList[0]!.id, 'reject', signal)
+      await settle(ctx, parent)
+      expect(approvalOutcomes[1]).toBe('rejected')
+
+      // 3. Local worker UI decides before coordinator clicks, clearing coordinator queue
+      const localOff = ctx.on('approval/request', async () => {
+        await new Promise(resolve => setTimeout(resolve, 25))
+        return 'allowed-once'
+      })
+      await dispatch(ctx, parent, { computer: 'cathy', description: 'approval local', prompt: 'Need permission 3' })
+      await settle(ctx, parent)
+      localOff()
+      expect(approvalOutcomes[2]).toBe('allowed-once')
+      expect(sessions.agents.size).toBe(3)
+      expect(ended).toHaveLength(3)
+    } finally {
+      unregisterTool()
+      stopWatch.abort()
+    }
   })
 })
 

@@ -25,6 +25,7 @@ const uuid = z.uuid()
 const workerRecord = z.object({
   version: z.literal(1),
   accepting: z.boolean(),
+  permissionMode: z.enum(['workspace-write', 'full-access']).optional(),
   id: uuid.transform(value => brandString<MachineId>(value)),
   tls: z.object({ cert: z.string().min(1), key: z.string().min(1), fingerprint: z.string().min(1) }),
   coordinators: z.array(z.object({

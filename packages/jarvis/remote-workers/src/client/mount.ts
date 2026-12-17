@@ -127,6 +127,7 @@ export async function mountRemoteWorkers(ctx: Context, contribution: TypertRemot
       inject: (sessionId: SessionId): DispatchButtonInjected => ({
         hooks: { remoteWorkers: store },
         dispatch: (machine) => { insertDispatchQuote(ctx, sessionId, machine, t) },
+        decideApproval: (id, decision) => operations.decideApproval(id, decision),
         openPanel: () => { ctx.layout.selectPanel(REMOTE_WORKERS_PANEL) },
       }),
     }, DispatchButton))

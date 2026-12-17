@@ -82,7 +82,9 @@ async function paired(config: readonly string[] = []): Promise<{ worker: Context
 describe('accepting tasks', () => {
   it('is off until the user turns it on, and then makes pairing codes', async () => {
     const { ctx } = await computer(['machineName: worker-box'])
-    expect(ctx.urjarvisRemoteWorkers.worker()).toEqual({ accepting: false, listening: null, failure: null, name: 'worker-box', coordinators: [] })
+    expect(ctx.urjarvisRemoteWorkers.worker()).toEqual({
+      accepting: false, listening: null, failure: null, name: 'worker-box', permissionMode: 'workspace-write', coordinators: [],
+    })
     expect(await failure(() => ctx.urjarvisRemoteWorkers.createPairingCode(signal()))).toMatchObject({ code: 'urjarvisRemoteWorkers/not-accepting' })
     expect(await ctx.credentials.readRecord(WORKER_KEY)).toBeUndefined()
 
@@ -111,6 +113,20 @@ describe('accepting tasks', () => {
     await again.fiber.dispose()
     contexts.splice(contexts.indexOf(again), 1)
     expect((await computer([], root)).ctx.urjarvisRemoteWorkers.worker()).toMatchObject({ accepting: false, listening: null })
+  })
+
+  it('persists permissionMode across restarts and rejects invalid modes', async () => {
+    const { ctx, root } = await computer()
+    expect(ctx.urjarvisRemoteWorkers.worker().permissionMode).toBe('workspace-write')
+    const updated = await ctx.urjarvisRemoteWorkers.setPermissionMode('full-access', signal())
+    expect(updated.permissionMode).toBe('full-access')
+    await expect(failure(ctx.urjarvisRemoteWorkers.setPermissionMode('bad-mode' as never, signal())))
+      .resolves.toMatchObject({ code: 'urjarvisRemoteWorkers/invalid-permission-mode' })
+
+    await ctx.fiber.dispose()
+    contexts.splice(contexts.indexOf(ctx), 1)
+    const reloaded = (await computer([], root)).ctx
+    expect(reloaded.urjarvisRemoteWorkers.worker().permissionMode).toBe('full-access')
   })
 
   it('stays off when the listener cannot start', async () => {
@@ -349,7 +365,9 @@ describe('following changes', () => {
     const senderFrames = sender.urjarvisRemoteWorkers.watch(stop.signal)[Symbol.asyncIterator]()
     const next = async (frames: AsyncIterator<RemoteWorkersView>) => (await frames.next()).value as RemoteWorkersView
     expect(await next(workerFrames)).toEqual({
-      worker: { accepting: false, listening: null, failure: null, name: 'worker-box', coordinators: [] }, machines: [],
+      worker: { accepting: false, listening: null, failure: null, name: 'worker-box', permissionMode: 'workspace-write', coordinators: [] },
+      machines: [],
+      pendingApprovals: [],
     })
     expect((await next(senderFrames)).machines).toEqual([])
 

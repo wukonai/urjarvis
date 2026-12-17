@@ -8,7 +8,10 @@ import { RemoteWorkersSection } from '../src/client/RemoteWorkersSection.tsx'
 import { SectionIcon } from '../src/client/SectionIcon.tsx'
 import { zh } from '../src/client/locales.ts'
 import { RemoteWorkersStore, type Outcome, type RemoteWorkersOperations } from '../src/client/store.ts'
-import type { CoordinatorId, MachineCheck, MachineId, MachineView, PairingCode, RemoteWorkersView, WorkerView } from '../src/types.ts'
+import type {
+  CoordinatorId, MachineCheck, MachineId, MachineView, PairingCode, RemoteApprovalView, RemotePermissionMode,
+  RemoteWorkersView, WorkerView,
+} from '../src/types.ts'
 
 afterEach(() => {
   cleanup()
@@ -18,28 +21,41 @@ afterEach(() => {
 const t = makeTranslate(zh)
 
 const PAIRED_AT = Date.UTC(2026, 11, 5)
-const OFF: WorkerView = { accepting: false, listening: null, failure: null, name: 'studio', coordinators: [] }
+const OFF: WorkerView = { accepting: false, listening: null, failure: null, name: 'studio', permissionMode: 'workspace-write', coordinators: [] }
 const ON: WorkerView = { ...OFF, accepting: true, listening: { port: 47_615, addresses: ['192.168.1.20:47615', '10.0.0.5:47615'] } }
 const SENDER = { id: brandString<CoordinatorId>('c1'), name: 'laptop', pairedAt: PAIRED_AT }
 const MACHINE: MachineView = { id: brandString<MachineId>('m1'), name: 'build-box', address: '192.168.1.30:47615', pairedAt: PAIRED_AT }
 const CODE: PairingCode = { code: 'urjarvis-pair-1.abc', expiresAt: Date.UTC(2026, 11, 5, 8, 10) }
 
+function viewOf(
+  partial: { worker: WorkerView; machines: readonly MachineView[] | null; pendingApprovals?: readonly RemoteApprovalView[] },
+): RemoteWorkersView {
+  return { ...partial, pendingApprovals: partial.pendingApprovals ?? [] }
+}
+
 function operations(overrides: Partial<RemoteWorkersOperations> = {}): RemoteWorkersOperations {
   return {
     setAccepting: vi.fn((accepting: boolean) => Promise.resolve({ ok: true as const, value: accepting ? ON : OFF })),
+    setPermissionMode: vi.fn(
+      (mode: RemotePermissionMode) => Promise.resolve({ ok: true as const, value: { ...OFF, permissionMode: mode } }),
+    ),
     createPairingCode: vi.fn(() => Promise.resolve({ ok: true as const, value: CODE })),
     revokeComputer: vi.fn(() => Promise.resolve({ ok: true as const, value: ON })),
     pair: vi.fn(() => Promise.resolve({ ok: true as const, value: MACHINE })),
     checkMachine: vi.fn(() => Promise.resolve({ ok: true as const, value: { kind: 'reachable' as const, name: 'build-box' } })),
     removeMachine: vi.fn(() => Promise.resolve({ ok: true as const, value: undefined })),
+    decideApproval: vi.fn(() => Promise.resolve({ ok: true as const, value: undefined })),
     ...overrides,
   }
 }
 
 /** Render the page over a store, re-rendering on each change as the framework's hook does. */
-function page(view: RemoteWorkersView | undefined, ops: RemoteWorkersOperations = operations()) {
+function page(
+  view: { worker: WorkerView; machines: readonly MachineView[] | null; pendingApprovals?: readonly RemoteApprovalView[] } | undefined,
+  ops: RemoteWorkersOperations = operations(),
+) {
   const store = new RemoteWorkersStore()
-  store.publish(view)
+  store.publish(view === undefined ? undefined : viewOf(view))
   const ui = () => (
     <RemoteWorkersSection
       useRemoteWorkers={select => select(store.getSnapshot())} operations={ops} locale={() => 'zh-CN'} t={t} />
@@ -68,7 +84,7 @@ describe('the Other computers page', () => {
 
     fireEvent.click(toggle)
     await waitFor(() => { expect(ops.setAccepting).toHaveBeenCalledWith(true) })
-    act(() => { store.publish({ worker: ON, machines: [] }) })
+    act(() => { store.publish(viewOf({ worker: ON, machines: [] })) })
     expect(screen.getByRole('switch', { name: zh['accept.label'] }).getAttribute('aria-checked')).toBe('true')
     expect(screen.getByText(t('accept.name', { name: 'studio' }))).toBeTruthy()
     expect(screen.getByText(t('accept.addresses', { addresses: '192.168.1.20:47615, 10.0.0.5:47615' }))).toBeTruthy()
@@ -102,7 +118,7 @@ describe('the Other computers page', () => {
     expect(await screen.findByRole('button', { name: zh['code.copied'] })).toBeTruthy()
     expect(writeText).toHaveBeenCalledWith(CODE.code)
 
-    act(() => { store.publish({ worker: { ...ON, coordinators: [SENDER] }, machines: [] }) })
+    act(() => { store.publish(viewOf({ worker: { ...ON, coordinators: [SENDER] }, machines: [] })) })
     await waitFor(() => { expect(screen.queryByText(CODE.code)).toBeNull() })
     const date = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium' }).format(PAIRED_AT)
     expect(screen.getByText('laptop')).toBeTruthy()
@@ -123,7 +139,7 @@ describe('the Other computers page', () => {
     fireEvent.click(screen.getByRole('button', { name: zh['code.create'] }))
     await act(async () => { await Promise.resolve() })
     expect(screen.getByText(CODE.code)).toBeTruthy()
-    act(() => { store.publish({ worker: OFF, machines: [] }) })
+    act(() => { store.publish(viewOf({ worker: OFF, machines: [] })) })
     expect(screen.queryByText(CODE.code)).toBeNull()
   })
 
@@ -218,5 +234,39 @@ describe('the Other computers page', () => {
   it('draws the navigation icon at the requested size', () => {
     const { container } = render(<SectionIcon size={16} />)
     expect(container.querySelector('svg')?.getAttribute('width')).toBe('16')
+  })
+
+  it('switches the remote task permission mode between workspace-write and full-access', async () => {
+    const { store, ops } = page({ worker: OFF, machines: [] })
+    const tablist = screen.getByRole('tablist', { name: zh['permission.label'] })
+    const fullTab = within(tablist).getByRole('tab', { name: zh['permission.fullAccess'] })
+    expect(fullTab.getAttribute('aria-selected')).toBe('false')
+    fireEvent.click(fullTab)
+    await waitFor(() => { expect(ops.setPermissionMode).toHaveBeenCalledWith('full-access') })
+    act(() => { store.publish(viewOf({ worker: { ...OFF, permissionMode: 'full-access' }, machines: [] })) })
+    expect(screen.getByRole('note').textContent).toBe(zh['permission.fullAccessWarn'])
+  })
+
+  it('renders pending remote approvals and forwards allow/reject clicks', async () => {
+    const approval: RemoteApprovalView = {
+      id: 'apr-1',
+      machineId: MACHINE.id,
+      machineName: MACHINE.name,
+      taskId: 'task-1',
+      taskTitle: 'flash device',
+      toolName: 'bash',
+      reason: 'Run fastboot outside workspace',
+      createdAt: 1,
+    }
+    const { ops } = page({ worker: OFF, machines: [MACHINE], pendingApprovals: [approval] })
+    expect(screen.getByText(zh['approvals.title'])).toBeTruthy()
+    expect(screen.getByText('build-box · flash device')).toBeTruthy()
+    expect(screen.getByText('Run fastboot outside workspace')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: zh['approvals.allow'] }))
+    await waitFor(() => { expect(ops.decideApproval).toHaveBeenCalledWith('apr-1', 'allow') })
+
+    fireEvent.click(screen.getByRole('button', { name: zh['approvals.reject'] }))
+    await waitFor(() => { expect(ops.decideApproval).toHaveBeenCalledWith('apr-1', 'reject') })
   })
 })

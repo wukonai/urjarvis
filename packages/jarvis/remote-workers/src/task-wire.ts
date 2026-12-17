@@ -22,6 +22,8 @@ export const startRequest = z.object({
   base: z.string().min(1).max(200).optional(),
   /** Optional target directory or workspace title on the worker for direct non-Git tasks. */
   directory: z.string().max(2_000).optional(),
+  /** Folder name of the sender's workspace, used to match or auto-create a peer workspace on the worker. */
+  workspaceName: z.string().min(1).max(200).optional(),
   /** The sender's model, which the task's Session borrows. */
   model: lentModel,
 })

@@ -5,7 +5,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import type { Server } from 'node:https'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -142,9 +142,8 @@ describe('the dispatch tool', () => {
 
   it('needs a calling agent and reports when the paired worker has no open workspace', async () => {
     const root = await tempRoot()
-    const plain = join(root, 'plain')
-    await mkdir(plain)
-    const { ctx, parent } = await boot(root, plain)
+    const { ctx } = await boot(root, '/')
+    const bareParent = await ctx.agentLoop.create(brandString<SessionId>('orphan-parent'), { provider: 'mock', model: 'mock' }, { cwd: '/' })
     await ctx.urjarvisRemoteWorkers.setAccepting(true, signal)
     await ctx.urjarvisRemoteWorkers.pair(ctx.urjarvisRemoteWorkers.createPairingCode(signal).code, '', signal)
     await vi.waitFor(() => { expect(ctx.tools.get('dispatch_to_computer')).toBeDefined() })
@@ -152,7 +151,7 @@ describe('the dispatch tool', () => {
 
     const orphan = await dispatch(ctx, undefined, { computer: name, description: 'd', prompt: 'p' })
     expect(orphan.isError && orphan.error.message).toContain('requires a calling agent')
-    const outside = await dispatch(ctx, parent, { computer: name, description: 'd', prompt: 'p' })
+    const outside = await dispatch(ctx, bareParent, { computer: name, description: 'd', prompt: 'p' })
     expect(outside.isError && outside.error.info).toMatchObject({ code: 'REMOTE_TASK_REFUSED' })
     expect(outside.isError && outside.error.message).toContain('No workspace is open on this computer')
   })

@@ -104,4 +104,45 @@ describe('@urjarvis/dsh-agent-console host service', () => {
     const afterRemove = await ctx.urjarvisAgentConsole.removeCustomAgent('my-office-cli')
     expect(afterRemove.customAgents).toEqual([])
   })
+
+  it('surfaces remote worker pending approvals and forwards allow/reject answers', async () => {
+    const ctx = new Context()
+    const decideApproval = vi.fn(async () => {})
+    const remoteMock = {
+      machines: vi.fn(async () => []),
+      pendingApprovals: vi.fn(() => [
+        {
+          id: 'apr-remote-1',
+          machineId: 'm1',
+          machineName: 'cathy',
+          taskId: 't1',
+          taskTitle: 'flash device',
+          toolName: 'bash',
+          reason: 'Run fastboot',
+          createdAt: 100,
+        },
+      ]),
+      watchApprovals: vi.fn(() => () => {}),
+      decideApproval,
+    }
+    ctx.provide('urjarvisRemoteWorkers' as never, remoteMock as never)
+    await ctx.plugin(OrchestratorMcpService, { registerBuiltinTools: false, autoInjectMcp: false })
+    await ctx.plugin(AgentConsoleService)
+    cleanups.push(() => ctx.fiber.dispose())
+
+    const snap = await ctx.urjarvisAgentConsole.snapshot()
+    expect(snap.questions).toContainEqual(expect.objectContaining({
+      id: 'remote-approval:apr-remote-1',
+      workerId: 'remote:m1',
+      workerTitle: 'cathy · flash device',
+      kind: 'permission',
+      options: ['Allow', 'Deny'],
+    }))
+
+    await ctx.urjarvisAgentConsole.answerQuestion('remote:m1', 'Allow', 'remote-approval:apr-remote-1')
+    expect(decideApproval).toHaveBeenCalledWith('apr-remote-1', 'allow', expect.any(AbortSignal))
+
+    await ctx.urjarvisAgentConsole.answerQuestion('remote:m1', 'Deny', 'remote-approval:apr-remote-1')
+    expect(decideApproval).toHaveBeenCalledWith('apr-remote-1', 'reject', expect.any(AbortSignal))
+  })
 })

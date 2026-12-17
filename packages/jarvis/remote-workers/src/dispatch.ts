@@ -8,6 +8,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { basename } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ModelSelection } from '@deepseek-ai/dsh-agent'
@@ -17,6 +18,7 @@ import type { ContentBlock, LlmResolvedModelInfo } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { ResolvedSubagentStartRequest, SubagentProvider, SubagentResult, SubagentRun } from '@deepseek-ai/dsh-subagent'
 import { defineTool, ToolContextUnavailableError } from '@deepseek-ai/dsh-tools'
+import type { CoordinatorApprovalRelay } from './approval-relay.ts'
 import { normalizeRemote, remotesOf } from './git.ts'
 import { ModelLending } from './model-lend.ts'
 import type { LentModel } from './model-wire.ts'
@@ -96,7 +98,12 @@ const MAX_RETRY_FACTOR = 30
  * @param sender - the paired computers.
  * @param options - names and limits.
  */
-export function registerDispatch(ctx: Context, sender: SenderSide, options: DispatchOptions): void {
+export function registerDispatch(
+  ctx: Context,
+  sender: SenderSide,
+  options: DispatchOptions,
+  approvalRelay?: CoordinatorApprovalRelay,
+): void {
   ctx.inject(['tools', 'subagents', 'llm'], (sub) => {
     // The tool hands each task to the backend through its prompt array, which the subagent service passes on as is.
     const plans = new WeakMap<readonly ContentBlock[], Plan>()
@@ -108,7 +115,7 @@ export function registerDispatch(ctx: Context, sender: SenderSide, options: Disp
     const lending = new ModelLending(sub.llm, sender, options)
     sub.effect(() => () => { lending.dispose() }, 'remote-workers: lent models')
 
-    sub.subagents.registerProvider(remoteProvider(sender, options, lending, plans, running, v2Tasks))
+    sub.subagents.registerProvider(remoteProvider(sender, options, lending, plans, running, v2Tasks, approvalRelay))
 
     const tool = (machines: readonly MachineView[]) => defineTool({
       name: options.toolName,
@@ -192,7 +199,7 @@ export function registerDispatch(ctx: Context, sender: SenderSide, options: Disp
  */
 export function toolDescription(machines: readonly MachineView[]): string {
   const names = machines.map(machine => machine.name).join(', ')
-  return `Send a task to another computer of the user. Paired computers: ${names}. Works both for shared Git repositories (running in an isolated Git worktree and branch on the paired computer) and for non-Git system operations, device tasks, or Office workflows (no Git remote required). Use \`directory\` to target a specific remote folder/workspace or \`agent\` to invoke a native external agent installed on that computer. Returns once started with the task ID, agent name, workspace/project, and branch; you are notified when it ends. To follow up on an ended task, call again with its \`task\` ID.`
+  return `Send a task to another computer of the user. Paired computers: ${names}. Works both for shared Git repositories (running in an isolated Git worktree and branch on the paired computer) and for non-Git system operations, device tasks, or Office workflows — automatically creating or reusing a matching peer workspace when no shared repo exists, and forwarding worker permission prompts back to this computer. Use \`directory\` to target a specific remote folder/workspace or \`agent\` to invoke a native external agent installed on that computer. Returns once started with the task ID, agent name, workspace/project, and branch; you are notified when it ends. To follow up on an ended task, call again with its \`task\` ID.`
 }
 
 /**
@@ -229,7 +236,7 @@ export function pickComputer(machines: readonly MachineView[], wanted: string): 
 
 function remoteProvider(
   sender: SenderSide, options: DispatchOptions, lending: ModelLending, plans: WeakMap<readonly ContentBlock[], Plan>,
-  running: Set<string>, v2Tasks: Set<string>,
+  running: Set<string>, v2Tasks: Set<string>, approvalRelay?: CoordinatorApprovalRelay,
 ): SubagentProvider {
   return {
     name: options.provider,
@@ -243,9 +250,11 @@ function remoteProvider(
       plans.delete(request.prompt)
       // Lend first for v1 tasks: the worker's Session asks for the model as soon as it starts.
       const release = plan.mode === 'v1' && plan.selection !== undefined ? lending.lend(plan.machine, plan.selection) : undefined
+      const releaseApprovals = approvalRelay?.watchMachine(plan.machine)
       try {
         plan.reply = await startTask(sender, plan, request)
       } catch (error) {
+        releaseApprovals?.()
         release?.()
         throw error
       }
@@ -253,6 +262,7 @@ function remoteProvider(
       running.add(plan.taskId)
       return remoteRun(sender, options, plan, () => {
         running.delete(plan.taskId)
+        releaseApprovals?.()
         release?.()
       })
     },
@@ -331,15 +341,19 @@ async function startTask(sender: SenderSide, plan: Plan, request: ResolvedSubage
       ? []
       : [...new Set((await remotesOf(request.cwd, request.signal)).map(remote => normalizeRemote(remote.url)))]
     nonGitRequest = remotes.length === 0 || plan.directory !== undefined
+    const rawWsName = basename(request.cwd).trim()
+    const workspaceName = rawWsName !== '' && rawWsName !== '.' && rawWsName !== '/' ? rawWsName : undefined
     if (nonGitRequest) {
       result = await sender.request(machine.id, '/v1/tasks/start', {
         taskId, title: plan.title, prompt: plan.prompt, remotes: [], branch: '',
         ...plan.directory === undefined ? {} : { directory: plan.directory },
+        ...workspaceName === undefined ? {} : { workspaceName },
         model: plan.model,
       }, request.signal)
     } else {
       result = await sender.request(machine.id, '/v1/tasks/start', {
         taskId, title: plan.title, prompt: plan.prompt, remotes, branch: plan.branch, model: plan.model,
+        ...workspaceName === undefined ? {} : { workspaceName },
         ...plan.base === undefined ? {} : { base: plan.base },
       }, request.signal)
     }

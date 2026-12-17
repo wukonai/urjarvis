@@ -10,6 +10,10 @@
 .actions { display: flex; flex: none; justify-content: flex-end; align-items: center; gap: 10px; flex-wrap: wrap; }
 .button { flex: none; min-width: 58px; height: 36px; padding: 0 14px; border-radius: var(--dsw-radius-md); font-size: 14px; line-height: 22px; --dsh-button-outline-color: var(--dsw-alias-border-l3); }
 .error { margin: 0; font-size: 13px; line-height: 20px; color: var(--dsw-alias-state-error-primary); }
+.warning { font-size: 12.5px; line-height: 19px; color: var(--dsw-alias-state-warning-primary, var(--dsw-alias-state-business-primary)); }
+.permissionRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.permissionControl { flex: none; min-width: 240px; }
+.approvalCard { border-color: var(--dsw-alias-state-business-primary); }
 
 /* The pairing code is long base64 text that the user copies whole, so it wraps anywhere and selects as one unit. */
 .codeBlock { display: flex; flex-direction: column; gap: 8px; }

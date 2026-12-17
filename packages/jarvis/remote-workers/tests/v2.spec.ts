@@ -237,7 +237,7 @@ describe('@urjarvis/dsh-remote-workers Protocol v2', () => {
     const { ctx } = composition
     cleanups.push(() => ctx.fiber.dispose())
 
-    const seen: Array<{ agentId: string; cwd: string; prompt: string; resumeSessionId?: string }> = []
+    const seen: Array<{ agentId: string; cwd: string; prompt: string; resumeSessionId?: string; permissionMode?: string }> = []
     class MockLocalExternalAgents extends ExternalAgentsService {
       constructor(serviceCtx: Context) {
         super(serviceCtx, {}, {
@@ -254,6 +254,7 @@ describe('@urjarvis/dsh-remote-workers Protocol v2', () => {
               agentId: desc.id,
               cwd: req.cwd,
               prompt: req.prompt,
+              ...req.permissionMode === undefined ? {} : { permissionMode: req.permissionMode },
               ...req.resumeSessionId === undefined ? {} : { resumeSessionId: req.resumeSessionId },
             })
             await writeFile(join(req.cwd, 'flash-log.txt'), `step=${seen.length}\n`, 'utf8')
@@ -299,7 +300,8 @@ describe('@urjarvis/dsh-remote-workers Protocol v2', () => {
       expect(await ctx.subagents.waitForTreeWork(bareParent)).toBe(false)
     })
 
-    // 2. Follow-up on ended v2 task resumes nativeSessionId via `/v2/tasks/send`
+    // 2. Follow-up on ended v2 task resumes nativeSessionId via `/v2/tasks/send` (with full-access mapped to auto)
+    await ctx.urjarvisRemoteWorkers.setPermissionMode('full-access', signal)
     const followRes = await executeToolFixture(ctx, {
       name: 'dispatch_to_computer',
       callId: brandString<ToolCallId>('call-v2-2'),
@@ -320,9 +322,9 @@ describe('@urjarvis/dsh-remote-workers Protocol v2', () => {
     })
 
     expect(seen).toHaveLength(2)
-    expect(seen[0]).toMatchObject({ agentId: 'workbuddy', cwd: targetDir, prompt: 'Check fastboot devices' })
+    expect(seen[0]).toMatchObject({ agentId: 'workbuddy', cwd: targetDir, prompt: 'Check fastboot devices', permissionMode: 'workspace-write' })
     expect(seen[1]).toMatchObject({
-      agentId: 'workbuddy', cwd: targetDir, prompt: 'Confirm flash log', resumeSessionId: 'wb-v2-dispatch-1',
+      agentId: 'workbuddy', cwd: targetDir, prompt: 'Confirm flash log', resumeSessionId: 'wb-v2-dispatch-1', permissionMode: 'auto',
     })
   })
 })

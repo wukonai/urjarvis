@@ -10,23 +10,25 @@ import { zh } from '../src/client/locales.ts'
 import { RemoteWorkersNavCount, RemoteWorkersNavIcon } from '../src/client/RemoteWorkersNav.tsx'
 import { RemoteWorkersPage } from '../src/client/RemoteWorkersPage.tsx'
 import { RemoteWorkersStore, type RemoteWorkersOperations } from '../src/client/store.ts'
-import type { MachineId, MachineView, RemoteWorkersView, WorkerView } from '../src/types.ts'
+import type { MachineId, MachineView, RemoteApprovalView, RemoteWorkersView, WorkerView } from '../src/types.ts'
 
 afterEach(() => { cleanup() })
 
 const t = makeTranslate(zh)
-const OFF: WorkerView = { accepting: false, listening: null, failure: null, name: 'studio', coordinators: [] }
+const OFF: WorkerView = { accepting: false, listening: null, failure: null, name: 'studio', permissionMode: 'workspace-write', coordinators: [] }
 const MACHINE: MachineView = { id: brandString<MachineId>('m1'), name: 'build-box', address: '192.168.1.30:47615', pairedAt: 1 }
 const SECOND: MachineView = { id: brandString<MachineId>('m2'), name: 'nas', address: '100.64.0.9:47615', pairedAt: 2 }
 
 function operations(): RemoteWorkersOperations {
   return {
     setAccepting: vi.fn(),
+    setPermissionMode: vi.fn(),
     createPairingCode: vi.fn(),
     revokeComputer: vi.fn(),
     pair: vi.fn(),
     checkMachine: vi.fn(),
     removeMachine: vi.fn(),
+    decideApproval: vi.fn(),
   }
 }
 
@@ -45,15 +47,15 @@ describe('sidebar navigation and Multi-computer dispatch page', () => {
     expect(renderCount(true).container.firstChild).toBeNull()
     cleanup()
 
-    store.publish({ worker: OFF, machines: null })
+    store.publish({ worker: OFF, machines: null, pendingApprovals: [] })
     expect(renderCount(true).container.firstChild).toBeNull()
     cleanup()
 
-    store.publish({ worker: OFF, machines: [] })
+    store.publish({ worker: OFF, machines: [], pendingApprovals: [] })
     expect(renderCount(true).container.firstChild).toBeNull()
     cleanup()
 
-    store.publish({ worker: OFF, machines: [MACHINE] })
+    store.publish({ worker: OFF, machines: [MACHINE], pendingApprovals: [] })
     const wide = renderCount(true)
     expect(wide.container.textContent).toContain('1')
     expect((wide.container.firstChild as HTMLElement).getAttribute('data-wide')).toBe('')
@@ -65,13 +67,13 @@ describe('sidebar navigation and Multi-computer dispatch page', () => {
     cleanup()
 
     const hundred = Array.from({ length: 100 }, (_, index) => ({ ...MACHINE, id: brandString<MachineId>(`m${index}`) }))
-    store.publish({ worker: OFF, machines: hundred })
+    store.publish({ worker: OFF, machines: hundred, pendingApprovals: [] })
     expect(renderCount(true).container.textContent).toContain('99+')
   })
 
   it('renders the Multi-computer dispatch page heading, subtitle, and cards', () => {
     const store = new RemoteWorkersStore()
-    store.publish({ worker: OFF, machines: [MACHINE] })
+    store.publish({ worker: OFF, machines: [MACHINE], pendingApprovals: [] })
     render(
       <RemoteWorkersPage
         useRemoteWorkers={select => select(store.getSnapshot())} operations={operations()} locale={() => 'zh-CN'} t={t} />,
@@ -87,13 +89,41 @@ describe('composer DispatchButton', () => {
     const store = new RemoteWorkersStore()
     store.publish(view)
     const dispatch = vi.fn()
+    const decideApproval = vi.fn()
     const openPanel = vi.fn()
     render(
       <DispatchButton
-        useRemoteWorkers={select => select(store.getSnapshot())} dispatch={dispatch} openPanel={openPanel} t={t} />,
+        useRemoteWorkers={select => select(store.getSnapshot())}
+        dispatch={dispatch}
+        decideApproval={decideApproval}
+        openPanel={openPanel}
+        t={t} />,
     )
-    return { dispatch, openPanel }
+    return { dispatch, decideApproval, openPanel }
   }
+
+  it('surfaces pending remote approvals in DispatchButton menu and nav badge', () => {
+    const approval: RemoteApprovalView = {
+      id: 'apr-2',
+      machineId: MACHINE.id,
+      machineName: 'build-box',
+      taskId: 't-2',
+      taskTitle: 'run fastboot',
+      toolName: 'bash',
+      createdAt: 1,
+    }
+    const view: RemoteWorkersView = { worker: OFF, machines: [MACHINE], pendingApprovals: [approval] }
+    const store = new RemoteWorkersStore()
+    store.publish(view)
+    render(<RemoteWorkersNavCount useRemoteWorkers={select => select(store.getSnapshot())} wide t={t} />)
+    expect(screen.getByText(t('panel.approvalsAria', { count: 1 }))).toBeTruthy()
+    cleanup()
+
+    const { decideApproval } = mountButton(view)
+    fireEvent.click(screen.getByRole('button', { name: zh['composer.label'] }))
+    fireEvent.click(screen.getByRole('menuitem', { name: t('approvals.menuAllow', { tool: 'bash', machine: 'build-box' }) }))
+    expect(decideApproval).toHaveBeenCalledWith('apr-2', 'allow')
+  })
 
   it('formats structured target instructions for dispatch_to_computer', () => {
     expect(formatDispatchQuote(MACHINE)).toBe(
@@ -102,7 +132,7 @@ describe('composer DispatchButton', () => {
   })
 
   it('offers to pair a computer when none are paired yet or reading failed', () => {
-    const empty = mountButton({ worker: OFF, machines: [] })
+    const empty = mountButton({ worker: OFF, machines: [], pendingApprovals: [] })
     const trigger = screen.getByRole('button', { name: zh['composer.label'] })
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
     const mouseDown = createEvent.mouseDown(trigger)
@@ -117,13 +147,13 @@ describe('composer DispatchButton', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
     cleanup()
 
-    mountButton({ worker: OFF, machines: null })
+    mountButton({ worker: OFF, machines: null, pendingApprovals: [] })
     fireEvent.click(screen.getByRole('button', { name: zh['composer.label'] }))
     expect(screen.getByText(zh['error.storeUnreadable'])).toBeTruthy()
   })
 
   it('lists paired computers, dispatches one on selection, opens the panel on manage, and closes on Escape', () => {
-    const { dispatch, openPanel } = mountButton({ worker: OFF, machines: [MACHINE, SECOND] })
+    const { dispatch, openPanel } = mountButton({ worker: OFF, machines: [MACHINE, SECOND], pendingApprovals: [] })
     const trigger = screen.getByRole('button', { name: zh['composer.label'] })
     expect(trigger.textContent).toContain('2')
 

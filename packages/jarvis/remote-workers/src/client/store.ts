@@ -2,7 +2,8 @@
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type {
-  CoordinatorId, MachineCheck, MachineId, MachineView, PairingCode, RemoteWorkersView, WorkerView,
+  CoordinatorId, MachineCheck, MachineId, MachineView, PairingCode, RemoteApprovalDecision, RemotePermissionMode,
+  RemoteWorkersView, WorkerView,
 } from '../types.ts'
 import type { RemoteWorkersKey } from './locales.ts'
 
@@ -53,22 +54,26 @@ export type Outcome<T> = { readonly ok: true; readonly value: T } | { readonly o
 /** The generated `urjarvisRemoteWorkers` client methods the page calls. */
 export interface RemoteWorkersRemote {
   setAccepting(accepting: boolean): Promise<RemoteResult<WorkerView>>
+  setPermissionMode(mode: RemotePermissionMode): Promise<RemoteResult<WorkerView>>
   createPairingCode(): Promise<RemoteResult<PairingCode>>
   revokeComputer(id: CoordinatorId): Promise<RemoteResult<WorkerView>>
   pair(code: string, address: string): Promise<RemoteResult<MachineView>>
   checkMachine(id: MachineId): Promise<RemoteResult<MachineCheck>>
   removeMachine(id: MachineId): Promise<RemoteResult<void>>
+  decideApproval(id: string, decision: RemoteApprovalDecision): Promise<RemoteResult<void>>
 }
 
 /** The page's operations; each reports a failure as the copy key the page shows. */
 export interface RemoteWorkersOperations {
   setAccepting: (accepting: boolean) => Promise<Outcome<WorkerView>>
+  setPermissionMode: (mode: RemotePermissionMode) => Promise<Outcome<WorkerView>>
   createPairingCode: () => Promise<Outcome<PairingCode>>
   revokeComputer: (id: CoordinatorId) => Promise<Outcome<WorkerView>>
   /** @param address - `host:port`, or an empty string for the code's addresses. */
   pair: (code: string, address: string) => Promise<Outcome<MachineView>>
   checkMachine: (id: MachineId) => Promise<Outcome<MachineCheck>>
   removeMachine: (id: MachineId) => Promise<Outcome<void>>
+  decideApproval: (id: string, decision: RemoteApprovalDecision) => Promise<Outcome<void>>
 }
 
 const ERROR_TEXT: Readonly<Record<string, RemoteWorkersKey>> = {
@@ -83,6 +88,8 @@ const ERROR_TEXT: Readonly<Record<string, RemoteWorkersKey>> = {
   'urjarvisRemoteWorkers/code-used': 'error.codeUsed',
   'urjarvisRemoteWorkers/pair-failed': 'error.pairFailed',
   'urjarvisRemoteWorkers/store-unreadable': 'error.storeUnreadable',
+  'urjarvisRemoteWorkers/invalid-permission-mode': 'error.invalidPermissionMode',
+  'urjarvisRemoteWorkers/unknown-approval': 'error.unknownApproval',
 }
 
 /**
@@ -111,10 +118,12 @@ export function remoteWorkersOperations(remote: RemoteWorkersRemote, store: Remo
   }
   return {
     setAccepting: async accepting => worker(await reach(() => remote.setAccepting(accepting))),
+    setPermissionMode: async mode => worker(await reach(() => remote.setPermissionMode(mode))),
     createPairingCode: () => reach(() => remote.createPairingCode()),
     revokeComputer: async id => worker(await reach(() => remote.revokeComputer(id))),
     pair: (code, address) => reach(() => remote.pair(code, address)),
     checkMachine: id => reach(() => remote.checkMachine(id)),
     removeMachine: id => reach(() => remote.removeMachine(id)),
+    decideApproval: (id, decision) => reach(() => remote.decideApproval(id, decision)),
   }
 }

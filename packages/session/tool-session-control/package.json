@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-tool-session-control",
   "description": "Send model-authored messages to ordinary Web Sessions with acceptance receipts",
-  "version": "0.4.7",
+  "version": "0.4.8",
   "publishConfig": {
     "access": "public"
   },

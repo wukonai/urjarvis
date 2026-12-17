@@ -1,7 +1,7 @@
 {
   "name": "@urjarvis/dsh-friday",
   "description": "URJARVIS (贾维斯) Friday desktop companion: embedded Freefall MIT engine over native owner-authenticated WebSocket, three-tier voice router, SafetyGate confirmations, Skydive floating bar, and native Jarvis control tools",
-  "version": "0.4.7",
+  "version": "0.4.8",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

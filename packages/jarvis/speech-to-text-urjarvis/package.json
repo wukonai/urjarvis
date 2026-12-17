@@ -1,7 +1,7 @@
 {
   "name": "@urjarvis/dsh-speech-to-text-urjarvis",
   "description": "URJARVIS OpenAI-compatible cloud and custom-gateway speech recognition provider (Qwen3-ASR) for ctx.speechToText",
-  "version": "0.4.7",
+  "version": "0.4.8",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

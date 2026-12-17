@@ -2,8 +2,12 @@
 
 import { spawn, spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { resolveMacOSSigningEnvironment } from './desktop-release-environment.mjs'
 import { loadDesktopPackageEnvironment } from './desktop-package-environment.mjs'
+
+const CODESIGN_TIMESTAMP_MAX_ATTEMPTS = 4
+const TRANSIENT_CODESIGN_TIMESTAMP_ERROR = /timestamp/iu
 
 /**
  * Reject signature metadata that does not name the company release authority and team.
@@ -117,7 +121,7 @@ function runCodeSign(args) {
 export async function signMacOSRuntimeCode(path, identifier, expected, entitlements) {
   const keychain = process.env.CSC_KEYCHAIN
   if (!keychain) throw new Error('desktop macOS signing: run through the package command to prepare the signing keychain')
-  await runAppleCommandAsync('/usr/bin/codesign', [
+  const args = [
     '--force',
     '--sign', expected.signingIdentity,
     '--keychain', keychain,
@@ -126,7 +130,19 @@ export async function signMacOSRuntimeCode(path, identifier, expected, entitleme
     '--options', 'runtime',
     ...(entitlements === undefined ? [] : ['--entitlements', entitlements]),
     path,
-  ], 'codesign')
+  ]
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await runAppleCommandAsync('/usr/bin/codesign', args, 'codesign')
+      return
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      if (attempt >= CODESIGN_TIMESTAMP_MAX_ATTEMPTS || !TRANSIENT_CODESIGN_TIMESTAMP_ERROR.test(message)) {
+        throw error
+      }
+      await sleep(2_000 * attempt)
+    }
+  }
 }
 
 /**

@@ -5,8 +5,9 @@ import { cleanup, render } from '@testing-library/react'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import {
-  apply, brandInterfaceText, inject, JarvisBrandMark, JarvisBrandName, productNameFor, renameProduct,
-  UPSTREAM_CHAT_ACCOUNT_FAILURES, UPSTREAM_HERO_PREVIEWS, UPSTREAM_HERO_SLOGANS, UPSTREAM_THINKING_PUNS, UPSTREAM_TRAJECTORY_MENTIONS,
+  apply, brandInterfaceText, inject, JarvisBrandMark, JarvisBrandName, productNameFor, renameProduct, rewriteDocumentTitle,
+  UPSTREAM_CHAT_ACCOUNT_FAILURES, UPSTREAM_HERO_PREVIEWS, UPSTREAM_HERO_SLOGANS, UPSTREAM_LOCAL_BUILD_TITLES,
+  UPSTREAM_THINKING_PUNS, UPSTREAM_TRAJECTORY_MENTIONS,
 } from '../src/client/index.ts'
 import * as chatTexts from '../../../client/ui-chat/src/client/locale.ts'
 import { readFileSync } from 'node:fs'
@@ -230,5 +231,20 @@ describe('URJARVIS brand plugin', () => {
     remove()
     expect(shown(icon)).toBe(true)
     document.body.innerHTML = ''
+  })
+
+  it('rewrites local-build fallback titles and the initial document.title', () => {
+    expect([...UPSTREAM_LOCAL_BUILD_TITLES]).toEqual(['DSH 本地构建', 'DSH Local Build'])
+    expect(brandInterfaceText('DSH 本地构建', 'zh')).toBe('贾维斯')
+    expect(brandInterfaceText('DSH Local Build', 'en')).toBe('URJARVIS')
+
+    document.title = 'Session A — DSH 本地构建'
+    rewriteDocumentTitle(document, 'zh')
+    expect(document.title).toBe('Session A — 贾维斯')
+
+    document.title = 'Session B — DSH Local Build'
+    rewriteDocumentTitle(document, 'en')
+    expect(document.title).toBe('Session B — URJARVIS')
+    document.title = ''
   })
 })

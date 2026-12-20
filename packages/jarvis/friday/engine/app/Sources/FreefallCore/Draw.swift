@@ -12,8 +12,10 @@ import Foundation
 ///     erase @id | erase X Y W H               clear
 ///     answer "markdown" | answer #N "..." | answer X Y "..."
 ///
-/// Options: @id, color=NAME|#RRGGBB[AA] (or a bare colour name), keep,
-/// icon=NAME, width=N, speed=N|slow|normal|fast, straight.
+/// Options: @id (or id=name), color=NAME|#RRGGBB[AA] (or a bare colour name),
+/// keep, icon=NAME (SF Symbol), width=N (1-24), speed=N|slow|normal|fast
+/// (ink pace), straight, size=N|sm|md|lg (font size 12-42, for answer, card
+/// and text), maxw=N (card/answer max width 180-760).
 public enum DrawShape: String, Sendable, CaseIterable {
     case box, highlight, circle, ellipse, line, arrow, stroke, step, label, card, text, pen, marker, erase, answer
 
@@ -28,6 +30,8 @@ public enum DrawShape: String, Sendable, CaseIterable {
     var needsText: Bool { [.label, .card, .text, .answer].contains(self) }
     var takesWidth: Bool { [.line, .arrow, .stroke, .pen, .marker, .box, .highlight, .circle, .ellipse].contains(self) }
     var takesIcon: Bool { [.label, .card, .step, .answer].contains(self) }
+    var takesFontSize: Bool { [.answer, .card, .text].contains(self) }
+    var takesCardWidth: Bool { [.answer, .card].contains(self) }
     var paced: Bool { [.stroke, .pen, .marker].contains(self) }
     /// Ink drawn at a pace, with the companion moving along it.
     public var isInk: Bool { self == .pen || self == .marker }
@@ -50,11 +54,13 @@ public struct DrawSpec: Equatable, Sendable {
     public var icon: String?
     public var width: Int?
     public var speed: Int?
+    public var fontSize: Int?
+    public var cardWidth: Int?
     public var straight = false
 
     public init(shape: DrawShape, nums: [Int] = [], element: Int? = nil, step: Int? = nil, text: String? = nil,
                 id: String? = nil, color: String? = nil, keep: Bool = false, icon: String? = nil, width: Int? = nil,
-                speed: Int? = nil, straight: Bool = false) {
+                speed: Int? = nil, fontSize: Int? = nil, cardWidth: Int? = nil, straight: Bool = false) {
         self.shape = shape
         self.nums = nums
         self.element = element
@@ -66,6 +72,8 @@ public struct DrawSpec: Equatable, Sendable {
         self.icon = icon
         self.width = width
         self.speed = speed
+        self.fontSize = fontSize
+        self.cardWidth = cardWidth
         self.straight = straight
     }
 }
@@ -75,6 +83,9 @@ public enum DrawLimits {
     public static let maxStrokePoints = 48, maxInkMoves = 64, maxStep = 99, maxWidth = 24
     public static let minSpeed = 50, maxSpeed = 4000
     public static let speedPresets = ["slow": 300, "normal": 700, "fast": 1600]
+    public static let minFontSize = 12, maxFontSize = 42
+    public static let fontSizePresets = ["sm": 15, "small": 15, "md": 20, "medium": 20, "lg": 26, "large": 26]
+    public static let minCardWidth = 180, maxCardWidth = 760
     /// Drawings on screen at once (the oldest one not kept goes first) and kept ones.
     public static let maxOnScreen = 24, maxKept = 8
     /// Seconds a drawing stays before it fades (unless kept).
@@ -135,9 +146,20 @@ public enum DrawParser {
         return Int(t.dropFirst())
     }
 
-    static func printable(_ s: String, allowNewlines: Bool = false) -> Bool {
-        !s.unicodeScalars.contains {
-            CharacterSet.controlCharacters.contains($0) && !(allowNewlines && ($0 == "\n" || $0 == "\t"))
+    /// Printable as Python `str.isprintable()` reads it: every character
+    /// except Unicode "Other" (control, format, surrogate, private use,
+    /// unassigned) and "Separator" (space, line and paragraph separators),
+    /// with ASCII space allowed; card and answer text also allow `\n` and `\t`.
+    public static func printable(_ s: String, allowNewlines: Bool = false) -> Bool {
+        s.unicodeScalars.allSatisfy { u in
+            if allowNewlines && (u == "\n" || u == "\t") { return true }
+            switch u.properties.generalCategory {
+            case .control, .format, .surrogate, .privateUse, .unassigned,
+                 .spaceSeparator, .lineSeparator, .paragraphSeparator:
+                return u == " "
+            default:
+                return true
+            }
         }
     }
 
@@ -234,6 +256,17 @@ public enum DrawParser {
                     throw Failure.bad("speed must be slow, normal, fast or \(DrawLimits.minSpeed)-\(DrawLimits.maxSpeed)")
                 }
                 spec.speed = s
+            } else if (key == "size" || key == "font") && eq && spec.shape.takesFontSize {
+                guard let fs = DrawLimits.fontSizePresets[value.lowercased()] ?? number(value),
+                      (DrawLimits.minFontSize...DrawLimits.maxFontSize).contains(fs) else {
+                    throw Failure.bad("size must be sm, md, lg or \(DrawLimits.minFontSize)-\(DrawLimits.maxFontSize)")
+                }
+                spec.fontSize = fs
+            } else if (key == "maxw" || key == "cardw") && eq && spec.shape.takesCardWidth {
+                guard let w = number(value), (DrawLimits.minCardWidth...DrawLimits.maxCardWidth).contains(w) else {
+                    throw Failure.bad("maxw must be \(DrawLimits.minCardWidth)-\(DrawLimits.maxCardWidth)")
+                }
+                spec.cardWidth = w
             } else {
                 throw Failure.bad("unknown \(verb) option '\(o)'")
             }

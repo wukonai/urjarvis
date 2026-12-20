@@ -17,6 +17,7 @@ export function JarvisBrandMark({ size }: SidebarBrandMarkOwnerProps) {
       alt=""
       aria-hidden="true"
       draggable={false}
+      data-urjarvis-brand="mark"
       style={{ display: 'block', borderRadius: Math.round(size * 0.22) }}
     />
   )
@@ -39,6 +40,7 @@ export function JarvisBrandName({ locale = 'en', edition }: JarvisBrandNameProps
   const label = productNameFor(locale, edition)
   return (
     <span
+      data-urjarvis-brand="name"
       aria-label={label}
       style={{
         display: 'inline-flex',

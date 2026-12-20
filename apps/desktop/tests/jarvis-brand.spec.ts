@@ -35,6 +35,16 @@ afterEach(() => {
 
 const FORGE_BUNDLE = '@deepseek-ai/dsh-experimental-forge-bundle'
 
+interface BuilderConfigView {
+  readonly win: { readonly icon: string }
+  readonly nsis: { readonly installerIcon: string; readonly uninstallerIcon: string }
+  readonly publish: unknown
+}
+
+function builderConfigView(config: object): BuilderConfigView {
+  return config as BuilderConfigView
+}
+
 function profileBundles(directory: string): string[] {
   const manifest = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8')) as { dsh: { profile: { bundles: string[] } } }
   return manifest.dsh.profile.bundles
@@ -313,34 +323,28 @@ describe('packaging identity', () => {
     for (const [name, value] of Object.entries({ ...baseEnv, JARVIS_BRAND: 'jarvis' })) vi.stubEnv(name, value)
     const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
 
-    const plain = createElectronBuilderConfig(baseEnv, 'win32', 'x64') as unknown as {
-      win: { icon: string }
-      nsis: { installerIcon: string; uninstallerIcon: string }
-      publish: unknown
-    }
+    const plain = builderConfigView(createElectronBuilderConfig(baseEnv, 'win32', 'x64'))
     expect(plain.win.icon).toBe(icoPath)
     expect(plain.nsis.installerIcon).toBe(icoPath)
     expect(plain.nsis.uninstallerIcon).toBe(icoPath)
     expect(plain.publish).toBeNull()
 
-    const globalWin = createElectronBuilderConfig({ ...baseEnv, URJARVIS_WINDOWS_AUTO_UPDATE: '1' }, 'win32', 'x64') as unknown as {
-      publish: Array<{ provider: string; url: string; channel: string }>
-    }
+    const globalWin = builderConfigView(
+      createElectronBuilderConfig({ ...baseEnv, URJARVIS_WINDOWS_AUTO_UPDATE: '1' }, 'win32', 'x64'),
+    )
     expect(globalWin.publish).toEqual([{
       provider: 'generic',
       url: 'https://wukonai.com/downloads/urjarvis-agent/feeds/win-x64/',
       channel: 'stable',
     }])
 
-    const cnWin = createElectronBuilderConfig({
+    const cnWin = builderConfigView(createElectronBuilderConfig({
       ...baseEnv,
       DSH_DESKTOP_APP_ID: 'cn.urjarvis.agent',
       DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN: 'https://wukonai.cn',
       URJARVIS_EDITION: 'cn',
       URJARVIS_WINDOWS_AUTO_UPDATE: '1',
-    }, 'win32', 'x64') as unknown as {
-      publish: Array<{ provider: string; url: string; channel: string }>
-    }
+    }, 'win32', 'x64'))
     expect(cnWin.publish).toEqual([{
       provider: 'generic',
       url: 'https://wukonai.cn/downloads/urjarvis-agent/feeds/win-x64/',

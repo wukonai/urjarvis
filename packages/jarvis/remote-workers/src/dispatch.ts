@@ -97,6 +97,7 @@ const MAX_RETRY_FACTOR = 30
  * @param ctx - the plugin context.
  * @param sender - the paired computers.
  * @param options - names and limits.
+ * @param approvalRelay - optional coordinator approval relay for remote prompts.
  */
 export function registerDispatch(
   ctx: Context,

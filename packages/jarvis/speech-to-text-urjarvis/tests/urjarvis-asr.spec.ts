@@ -51,6 +51,10 @@ async function startServer(
   }
 }
 
+function matching(pattern: RegExp): unknown {
+  return expect.stringMatching(pattern)
+}
+
 describe('@urjarvis/dsh-speech-to-text-urjarvis', () => {
   const ENV_NAME = 'URJARVIS_ASR_TEST_KEY'
 
@@ -222,6 +226,125 @@ describe('@urjarvis/dsh-speech-to-text-urjarvis', () => {
     } finally {
       await ctx.fiber.dispose()
       await srv.close()
+    }
+  })
+
+  it('refuses to send the account credential to a custom gateway on another origin', async () => {
+    let hits = 0
+    const srv = await startServer((_req, res) => {
+      hits++
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ text: 'leaked' }))
+    })
+    const ctx = new Context()
+    const credential = {
+      headers: { authorization: 'Bearer account-tok' },
+      revoked: new AbortController().signal,
+      reject: vi.fn(async () => {}),
+    }
+    ctx.provide('urjarvisAccount', {
+      origin: 'https://wukonai.cn',
+      requestCredential: async () => credential,
+    } as never)
+    await ctx.plugin(SpeechToText, { defaultProvider: 'urjarvis-asr', language: 'zh' })
+    await ctx.plugin(UrjarvisAsrPlugin, { baseURL: `${srv.url}/v1` })
+    try {
+      await expect.poll(() => ctx.speechToText.snapshot().providers[0]!.preparation).toEqual({
+        phase: 'failed',
+        message: matching(/outside the signed-in account gateway/u),
+      })
+
+      const spec = ctx.speechToText.resolve({ audio: makeWavePcm16() })
+      await expect(ctx.speechToText.transcribe(spec, AbortSignal.timeout(5000))).rejects.toMatchObject({
+        code: 'service-error',
+        message: matching(/outside the signed-in account gateway/u),
+      })
+      expect(hits).toBe(0)
+      expect(credential.reject).not.toHaveBeenCalled()
+    } finally {
+      await ctx.fiber.dispose()
+      await srv.close()
+    }
+  })
+
+  it('allows the account credential when a custom baseURL shares the account origin', async () => {
+    let auth: string | undefined
+    const srv = await startServer((req, res) => {
+      auth = req.headers.authorization
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ text: '同源' }))
+    })
+    const ctx = new Context()
+    ctx.provide('urjarvisAccount', {
+      origin: srv.url,
+      requestCredential: async () => ({
+        headers: { authorization: 'Bearer account-tok' },
+        revoked: new AbortController().signal,
+        reject: vi.fn(async () => {}),
+      }),
+    } as never)
+    await ctx.plugin(SpeechToText, { defaultProvider: 'urjarvis-asr', language: 'zh' })
+    await ctx.plugin(UrjarvisAsrPlugin, { baseURL: `${srv.url}/v1` })
+    try {
+      await expect.poll(() => ctx.speechToText.snapshot().providers[0]!.preparation).toEqual({ phase: 'ready' })
+      const spec = ctx.speechToText.resolve({ audio: makeWavePcm16() })
+      expect((await ctx.speechToText.transcribe(spec, AbortSignal.timeout(5000))).text).toBe('同源')
+      expect(auth).toBe('Bearer account-tok')
+    } finally {
+      await ctx.fiber.dispose()
+      await srv.close()
+    }
+  })
+
+  it('redacts credential-shaped upstream error text and caps its length', async () => {
+    const srv = await startServer((_req, res) => {
+      res.writeHead(429, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({
+        error: {
+          message: 'denied Authorization: Bearer topsecret-token sk-abcdefgh12345678 ?api_key=leak and token=other plus '
+            + 'x'.repeat(400),
+        },
+      }))
+    })
+    process.env[ENV_NAME] = 'sk-test-asr-secret'
+    const ctx = new Context()
+    await ctx.plugin(SpeechToText, { defaultProvider: 'urjarvis-asr', language: 'zh' })
+    await ctx.plugin(UrjarvisAsrPlugin, { baseURL: `${srv.url}/v1`, apiKeyEnv: ENV_NAME })
+    try {
+      const spec = ctx.speechToText.resolve({ audio: makeWavePcm16() })
+      const error = await ctx.speechToText.transcribe(spec, AbortSignal.timeout(5000)).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(SpeechTranscriptionError)
+      const message = (error as SpeechTranscriptionError).message
+      expect((error as SpeechTranscriptionError).code).toBe('rate-limited')
+      expect(message).not.toContain('topsecret-token')
+      expect(message).not.toContain('sk-abcdefgh12345678')
+      expect(message).not.toContain('leak')
+      expect(message).not.toContain('other')
+      expect(message).toContain('Authorization: [redacted]')
+      expect(message).toContain('api_key=[redacted]')
+      expect(message.length).toBeLessThanOrEqual('URJARVIS ASR failed: HTTP 429: '.length + 200)
+    } finally {
+      await ctx.fiber.dispose()
+      await srv.close()
+    }
+  })
+
+  it('reports a failed readiness state instead of sign-in-required when apiKeyEnv has no endpoint', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SpeechToText, { defaultProvider: 'urjarvis-asr', language: 'zh' })
+    await ctx.plugin(UrjarvisAsrPlugin, { apiKeyEnv: ENV_NAME })
+    try {
+      await expect.poll(() => ctx.speechToText.snapshot().providers[0]!.preparation).toEqual({
+        phase: 'failed',
+        message: 'No URJARVIS ASR endpoint or account service is configured',
+      })
+      const spec = ctx.speechToText.resolve({ audio: makeWavePcm16() })
+      await expect(ctx.speechToText.transcribe(spec, AbortSignal.timeout(5000))).rejects.toMatchObject({
+        code: 'service-unavailable',
+        message: 'No URJARVIS ASR endpoint or account service is configured',
+      })
+    } finally {
+      await ctx.fiber.dispose()
     }
   })
 

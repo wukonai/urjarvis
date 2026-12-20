@@ -76,6 +76,10 @@ function mapTurnOutcome(outcome: TurnOutcome, answer: string, nativeSessionId: s
 
 /**
  * Execute one turn against an OAR-managed external agent, opening or resuming its native session.
+ * @param descriptor - discovered agent descriptor including spawn command.
+ * @param request - prompt, working directory, and cancellation signal.
+ * @param options - optional driver tuning such as timeouts and MCP servers.
+ * @returns run result with answer text, stop reason, and session id.
  */
 export async function runOarAgent(
   descriptor: ExternalAgentDescriptor,

@@ -8,6 +8,7 @@ import { execFile } from 'node:child_process'
 import { join } from 'node:path'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 
+/** One registered Git worktree with its HEAD, branch, and dirty/main status. */
 export interface WorktreeEntry {
   readonly path: string
   readonly branch?: string
@@ -16,12 +17,14 @@ export interface WorktreeEntry {
   readonly isMain: boolean
 }
 
+/** Outcome of running a post-creation worktree setup command. */
 export interface SetupResult {
   readonly command: string
   readonly stdout: string
   readonly stderr: string
 }
 
+/** Outcome of merging a worker branch into the main checkout's HEAD. */
 export interface MergeWorktreeResult {
   readonly merged: boolean
   readonly branch: string
@@ -30,6 +33,7 @@ export interface MergeWorktreeResult {
   readonly message: string
 }
 
+/** Outcome of removing a worker worktree and optionally deleting its branch. */
 export interface CleanupWorktreeResult {
   readonly removed: boolean
   readonly path: string
@@ -86,6 +90,10 @@ function runGit(cwd: string, args: readonly string[], signal?: AbortSignal): Pro
 
 /**
  * Resolve the top-level Git repository root for `cwd`.
+ *
+ * @param cwd - directory inside the Git repository.
+ * @param signal - optional abort signal cancels the Git invocation.
+ * @returns absolute path of the repository root.
  */
 export async function resolveGitRoot(cwd: string, signal?: AbortSignal): Promise<string> {
   const res = await runGit(cwd, ['rev-parse', '--show-toplevel'], signal)
@@ -97,6 +105,12 @@ export async function resolveGitRoot(cwd: string, signal?: AbortSignal): Promise
 
 /**
  * Run a post-creation setup command inside a newly created worktree.
+ *
+ * @param worktreePath - directory where the setup command runs.
+ * @param command - shell command line to execute.
+ * @param timeoutMs - maximum runtime in milliseconds before aborting.
+ * @param signal - optional abort signal cancels the command.
+ * @returns captured command text and trimmed stdout/stderr.
  */
 export async function runWorktreeSetup(
   worktreePath: string,
@@ -119,6 +133,10 @@ export async function runWorktreeSetup(
 
 /**
  * List registered worktrees of the repository, marking dirty state and whether each is the main checkout.
+ *
+ * @param cwd - directory inside the Git repository.
+ * @param signal - optional abort signal cancels the Git invocations.
+ * @returns one entry per registered worktree in `git worktree list` order.
  */
 export async function listWorktrees(cwd: string, signal?: AbortSignal): Promise<readonly WorktreeEntry[]> {
   const repoRoot = await resolveGitRoot(cwd, signal)
@@ -155,6 +173,12 @@ export async function listWorktrees(cwd: string, signal?: AbortSignal): Promise<
 /**
  * Merge a worker's branch into the current HEAD of `cwd`.
  * If merge conflicts occur, automatically aborts the merge so the main checkout stays clean.
+ *
+ * @param cwd - directory inside the Git repository.
+ * @param branch - branch name to merge.
+ * @param options - optional squash and merge-message controls.
+ * @param signal - optional abort signal cancels the Git invocations.
+ * @returns merge outcome with conflicts or the resulting HEAD commit.
  */
 export async function mergeWorktreeBranch(
   cwd: string,
@@ -215,6 +239,12 @@ export async function mergeWorktreeBranch(
 
 /**
  * Remove a worker worktree checkout and optionally delete its branch, then prune stale metadata.
+ *
+ * @param cwd - directory inside the Git repository.
+ * @param target - worktree branch name, path, or pool name to remove.
+ * @param options - optional branch-deletion and force controls.
+ * @param signal - optional abort signal cancels the Git invocations.
+ * @returns cleanup outcome with removed path and branch-deletion status.
  */
 export async function cleanupWorktree(
   cwd: string,

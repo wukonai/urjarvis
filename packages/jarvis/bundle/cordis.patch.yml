@@ -90,10 +90,12 @@
     - id: ui-brand-jarvis
       name: '@urjarvis/dsh-client-ui-brand-jarvis'
     # Edition-locked Cloud account (`global` OAuth on wukonai.com, `cn` phone/SMS on wukonai.cn).
+    # Only an explicit `cn`/`global` URJARVIS_EDITION overrides the sealed edition; unset leaves the
+    # compiled edition and resolveEdition default in charge, and any other value fails loud.
     - id: urjarvis-account
       name: '@urjarvis/dsh-account'
       config:
-        region: !!js "process.env.URJARVIS_EDITION === 'cn' ? 'cn' : 'global'"
+        region: !!js '(() => { const value = (process.env.URJARVIS_EDITION ?? "").trim(); if (value === "cn" || value === "global") return value; if (value === "") return undefined; throw new Error(`URJARVIS_EDITION must be "cn" or "global", not "${value}"`) })()'
     # URJARVIS Cloud model route (/api/urjarvis/model-catalog + /v1/messages), coexisting with BYOK routes.
     - id: llm-urjarvis
       name: '@urjarvis/dsh-llm-urjarvis'
@@ -151,8 +153,15 @@
     # Speech-to-text registry and URJARVIS Cloud/gateway ASR provider (qwen3-asr-1.7b).
     - id: speech-to-text
       name: '@deepseek-ai/dsh-experimental-speech-to-text'
+      config:
+        defaultProvider: urjarvis-asr
+        autoOrder:
+          - urjarvis-asr
+        language: auto
     - id: speech-to-text-urjarvis
       name: '@urjarvis/dsh-speech-to-text-urjarvis'
+      config:
+        prompt: '星期五, Friday, 贾维斯, Jarvis, 最小化, 最大化, 往下滚动, 往上滚动, 下一屏, 上一屏, 停下'
     # Friday (packages/jarvis/friday): Skydive desktop companion & embedded Freefall WebSocket engine
     # (zero MCP), three-tier voice router, SafetyGate confirmations, and native friday_* Jarvis tools.
     - id: friday

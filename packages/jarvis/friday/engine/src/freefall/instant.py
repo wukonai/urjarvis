@@ -173,12 +173,23 @@ _ZH_PAGE_SCROLL = re.compile(
 )
 _ZH_NUM = {"一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
 _ZH_TAB = re.compile(r"^(?:切(?:换)?到)?(下|上)一个标签页?$")
+_SPACE_EN = re.compile(r"^(next|prev(?:ious)?)\s+space$", re.I)
+_ZH_SPACE = re.compile(
+    r"^(?:(?:往|向)(左|右)(?:滑(?:动)?[,，\s]*(?:一下)?(?:副屏|桌面|屏幕)|切(?:换)?(?:屏|桌面|副屏))|"
+    r"切(?:换)?到(左|右)(?:边|侧)?的?(?:屏幕|桌面|副屏))$",
+)
 _ZH_ZOOM = re.compile(r"^(放大|缩小)$")
 _ZH_CLICK = re.compile(r"^(双击|右键(?:点击)?|点(?:击|一下))$")
 _ZH_REPEAT = re.compile(
     r"^(?:(再来一次|再滚一次|继续滚|再滚一下|再滑一下)|(再滚一点(?:儿)?|再多滚一点(?:儿)?|再(?:往|向)(?:下|上)一点(?:儿)?))$"
 )
 _ZH_OPEN = re.compile(r"^打开\s*(.+)$")
+# Possessive, location, and web-UI terms inside "打开..." name screen targets
+# (e.g. a browser bookmark) rather than a local macOS app or folder.
+_ZH_OPEN_NON_APP = re.compile(
+    r"(?:我的|你的|他的|她的|它的|这个|那个|当前|里面|里的|上面|上的|下方|下面|左边|右边|左侧|右侧|"
+    r"书签|收藏夹|网页|网站|链接|按钮|菜单|标签|历史记录|下载记录|地址栏|弹窗|对话框|输入框|页面|的)"
+)
 _ZH_TYPE = re.compile(r"^(?:输入|打字)\s*(.+)$")
 _ZH_PRESS = re.compile(r"^按(?:下)?\s*(.+)$")
 _ZH_KEY_ALIASES = {
@@ -434,6 +445,8 @@ def _match_zh(
 
     if m := _ZH_OPEN.fullmatch(s):
         raw_name = m.group(1).strip()
+        if _ZH_OPEN_NON_APP.search(raw_name):
+            return None
         name = re.sub(r"(?:应用|软件|程序|文件夹)$", "", raw_name).strip()
         # Any whitespace inside a name with CJK characters (e.g. "Safari 搜索天气")
         # indicates a multi-part request rather than an app name.
@@ -442,6 +455,7 @@ def _match_zh(
             not name
             or len(name) > MAX_OPEN_CHARS
             or len(name.split()) > (1 if has_cjk else 3)
+            or _ZH_OPEN_NON_APP.search(name)
             or _ZH_TASKY.search(name)
             or _TASKY.search(name)
             or not _OPEN_NAME.match(name)
@@ -488,6 +502,13 @@ def _match_zh(
     if m := _ZH_TAB.fullmatch(s):
         keys = ("control", "tab") if m.group(1) == "下" else ("control", "shift", "tab")
         return Intent("press", keys=keys)
+
+    if resolve_platform(platform) == "macos":
+        if (m := _ZH_SPACE.fullmatch(s)) and "最左" not in s and "主屏" not in s and "恢复" not in s:
+            direction = m.group(1) or m.group(2)
+            return Intent("press", keys=("control", "left" if direction == "左" else "right"))
+        if m := _SPACE_EN.fullmatch(s):
+            return Intent("press", keys=("control", "right" if m.group(1).lower() == "next" else "left"))
 
     if m := _ZH_ZOOM.fullmatch(s):
         shortcut = "cmd" if resolve_platform(platform) == "macos" else "control"

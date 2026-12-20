@@ -12,19 +12,27 @@
 
 .windowRoot {
   width: 100%;
+  min-height: 100%;
   padding: 8px 12px 10px;
   box-sizing: border-box;
   display: flex;
   justify-content: center;
+  align-items: flex-start;
   background: transparent;
 }
 
 .surfaceStack {
+  width: fit-content;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
   max-width: 100%;
+}
+
+.windowRoot .surfaceStack {
+  width: max-content;
+  max-width: none;
 }
 
 .voiceStack {
@@ -309,6 +317,11 @@
   width: min(304px, calc(100vw - 32px));
 }
 
+.windowRoot .commandWrap {
+  width: 304px;
+  max-width: 360px;
+}
+
 .commandPill {
   width: 100%;
   height: 44px;
@@ -423,12 +436,22 @@
   word-break: break-word;
 }
 
+.windowRoot .captionCard {
+  width: 356px;
+  max-width: 360px;
+}
+
 .compactNoticeStack {
   pointer-events: auto;
   width: min(304px, calc(100vw - 24px));
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.windowRoot .compactNoticeStack {
+  width: 304px;
+  max-width: 360px;
 }
 
 .confirmCard {

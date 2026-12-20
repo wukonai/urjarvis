@@ -119,6 +119,11 @@ async function disposeChild(child: SubprocessHandle, eofGraceMs: number): Promis
 
 /**
  * Execute one turn against an ACP-speaking external agent subprocess.
+ * @param subprocess - subprocess runtime used to spawn the ACP agent.
+ * @param descriptor - discovered agent descriptor including spawn command.
+ * @param request - prompt, working directory, and cancellation signal.
+ * @param options - optional driver tuning such as timeouts and MCP servers.
+ * @returns run result with answer text, stop reason, and session id.
  */
 export async function runAcpAgent(
   subprocess: SubprocessRuntime,
@@ -294,8 +299,9 @@ export async function runAcpAgent(
                   mcpServers: acpMcpServers,
                 })
                 return request.resumeSessionId
-              } catch {
+              } catch (error) {
                 // Fall back to opening a fresh ACP session when the runtime does not support resume/load.
+                void error
               }
             }
           }

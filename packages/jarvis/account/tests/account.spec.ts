@@ -357,21 +357,37 @@ describe('URJARVIS account', () => {
     })
   })
 
-  it('rejects an OAuth callback with a mismatched state parameter and cancels pending listeners', async () => {
-    const { service } = await bench({ region: 'global' })
+  it('rejects a mismatched OAuth state callback without ending the pending sign-in', async () => {
+    const { events, service } = await bench({ region: 'global' })
     const started = await service.startOAuth('microsoft')
     expect(started.ok).toBe(true)
     if (!started.ok) return
     const authUrl = new URL(started.authorizeUrl)
     const redirectUri = authUrl.searchParams.get('redirect_uri') ?? ''
+    const state = authUrl.searchParams.get('state') ?? ''
     const badCallback = new URL(redirectUri)
     badCallback.searchParams.set('code', 'oauth-valid-code')
     badCallback.searchParams.set('state', 'tampered-state')
     const res = await fetch(badCallback)
     expect(res.status).toBe(400)
-    expect(await service.getState()).toMatchObject({
+    const afterBad = await service.getState()
+    expect(afterBad).toMatchObject({
       status: 'signed-out',
-      oauthError: { code: 'rejected', message: 'oauth_state_mismatch' },
+      oauthPending: { provider: 'microsoft' },
+    })
+    expect(afterBad.oauthError).toBeUndefined()
+
+    const validCallback = new URL(redirectUri)
+    validCallback.searchParams.set('code', 'oauth-valid-code')
+    validCallback.searchParams.set('state', state)
+    const accepted = await fetch(validCallback)
+    expect(accepted.status).toBe(200)
+    expect(await accepted.text()).toContain('Signed in to URJARVIS')
+    expect(events).toContain('signed-in')
+    expect(await service.getState()).toMatchObject({
+      status: 'signed-in',
+      region: 'global',
+      authProvider: 'microsoft',
     })
 
     const second = await service.startOAuth('apple')

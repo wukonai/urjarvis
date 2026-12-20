@@ -23,17 +23,20 @@ public struct KeyStroke: Equatable, Sendable {
 /// runs on a background queue (`freefall.exec`). We therefore populate and
 /// refresh the lookup table exclusively on the main thread (on warm-up and
 /// whenever `kTISNotifySelectedKeyboardInputSourceChanged` fires) and read the
-/// cached table lock-safely from any thread.
+/// cached table lock-safely from any thread. Calls from other threads never
+/// wait on the main thread without a bound (see `ensureWarm`).
 public final class KeyboardLayout {
     public static let shared = KeyboardLayout()
 
+    private let condition = NSCondition()
     private var cache: [String: KeyStroke] = [:]
     private var layoutID = ""
     private var warmed = false
-    private let lock = NSLock()
+    private var refreshQueued = false
     private var observer: NSObjectProtocol?
 
-    private init() {
+    /// Internal so tests can build an isolated layout.
+    init() {
         let noteName = Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String)
         observer = DistributedNotificationCenter.default().addObserver(
             forName: noteName,
@@ -45,7 +48,7 @@ public final class KeyboardLayout {
         if Thread.isMainThread {
             refreshOnMain()
         } else {
-            DispatchQueue.main.async { [weak self] in self?.refreshOnMain() }
+            queueRefresh()
         }
     }
 
@@ -53,28 +56,58 @@ public final class KeyboardLayout {
         if let observer { DistributedNotificationCenter.default().removeObserver(observer) }
     }
 
+    /// Schedule a main-thread refresh unless one is already pending. Never
+    /// blocks the caller, so a thread whose work the main thread waits on can
+    /// still make progress.
+    private func queueRefresh() {
+        condition.lock()
+        let queue = !refreshQueued
+        if queue { refreshQueued = true }
+        condition.unlock()
+        if queue {
+            DispatchQueue.main.async { [weak self] in self?.refreshOnMain() }
+        }
+    }
+
+    /// Make sure a layout table is on its way. On the main thread it refreshes
+    /// now. From another thread it queues the main-thread refresh and waits at
+    /// most `timeout` seconds; a busy or blocked main thread can therefore
+    /// never deadlock the caller (character keys resolve to nil until the
+    /// table is ready).
+    private func ensureWarm(timeout: Double = 0.5) {
+        if Thread.isMainThread {
+            refreshOnMain()
+            return
+        }
+        condition.lock()
+        if warmed {
+            condition.unlock()
+            return
+        }
+        condition.unlock()
+        queueRefresh()
+        condition.lock()
+        let deadline = Date().addingTimeInterval(timeout)
+        while !warmed && condition.wait(until: deadline) {}
+        condition.unlock()
+    }
+
     /// Ensure the layout table is populated on the main thread before background execution.
+    /// From another thread this only schedules the main-thread refresh.
     public func warmUp() {
         if Thread.isMainThread {
             refreshOnMain()
         } else {
-            DispatchQueue.main.sync { self.refreshOnMain() }
+            queueRefresh()
         }
     }
 
     /// Key stroke (code + layer modifiers) that types `char` on the current
     /// layout, or nil when no single key does. Safe to call from any thread.
     public func stroke(for char: String) -> KeyStroke? {
-        if Thread.isMainThread {
-            refreshOnMain()
-        } else {
-            lock.lock()
-            let needsWarm = !warmed
-            lock.unlock()
-            if needsWarm { DispatchQueue.main.sync { self.refreshOnMain() } }
-        }
-        lock.lock()
-        defer { lock.unlock() }
+        ensureWarm()
+        condition.lock()
+        defer { condition.unlock() }
         return cache[char.lowercased()]
     }
 
@@ -87,7 +120,12 @@ public final class KeyboardLayout {
     /// single-character keys go through the active layout; named keys keep fixed codes.
     public func resolveStroke(_ key: String) -> KeyStroke? {
         if key.count == 1 { return stroke(for: key) }
-        return Keys.codes[key].map { KeyStroke(code: $0) }
+        guard let code = Keys.codes[key] else { return nil }
+        if key == "left" || key == "right" || key == "up" || key == "down" {
+            // Arrow keys on macOS symbolic hotkeys (e.g. ctrl+left/right Space switch) carry the secondary-fn flag.
+            return KeyStroke(code: code, flags: Keys.modifierFlags["fn"] ?? 0x0080_0000)
+        }
+        return KeyStroke(code: code)
     }
 
     /// Resolve a grammar key name: character keys go through the layout,
@@ -100,21 +138,29 @@ public final class KeyboardLayout {
         dispatchPrecondition(condition: .onQueue(.main))
         let kbdType = UInt32(LMGetKbdType())
         guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue() else {
-            lock.lock()
+            condition.lock()
             cache.removeAll()
             layoutID = ""
             warmed = true
-            lock.unlock()
+            refreshQueued = false
+            condition.broadcast()
+            condition.unlock()
             return
         }
         let id = (TISGetInputSourceProperty(source, kTISPropertyInputSourceID)).map {
             Unmanaged<CFString>.fromOpaque($0).takeUnretainedValue() as String
         } ?? ""
 
-        lock.lock()
+        condition.lock()
         let unchanged = warmed && id == layoutID && !cache.isEmpty
-        lock.unlock()
-        if unchanged { return }
+        condition.unlock()
+        if unchanged {
+            condition.lock()
+            refreshQueued = false
+            condition.broadcast()
+            condition.unlock()
+            return
+        }
 
         var next = Self.table(for: source, kbdType: kbdType)
         // For non-Latin layouts (e.g. Cyrillic/Kazakh), merge ASCII-capable
@@ -125,11 +171,13 @@ public final class KeyboardLayout {
             }
         }
 
-        lock.lock()
+        condition.lock()
         layoutID = id
         cache = next
         warmed = true
-        lock.unlock()
+        refreshQueued = false
+        condition.broadcast()
+        condition.unlock()
     }
 
     static func buildTable(probe: (UInt16, UInt32) -> String?) -> [String: KeyStroke] {
@@ -180,16 +228,9 @@ public final class KeyboardLayout {
     }
 
     public var currentLayoutID: String {
-        if Thread.isMainThread {
-            refreshOnMain()
-        } else {
-            lock.lock()
-            let needsWarm = !warmed
-            lock.unlock()
-            if needsWarm { DispatchQueue.main.sync { self.refreshOnMain() } }
-        }
-        lock.lock()
-        defer { lock.unlock() }
+        ensureWarm()
+        condition.lock()
+        defer { condition.unlock() }
         return layoutID
     }
 }

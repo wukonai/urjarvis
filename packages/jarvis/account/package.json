@@ -46,9 +46,7 @@
   ],
   "dsh": {
     "client": {
-      "external": [
-        "@deepseek-ai/dsh-api-gateway/client"
-      ],
+      "external": [],
       "inject": [
         "@deepseek-ai/dsh-api-gateway",
         "@deepseek-ai/dsh-api-remote-access",

@@ -54,6 +54,9 @@ function extractTextFromMessage(message: RequestMessage): string {
  *   external runtime's own conversation history stays clean.
  * - On the first turn, if prior turns exist in `messages`, include a concise transcript
  *   prefix followed by the latest user prompt.
+ * @param options - generation options carrying the conversation messages.
+ * @param hasNativeResume - whether the external CLI resumes its own stored session.
+ * @returns prompt string to hand to the external agent.
  */
 export function extractPromptForExternalAgent(
   options: GenerateOptions,

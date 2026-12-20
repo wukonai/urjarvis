@@ -708,8 +708,8 @@ def coordinate_space(provider, override: str | None = None) -> str:
 def model_space(model: str) -> str:
     """Convention by model id, for adapters that serve many vendors' models."""
     model = model.lower()
-    # Qwen3-VL uses relative coordinates. Qwen2.5-VL uses pixels.
+    # Qwen3-VL, DeepSeek Flash, and Gemini use 0-1000 relative coordinates. Qwen2.5-VL uses pixels.
     name = model.rsplit("/", 1)[-1]
-    if re.match(r"qwen3-vl(?:$|[:-])", name):
+    if re.match(r"qwen3-vl(?:$|[:-])", name) or "deepseek" in name:
         return NORM1000
     return NORM1000 if "gemini" in model else PIXELS

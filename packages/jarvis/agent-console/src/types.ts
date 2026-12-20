@@ -4,9 +4,12 @@
  */
 
 export type ConsoleAgentCategory = 'coding' | 'office' | 'custom'
+/** Wire protocol used to drive an external agent CLI. */
 export type ConsoleAgentProtocol = 'oar' | 'acp' | 'stream-json' | 'pty'
+/** Local login readiness reported during agent discovery. */
 export type ConsoleAgentAuthState = 'logged_in' | 'logged_out' | 'unknown'
 
+/** Read-only console projection of one discovered or custom external agent. */
 export interface ConsoleAgentView {
   readonly id: string
   readonly name: string
@@ -21,6 +24,7 @@ export interface ConsoleAgentView {
   readonly supportsResume: boolean
 }
 
+/** User-supplied custom CLI agent definition stored by the external-agent registry. */
 export interface ConsoleCustomAgentInput {
   readonly id: string
   readonly name: string
@@ -34,8 +38,10 @@ export interface ConsoleCustomAgentInput {
   readonly mcpConfigFlag?: string
 }
 
+/** Lifecycle status of an orchestrated local worker. */
 export type ConsoleWorkerStatus = 'running' | 'waiting_input' | 'idle' | 'completed' | 'cancelled' | 'error'
 
+/** Read-only console projection of one orchestrated local worker. */
 export interface ConsoleWorkerView {
   readonly id: string
   readonly title: string
@@ -50,6 +56,7 @@ export interface ConsoleWorkerView {
   readonly pendingQuestion?: ConsoleQuestionView
 }
 
+/** Pending worker question or permission escalation shown in the console. */
 export interface ConsoleQuestionView {
   readonly id: string
   readonly workerId: string
@@ -60,8 +67,10 @@ export interface ConsoleQuestionView {
   readonly createdAt: number
 }
 
+/** Lifecycle status of a shared task DAG entry. */
 export type ConsoleTaskStatus = 'pending' | 'in_progress' | 'completed' | 'cancelled'
 
+/** Read-only console projection of one shared task DAG entry. */
 export interface ConsoleTaskView {
   readonly id: string
   readonly title: string
@@ -74,6 +83,7 @@ export interface ConsoleTaskView {
   readonly updatedAt: number
 }
 
+/** Read-only console projection of one paired remote computer. */
 export interface ConsoleRemoteMachineView {
   readonly id: string
   readonly name: string
@@ -81,6 +91,7 @@ export interface ConsoleRemoteMachineView {
   readonly pairedAt: number
 }
 
+/** Complete aggregated Agent Console snapshot served to the browser. */
 export interface AgentConsoleView {
   /** Only locally detected available agents plus user-configured custom CLIs. */
   readonly agents: readonly ConsoleAgentView[]

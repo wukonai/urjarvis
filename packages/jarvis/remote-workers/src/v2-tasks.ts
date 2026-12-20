@@ -98,13 +98,16 @@ async function snapshotFiles(rootDir: string, currentDir = rootDir, out = new Ma
     if (entry.isDirectory()) {
       await snapshotFiles(rootDir, fullPath, out)
     } else if (entry.isFile()) {
+      let info
       try {
-        const info = await stat(fullPath)
-        const rel = relative(rootDir, fullPath).replaceAll('\\', '/')
-        out.set(rel, { size: info.size, mtimeMs: info.mtimeMs })
-      } catch {
-        // Ignore transient files
+        info = await stat(fullPath)
+      } catch (error) {
+        // Ignore transient files that vanish between readdir and stat.
+        void error
+        continue
       }
+      const rel = relative(rootDir, fullPath).replaceAll('\\', '/')
+      out.set(rel, { size: info.size, mtimeMs: info.mtimeMs })
     }
   }
   return out
@@ -112,6 +115,9 @@ async function snapshotFiles(rootDir: string, currentDir = rootDir, out = new Ma
 
 /**
  * Walk `rootDir` and return SHA-256 entries for files created or modified after `baseline`.
+ * @param rootDir - workspace directory to scan.
+ * @param baseline - prior file stamps used to skip unchanged files.
+ * @returns artifact entries with paths, sizes, and SHA-256 digests.
  */
 export async function collectArtifactsManifest(
   rootDir: string,
@@ -124,13 +130,16 @@ export async function collectArtifactsManifest(
     const prev = baseline.get(relPath)
     if (prev !== undefined && prev.size === stamp.size && prev.mtimeMs === stamp.mtimeMs) continue
     if (stamp.size > MAX_ARTIFACT_BYTES) continue
+    let content
     try {
-      const content = await readFile(join(rootDir, relPath))
-      const sha256 = createHash('sha256').update(content).digest('hex')
-      artifacts.push({ path: relPath, size: content.byteLength, sha256 })
-    } catch {
-      // Ignore unreadable transient files
+      content = await readFile(join(rootDir, relPath))
+    } catch (error) {
+      // Ignore unreadable transient files.
+      void error
+      continue
     }
+    const sha256 = createHash('sha256').update(content).digest('hex')
+    artifacts.push({ path: relPath, size: content.byteLength, sha256 })
   }
   return artifacts.sort((a, b) => a.path.localeCompare(b.path))
 }
@@ -203,7 +212,14 @@ export class WorkerTasksV2 {
     this.controllers.clear()
   }
 
-  /** Route one Protocol v2 HTTP request; returns undefined when path is not a v2 route. */
+  /**
+   * Route one Protocol v2 HTTP request; returns undefined when path is not a v2 route.
+   * @param path - request path such as `/v2/tasks/start`.
+   * @param requester - authenticated coordinator requester.
+   * @param body - JSON request body already parsed by the server.
+   * @param signal - request cancellation signal.
+   * @returns handler promise, or `undefined` for unknown paths.
+   */
   handle(path: string, requester: Requester, body: unknown, signal: AbortSignal): Promise<unknown> | undefined {
     switch (path) {
       case '/v2/agents': return this.listAgents()
@@ -414,7 +430,6 @@ export class WorkerTasksV2 {
           signal: controller.signal,
         })
         if (this.controllers.get(task.taskId) !== controller) return
-        this.controllers.delete(task.taskId)
         if (result.nativeSessionId !== undefined) task.nativeSessionId = result.nativeSessionId
         task.answer = result.answer
         if (result.diagnostic === undefined) delete task.diagnostic
@@ -422,6 +437,9 @@ export class WorkerTasksV2 {
         if (collectArtifacts) {
           task.artifacts = await collectArtifactsManifest(task.cwd, baseline)
         }
+        // The task may have been cancelled (or a new turn started) while artifacts were collected.
+        if (this.controllers.get(task.taskId) !== controller) return
+        this.controllers.delete(task.taskId)
         task.status = result.stopReason === 'completed'
           ? 'completed'
           : result.stopReason === 'aborted'
@@ -447,7 +465,7 @@ export class WorkerTasksV2 {
     signal: AbortSignal,
   ): Promise<{ readonly cwd: string; readonly branch?: string }> {
     if (request.workspace.kind === 'git') {
-      const wanted = new Set(request.workspace.remotes)
+      const wanted = new Set(request.workspace.remotes.map(normalizeRemote))
       let matchedProjectPath: string | undefined
       let matchedRemote: string | undefined
       for (const project of this.host.projects()) {
@@ -468,10 +486,13 @@ export class WorkerTasksV2 {
         ? 'HEAD'
         : `refs/remotes/${matchedRemote}/${request.workspace.base}`
       const added = await execGit(matchedProjectPath, ['worktree', 'add', '-b', branch, worktreePath, baseRef])
-      if (added.ok) {
-        return { cwd: worktreePath, branch }
+      if (!added.ok) {
+        throw new WireError(
+          'task-refused',
+          `This computer could not create an isolated worktree for branch "${branch}" in ${matchedProjectPath}`,
+        )
       }
-      return { cwd: matchedProjectPath, branch }
+      return { cwd: worktreePath, branch }
     }
 
     // Non-Git plain directory workspace
@@ -520,7 +541,7 @@ export class WorkerTasksV2 {
 
   private notifyWake(taskId: string): void {
     for (const listener of this.wakeListeners) {
-      try { listener(taskId) } catch { /* isolated */ }
+      try { listener(taskId) } catch (error) { void error /* isolated */ }
     }
   }
 

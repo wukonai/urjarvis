@@ -13,6 +13,10 @@ public enum AXSearch {
         "AXStaticText", "AXCell", "AXRow", "AXImage", "AXLink", "AXDisclosureTriangle",
     ])
 
+    /// Upper bound (seconds) for each Accessibility call while walking the
+    /// tree: a hung app answers late and must not stall the walk.
+    static let messagingTimeout: Float = 0.1
+
     /// The app AX may read. With a target set, only that target: the process
     /// instance the capture is bound to (pid plus start time) when there is
     /// one, else the target by name, bundle id or pid; nil when it is not
@@ -55,6 +59,7 @@ public enum AXSearch {
     static func collect(of a: NSRunningApplication?, mapping: Mapping?, limit: Int, maxNodes: Int) -> (String?, [(AXNode, AXElementInfo)]) {
         guard let a, let m = mapping else { return (nil, []) }
         let root = AXNode.application(pid: a.processIdentifier)
+        AXUIElementSetMessagingTimeout(root.element, messagingTimeout)
         var out: [(AXNode, AXElementInfo)] = []
         let windows = root.allWindows
         // Open menus, popovers, sheets and dialogs are walked first, so the
@@ -80,7 +85,7 @@ public enum AXSearch {
             let role = n.role, subrole = n.subrole
             if isSecure(role: role, subrole: subrole) { continue }  // and nothing under it
             let layer = ElementContext.layer(role: role, subrole: subrole) ?? inherited
-            let title = n.title, label = n.label
+            let title = n.title, label = ElementContext.label(title: title, label: n.label, subrole: subrole)
             if roles.contains(role), let f = n.frame, f.width > 1, f.height > 1,
                let p0 = m.toShot(f.minX, f.minY), let p1 = m.toShot(min(f.maxX, m.display.x + m.display.widthPt - 0.5),
                                                                      min(f.maxY, m.display.y + m.display.heightPt - 0.5))
@@ -162,7 +167,7 @@ public enum AXSearch {
     public static func focus(of a: NSRunningApplication?) -> (role: String, title: String, context: String)? {
         guard let a else { return nil }
         let root = AXNode.application(pid: a.processIdentifier)
-        AXUIElementSetMessagingTimeout(root.element, 0.1)
+        AXUIElementSetMessagingTimeout(root.element, messagingTimeout)
         guard let f = root.focused else { return nil }
         let role = isSecure(role: f.role, subrole: f.subrole) ? "AXSecureTextField" : reportedRole(role: f.role, subrole: f.subrole)
         var title = ElementContext.name(title: f.title, label: f.label, placeholder: f.string("AXPlaceholderValue") ?? "",
@@ -197,45 +202,71 @@ extension String {
 }
 
 /// Plays the live agent's voice (PCM16 24 kHz mono chunks) as it streams in.
+/// All AVAudioEngine calls are serialized on `queue`; `onLevel` fires there
+/// (callers hop to the main queue if they update UI).
 public final class VoicePlayer {
     let engine = AVAudioEngine()
     let node = AVAudioPlayerNode()
-    let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 24_000, channels: 1, interleaved: false)!
+    let format: AVAudioFormat
+    let queue = DispatchQueue(label: "freefall.voice")
     var started = false
     public var onLevel: ((Double) -> Void)?
 
-    public init() {}
+    public init() {
+        format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 24_000, channels: 1, interleaved: false)
+            ?? AVAudioFormat(standardFormatWithSampleRate: 24_000, channels: 1)
+            ?? AVAudioFormat()
+    }
 
-    public func play(_ pcm: Data) {
+    /// Decode PCM16 little-endian mono into floats. nil when the format
+    /// cannot hold the samples (nothing is played).
+    static func pcmBuffer(_ pcm: Data, format: AVAudioFormat) -> (AVAudioPCMBuffer, [Int16])? {
         let n = pcm.count / 2
-        guard n > 0, let buf = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(n)) else { return }
+        guard n > 0, let buf = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(n)),
+              let channels = buf.floatChannelData, format.channelCount >= 1 else { return nil }
         buf.frameLength = AVAudioFrameCount(n)
         var samples = [Int16](repeating: 0, count: n)
-        _ = samples.withUnsafeMutableBytes { pcm.copyBytes(to: $0) }
-        let dst = buf.floatChannelData![0]
-        for i in 0..<n { dst[i] = Float(Int16(littleEndian: samples[i])) / 32768 }
-        onLevel?(AudioLevel.level(samples))
-        if !started {
-            engine.attach(node)
-            engine.connect(node, to: engine.mainMixerNode, format: format)
-            do { try engine.start() } catch { return }
-            node.play()
-            started = true
+        pcm.withUnsafeBytes { raw in
+            for i in 0..<n {
+                let lo = UInt16(raw[2 * i]), hi = UInt16(raw[2 * i + 1])
+                samples[i] = Int16(bitPattern: lo | (hi << 8))
+            }
         }
-        node.scheduleBuffer(buf)
+        let dst = channels[0]
+        for i in 0..<n { dst[i] = Float(samples[i]) / 32768 }
+        return (buf, samples)
+    }
+
+    public func play(_ pcm: Data) {
+        queue.async { [self] in
+            guard let (buf, samples) = Self.pcmBuffer(pcm, format: format) else { return }
+            onLevel?(AudioLevel.level(samples))
+            if !started {
+                engine.attach(node)
+                engine.connect(node, to: engine.mainMixerNode, format: format)
+                do { try engine.start() } catch { return }
+                node.play()
+                started = true
+            }
+            node.scheduleBuffer(buf)
+        }
     }
 
     /// Barge-in: drop whatever is still queued.
     public func flush() {
-        guard started else { return }
-        node.stop()
-        node.play()
+        queue.async { [self] in
+            guard started else { return }
+            node.stop()
+            node.play()
+        }
     }
 
     public func stop() {
-        guard started else { return }
-        node.stop()
-        engine.stop()
-        started = false
+        queue.async { [self] in
+            guard started else { return }
+            node.stop()
+            engine.stop()
+            started = false
+        }
     }
 }

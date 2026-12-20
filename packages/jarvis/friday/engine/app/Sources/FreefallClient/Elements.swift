@@ -14,7 +14,8 @@ public enum ElementReader {
     public static func snapshot(_ n: AXNode) -> ElementSnapshot? {
         let role = n.role
         guard !role.isEmpty, let f = n.frame else { return nil }  // gone, or not on screen
-        let name = [n.title, n.label, n.string("AXPlaceholderValue") ?? "", n.identifier].joined(separator: "\u{1F}")
+        let name = ElementContext.elementName(title: n.title, label: n.label, placeholder: n.string("AXPlaceholderValue") ?? "",
+                                              identifier: n.identifier, subrole: n.subrole)
         return ElementSnapshot(role: role, name: name, frame: [Double(f.minX), Double(f.minY), Double(f.width), Double(f.height)],
                                enabled: n.enabled, pid: n.pid)
     }

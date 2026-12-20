@@ -12,35 +12,50 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { Service, type Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-credentials'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-experimental-speech-to-text'
 import { registerJarvisFridayTools, type FridayToolBackend } from './jarvis-tools.ts'
-import { FridayModelProxy, type FridayProxyAddress, type FridayReasoningEffort } from './model-proxy.ts'
+import { FridayModelProxy, readBoundedResponseText, redactSensitive, type FridayProxyAddress, type FridayReasoningEffort, type FridayResolvedRoute } from './model-proxy.ts'
 import { resolveEngineSrcDir, resolveNativeClientBinary, resolvePythonExecutable } from './python-runtime.ts'
+import { FridaySettingsStore, normalizeCustomBaseUrl, normalizeCustomInstructions, type FridayPersistedSettings } from './settings-store.ts'
 import type {
   FridayActResult,
   FridayAudioInput,
   FridayEntry,
   FridayExecutionMode,
   FridayListeningMode,
+  FridayModelChoice,
+  FridayModelTestResult,
   FridayObserveResult,
   FridayPendingConfirm,
   FridayRoute,
+  FridaySettingsSnapshot,
+  FridaySettingsUpdate,
+  FridaySpeedPreset,
   FridayView,
 } from './types.ts'
 import {
+  buildBystanderFilterMessages,
   buildRouterMessages,
   cleanTranscript,
+  FRIDAY_IDENTITY_REPLY,
   fallbackRouteDecision,
   formatFridayReply,
+  hasDesktopCommandIntent,
+  isIncompleteFragment,
+  isSamePendingCommand,
+  parseBystanderFilterDecision,
   parseRouterDecision,
   precheckUtterance,
   type Tier2RouteDecision,
 } from './utterance-router.ts'
 import {
   EmbeddedFreefallWsClient,
+  resolveCoordinateSpaceForModel,
   type FridayConfirmRequest,
+  type FridayCoordinateSpace,
   type FridayEngineClient,
   type FridayEngineLaunchConfig,
   type FridayEnginePlatform,
@@ -51,6 +66,7 @@ export type * from './types.ts'
 export type { FridayProxyAddress, FridayReasoningEffort } from './model-proxy.ts'
 export type {
   FridayConfirmRequest,
+  FridayCoordinateSpace,
   FridayEngineCallbacks,
   FridayEngineClient,
   FridayEngineLaunchConfig,
@@ -92,6 +108,20 @@ export interface Config {
   readonly proxyPort: number
   /** Max HTTP body size accepted by {@link FridayModelProxy} in bytes. */
   readonly maxProxyBodyBytes: number
+  /** Max upstream response body bytes admitted by {@link FridayModelProxy}. */
+  readonly maxProxyResponseBytes: number
+  /** Per-request timeout in milliseconds for the embedded Freefall engine client. */
+  readonly engineRequestTimeoutMs: number
+  /** Mode/session start timeout in milliseconds for the embedded Freefall engine client. */
+  readonly engineStartTimeoutMs: number
+  /** Native overlay attach timeout in milliseconds for the embedded Freefall engine client. */
+  readonly engineNativeStartTimeoutMs: number
+  /** Ready-line startup timeout in milliseconds for the embedded Freefall engine client. */
+  readonly engineReadyTimeoutMs: number
+  /** Task stop acknowledgement timeout in milliseconds for the embedded Freefall engine client. */
+  readonly engineStopTimeoutMs: number
+  /** Action/observation timeout in milliseconds for the embedded Freefall engine client. */
+  readonly engineActTimeoutMs: number
   /** Optional fallback provider when `agentDefaultModel` is unset. */
   readonly fallbackProvider: string
   /** Optional fallback model id when `agentDefaultModel` is unset. */
@@ -118,6 +148,10 @@ export interface Config {
   readonly wakeWindowMs: number
   /** Timeout in milliseconds for the lightweight Tier-2 LLM intent router. */
   readonly routerTimeoutMs: number
+  /** Run an optional blind text-only Tier-2 router before dispatching to Freefall's multimodal brain (`false` by default). */
+  readonly useTextRouter: boolean
+  /** Run a filter-only Tier-2 bystander check on unwoken natural-listening utterances without rewriting wording. */
+  readonly bystanderFilter: boolean
 }
 
 const ConfigSchema: z<Partial<Config>, Config> = z.object({
@@ -140,6 +174,13 @@ const ConfigSchema: z<Partial<Config>, Config> = z.object({
   proxyHost: z.string().default('127.0.0.1'),
   proxyPort: z.number().step(1).min(0).max(65535).default(0),
   maxProxyBodyBytes: z.number().step(1024).min(1024).max(100 * 1024 * 1024).default(20 * 1024 * 1024),
+  maxProxyResponseBytes: z.number().step(1024).min(1024).max(100 * 1024 * 1024).default(16 * 1024 * 1024),
+  engineRequestTimeoutMs: z.number().step(1).min(500).max(300_000).default(20_000),
+  engineStartTimeoutMs: z.number().step(1).min(500).max(300_000).default(20_000),
+  engineNativeStartTimeoutMs: z.number().step(1).min(500).max(300_000).default(25_000),
+  engineReadyTimeoutMs: z.number().step(1).min(500).max(300_000).default(15_000),
+  engineStopTimeoutMs: z.number().step(1).min(500).max(300_000).default(5_000),
+  engineActTimeoutMs: z.number().step(1).min(500).max(300_000).default(90_000),
   fallbackProvider: z.string().default(''),
   fallbackModel: z.string().default(''),
   cleanupTransientImages: z.boolean().default(true),
@@ -152,7 +193,9 @@ const ConfigSchema: z<Partial<Config>, Config> = z.object({
   taskTimeoutMs: z.number().step(1).min(1000).max(300_000).default(90_000),
   fragmentHoldMs: z.number().step(1).min(0).max(10_000).default(2500),
   wakeWindowMs: z.number().step(1).min(0).max(120_000).default(20_000),
-  routerTimeoutMs: z.number().step(1).min(500).max(30_000).default(6000),
+  routerTimeoutMs: z.number().step(1).min(500).max(30_000).default(10_000),
+  useTextRouter: z.boolean().default(false),
+  bystanderFilter: z.boolean().default(true),
 })
 
 const TERMINAL_FAILED_STATES = new Set(['error', 'max_turns', 'timeout', 'stuck'])
@@ -167,10 +210,14 @@ interface PendingFragment {
 
 interface ActiveTaskTracker {
   readonly entryId: string
+  readonly commandText: string
   readonly startedAt: number
+  readonly minTaskId: number
   readonly waiters: Set<() => void>
   readonly timeoutTimer: ReturnType<typeof setTimeout>
   taskId?: number
+  confirmedActions: number
+  notes: string[]
   latestReply?: string
   engineError?: string
 }
@@ -179,6 +226,20 @@ function resolvePlatformToken(): FridayEnginePlatform {
   if (process.platform === 'win32') return 'windows'
   if (process.platform === 'linux') return 'linux'
   return 'macos'
+}
+
+function speedFromReasoningEffort(effort: FridayReasoningEffort): FridaySpeedPreset {
+  if (effort === 'low' || effort === 'medium') return 'balanced'
+  if (effort === 'high') return 'deep'
+  return 'fast'
+}
+
+function speedToReasoningEffort(speed: FridaySpeedPreset): FridayReasoningEffort {
+  switch (speed) {
+    case 'fast': return 'off'
+    case 'balanced': return 'low'
+    case 'deep': return 'high'
+  }
 }
 
 function parseCanonicalWaveDurationSeconds(audio: Uint8Array, maxDurationSeconds: number): number {
@@ -251,10 +312,16 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
   static Config: z<Partial<Config>, Config> = ConfigSchema
 
   private readonly config: Config
+  private readonly settingsStore: FridaySettingsStore
   private readonly watchers = new Set<() => void>()
   private readonly proxy: FridayModelProxy
   private proxyAddress: FridayProxyAddress | undefined
   private proxyStartPromise: Promise<FridayProxyAddress> | undefined
+  private settings: FridayPersistedSettings
+  private customApiKeyConfigured = false
+  private settingsLoaded = false
+  private settingsLoadPromise: Promise<void> | undefined
+  private followModelLabel = ''
   private active = false
   private engine: FridayEngineClient | undefined
   private engineGeneration = 0
@@ -269,27 +336,50 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
   private lastTurnAt: number | undefined
   private wakeActiveUntil: number | undefined
   private pendingFragment: PendingFragment | undefined
+  private maxObservedTaskId = 0
   private lastError: string | undefined
   private entries: FridayEntry[] = []
 
   constructor(ctx: Context, config: Partial<Config> = {}) {
     super(ctx, 'urjarvisFriday')
     this.config = ConfigSchema(config)
+    this.settingsStore = new FridaySettingsStore(ctx)
+    this.settings = {
+      modelSource: 'follow',
+      provider: '',
+      model: '',
+      customBaseUrl: '',
+      customModel: '',
+      speed: speedFromReasoningEffort(this.config.reasoningEffort),
+      customInstructions: '',
+      listeningMode: this.config.defaultListeningMode,
+      confirmations: this.config.confirmations,
+    }
     this.executionMode = this.config.defaultMode
-    this.listeningMode = this.config.defaultListeningMode
+    this.listeningMode = this.settings.listeningMode
     this.proxy = new FridayModelProxy(ctx, {
       host: this.config.proxyHost,
       port: this.config.proxyPort,
       maxBodyBytes: this.config.maxProxyBodyBytes,
+      maxResponseBytes: this.config.maxProxyResponseBytes,
       ...this.config.fallbackProvider ? { fallbackProvider: this.config.fallbackProvider } : {},
       ...this.config.fallbackModel ? { fallbackModel: this.config.fallbackModel } : {},
       cleanupTransientImages: this.config.cleanupTransientImages,
-      resolveReasoningEffort: () => this.config.reasoningEffort,
+      resolveReasoningEffort: () => speedToReasoningEffort(this.settings.speed),
+      resolveRoute: () => this.resolveCurrentModelRoute(),
     })
   }
 
   /** Start the loopback model proxy, register optional Jarvis tools, and manage teardown. */
   protected *[Service.init](): Generator<() => Promise<void>, void, void> {
+    void this.ensureSettingsLoaded()
+      .then(() => this.refreshFollowModelLabel())
+      .catch((error: unknown) => {
+        this.ctx.logger.warn('urjarvis-friday: loading persisted settings failed: %o', error)
+      })
+    const offModelsUpdated = this.ctx.on('llm/models-updated', () => {
+      void this.refreshFollowModelLabel()
+    })
     if (this.ctx.get('llm') !== undefined || this.ctx.get('speechToText') !== undefined) {
       void this.ensureProxyStarted().catch((error: unknown) => {
         this.lastError = error instanceof Error ? error.message : String(error)
@@ -300,6 +390,7 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
       : () => {}
 
     yield async () => {
+      offModelsUpdated()
       disposeTools()
       await this.disposeFriday()
       await this.proxy.stop()
@@ -326,6 +417,18 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
     const nativeClientBin = this.config.useNativeClient
       ? resolveNativeClientBinary(this.config.nativeClientBin)
       : undefined
+    const selection = this.ctx.get('agentDefaultModel')?.currentSelection()
+    const selectionLabel = selection && selection.provider && selection.model
+      ? `${selection.provider}/${selection.model}`
+      : ''
+    const effectiveModelLabel = this.settings.modelSource === 'custom'
+      ? this.settings.customModel
+      : this.settings.modelSource === 'provider' && this.settings.provider && this.settings.model
+        ? `${this.settings.provider}/${this.settings.model}`
+        : (this.followModelLabel || selectionLabel)
+    const coordinateSpace = effectiveModelLabel.trim()
+      ? resolveCoordinateSpaceForModel(effectiveModelLabel)
+      : undefined
     return {
       pythonBin,
       engineSrcDir,
@@ -333,19 +436,23 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
       token: proxy.token,
       maxEdge: this.config.maxEdge,
       jpegQuality: this.config.jpegQuality,
-      reasoningEffort: this.config.reasoningEffort,
-      confirmations: this.config.confirmations,
+      reasoningEffort: speedToReasoningEffort(this.settings.speed),
+      confirmations: this.settings.confirmations,
       dataDir: resolveStateDir(this.config.dataDir, 'data'),
       runsDir: resolveStateDir(this.config.runsDir, 'runs'),
       platform: resolvePlatformToken(),
+      ...coordinateSpace === undefined ? {} : { coordinateSpace },
+      ...this.settings.customInstructions ? { customInstructions: this.settings.customInstructions } : {},
       ...nativeClientBin === undefined ? {} : { nativeClientBin },
     }
   }
 
   /** Create the native WebSocket engine client (overridden in unit tests). */
   protected createEngineClient(launch: FridayEngineLaunchConfig): FridayEngineClient {
-    return new EmbeddedFreefallWsClient(launch, {
+    const clientRef: { current: FridayEngineClient | undefined } = { current: undefined }
+    const client = new EmbeddedFreefallWsClient(launch, {
       onTaskUpdated: (update) => { this.handleEngineTaskUpdated(update) },
+      onActionOk: (taskId, verb) => { this.handleEngineActionOk(taskId, verb) },
       onConfirmRequest: (req) => { this.handleEngineConfirmRequest(req) },
       onSay: (text) => { this.handleEngineText('say', text) },
       onAnswer: (text) => { this.handleEngineText('answer', text) },
@@ -357,8 +464,19 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
         this.notify()
       },
       onError: (code, message) => { this.handleEngineError(code, message) },
-      onClosed: (reason) => { this.handleEngineClosed(reason) },
+      onClosed: (reason) => {
+        if (clientRef.current === undefined || clientRef.current === client) this.handleEngineClosed(reason)
+      },
+    }, {
+      requestTimeoutMs: this.config.engineRequestTimeoutMs,
+      startTimeoutMs: this.config.engineStartTimeoutMs,
+      nativeStartTimeoutMs: this.config.engineNativeStartTimeoutMs,
+      readyTimeoutMs: this.config.engineReadyTimeoutMs,
+      stopTimeoutMs: this.config.engineStopTimeoutMs,
+      actTimeoutMs: this.config.engineActTimeoutMs,
     })
+    clientRef.current = client
+    return client
   }
 
   /** Whether a lightweight Tier-2 LLM router is available (overridden in unit tests). */
@@ -388,9 +506,23 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
       }),
       signal,
     })
-    const payload: unknown = await response.json()
     if (!response.ok) {
-      throw new Error(`Friday router HTTP ${response.status}`)
+      let detail = ''
+      try {
+        const text = await readBoundedResponseText(response, 16 * 1024, 'Friday router error body exceeds size limit')
+        detail = text.trim().slice(0, 200)
+      } catch (error) {
+        // Error response body may be unreadable or aborted; fall back to status-only error.
+        void error
+      }
+      throw new Error(`Friday router HTTP ${response.status}${detail ? `: ${redactSensitive(detail)}` : ''}`)
+    }
+    const raw = await readBoundedResponseText(response, 64 * 1024, 'Friday router response exceeds size limit')
+    let payload: unknown
+    try {
+      payload = JSON.parse(raw)
+    } catch {
+      throw new Error('Friday router returned invalid JSON')
     }
     return extractCompletionContent(payload)
   }
@@ -455,8 +587,92 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
       ...wakeUntil === undefined ? {} : { wakeActiveUntil: wakeUntil },
       ...pendingText === undefined ? {} : { pendingFragment: pendingText },
       ...this.lastError === undefined ? {} : { lastError: this.lastError },
+      settings: this.buildSettingsSnapshot(),
       entries: [...this.entries],
     }
+  }
+
+  private buildSettingsSnapshot(): FridaySettingsSnapshot {
+    const selection = this.ctx.get('agentDefaultModel')?.currentSelection()
+    const selectionLabel = selection && selection.provider && selection.model
+      ? `${selection.provider}/${selection.model}`
+      : ''
+    const followLabel = this.followModelLabel || selectionLabel
+    let effectiveModelLabel = followLabel
+    if (this.settings.modelSource === 'custom') {
+      effectiveModelLabel = this.settings.customModel || this.settings.customBaseUrl
+    } else if (this.settings.modelSource === 'provider' && this.settings.provider && this.settings.model) {
+      effectiveModelLabel = `${this.settings.provider}/${this.settings.model}`
+    }
+    return {
+      modelSource: this.settings.modelSource,
+      provider: this.settings.provider,
+      model: this.settings.model,
+      customBaseUrl: this.settings.customBaseUrl,
+      customModel: this.settings.customModel,
+      customApiKeyConfigured: this.customApiKeyConfigured,
+      effectiveModelLabel,
+      speed: this.settings.speed,
+      customInstructions: this.settings.customInstructions,
+      listeningMode: this.listeningMode,
+      confirmations: this.settings.confirmations,
+    }
+  }
+
+  private ensureSettingsLoaded(): Promise<void> {
+    if (this.settingsLoaded) return Promise.resolve()
+    this.settingsLoadPromise ??= this.settingsStore.load(this.settings)
+      .then((loaded) => {
+        if (!this.settingsLoaded) {
+          this.settings = loaded.settings
+          this.listeningMode = loaded.settings.listeningMode
+          this.customApiKeyConfigured = loaded.customApiKeyConfigured
+          this.settingsLoaded = true
+          this.notify()
+        }
+      })
+      .finally(() => {
+        this.settingsLoadPromise = undefined
+      })
+    return this.settingsLoadPromise
+  }
+
+  private async refreshFollowModelLabel(): Promise<void> {
+    const label = await this.proxy.peekFollowModelLabel()
+    if (label !== this.followModelLabel) {
+      this.followModelLabel = label
+      this.notify()
+    }
+  }
+
+  private async resolveRouteFromPersisted(
+    candidate: FridayPersistedSettings,
+    overrideApiKey?: string,
+  ): Promise<FridayResolvedRoute> {
+    if (candidate.modelSource === 'custom') {
+      const apiKey = overrideApiKey !== undefined
+        ? overrideApiKey.trim()
+        : await this.settingsStore.readCustomApiKey()
+      return {
+        kind: 'custom',
+        baseUrl: candidate.customBaseUrl,
+        apiKey,
+        model: candidate.customModel,
+      }
+    }
+    if (candidate.modelSource === 'provider' && candidate.provider && candidate.model) {
+      return {
+        kind: 'provider',
+        provider: candidate.provider,
+        model: candidate.model,
+      }
+    }
+    return { kind: 'follow' }
+  }
+
+  private async resolveCurrentModelRoute(): Promise<FridayResolvedRoute> {
+    await this.ensureSettingsLoaded()
+    return await this.resolveRouteFromPersisted(this.settings)
   }
 
   private pushEntry(entry: FridayEntry): void {
@@ -603,9 +819,154 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
    * @returns updated Friday snapshot.
    */
   @Remote
-  setListeningMode(mode: FridayListeningMode): FridayView {
+  async setListeningMode(mode: FridayListeningMode): Promise<FridayView> {
+    await this.ensureSettingsLoaded()
     this.listeningMode = mode
     if (mode === 'natural') this.wakeActiveUntil = undefined
+    const nextSettings = { ...this.settings, listeningMode: mode }
+    // Persist before claiming the in-memory snapshot is saved.
+    await this.settingsStore.save({ listeningMode: mode }, nextSettings)
+    this.settings = nextSettings
+    this.notify()
+    return this.buildSnapshot()
+  }
+
+  /**
+   * Return the current persisted Friday settings snapshot (with secrets redacted to boolean presence).
+   * @returns current Friday settings snapshot.
+   */
+  @Remote
+  async getSettings(): Promise<FridaySettingsSnapshot> {
+    await this.ensureSettingsLoaded()
+    await this.refreshFollowModelLabel()
+    return this.buildSettingsSnapshot()
+  }
+
+  /**
+   * Validate, persist, and immediately apply updated independent Friday model and behavior settings.
+   * @param patch - partial settings update to persist and apply live.
+   * @returns updated Friday settings snapshot.
+   */
+  @Remote
+  async updateSettings(patch: FridaySettingsUpdate): Promise<FridaySettingsSnapshot> {
+    await this.ensureSettingsLoaded()
+    const saved = await this.settingsStore.save(patch, this.settings)
+    this.settings = saved.settings
+    this.customApiKeyConfigured = saved.customApiKeyConfigured
+    this.settingsLoaded = true
+    this.listeningMode = saved.settings.listeningMode
+    if (saved.settings.listeningMode === 'natural') {
+      this.wakeActiveUntil = undefined
+    }
+    if (this.engine !== undefined) {
+      if (patch.customInstructions !== undefined) {
+        await this.engine.setCustomInstructions?.(saved.settings.customInstructions)
+      }
+      if (patch.confirmations !== undefined) {
+        await this.engine.setConfirmations?.(saved.settings.confirmations)
+      }
+      if (
+        patch.modelSource !== undefined
+        || patch.provider !== undefined
+        || patch.model !== undefined
+        || patch.customModel !== undefined
+      ) {
+        await this.syncEngineCoordinateSpace()
+      }
+    }
+    await this.refreshFollowModelLabel()
+    this.notify()
+    return this.buildSettingsSnapshot()
+  }
+
+  /**
+   * List all eligible URJARVIS Cloud and BYOK models that Friday can independently target.
+   * @returns available model choices sorted with `urjarvis` cloud models first.
+   */
+  @Remote
+  async listAvailableModels(): Promise<readonly FridayModelChoice[]> {
+    const llm = this.ctx.get('llm')
+    if (llm === undefined) return []
+    const providers = llm.listProviders()
+      .filter(p => p.id !== 'external-agent')
+      .sort((a, b) => (a.id === 'urjarvis' ? -1 : b.id === 'urjarvis' ? 1 : a.id.localeCompare(b.id)))
+    const out: FridayModelChoice[] = []
+    for (const provider of providers) {
+      let models: readonly { id: string; name?: string; inputModalities?: readonly string[] }[] = []
+      try {
+        models = await llm.listModels(provider.id)
+      } catch (error) {
+        this.ctx.logger.warn('urjarvis-friday: listing models for %s failed: %o', provider.id, error)
+        continue
+      }
+      for (const m of models) {
+        out.push({
+          provider: provider.id,
+          providerName: provider.name || provider.id,
+          model: m.id,
+          label: m.name || m.id,
+          supportsVision: m.inputModalities === undefined ? true : m.inputModalities.includes('image'),
+        })
+      }
+    }
+    return out
+  }
+
+  /**
+   * Run a live single-turn vision probe against either an unsaved draft or persisted Friday route.
+   * @param draft - optional unsaved settings overrides from the settings editor.
+   * @returns probe status, latency in milliseconds, resolved model, and vision reply or error.
+   */
+  @Remote
+  async testModelConnection(draft?: FridaySettingsUpdate): Promise<FridayModelTestResult> {
+    await this.ensureSettingsLoaded()
+    let customBaseUrl = this.settings.customBaseUrl
+    try {
+      if (draft?.customBaseUrl !== undefined) {
+        customBaseUrl = normalizeCustomBaseUrl(draft.customBaseUrl)
+      }
+    } catch (error) {
+      return {
+        ok: false,
+        latencyMs: 0,
+        resolvedModel: draft?.customModel?.trim() || '',
+        visionSupported: false,
+        error: error instanceof Error ? error.message : String(error),
+      }
+    }
+    const merged: FridayPersistedSettings = {
+      ...this.settings,
+      ...draft?.modelSource === undefined ? {} : { modelSource: draft.modelSource },
+      ...draft?.provider === undefined ? {} : { provider: draft.provider.trim() },
+      ...draft?.model === undefined ? {} : { model: draft.model.trim() },
+      customBaseUrl,
+      ...draft?.customModel === undefined ? {} : { customModel: draft.customModel.trim() },
+      ...draft?.speed === undefined ? {} : { speed: draft.speed },
+      ...draft?.customInstructions === undefined ? {} : { customInstructions: normalizeCustomInstructions(draft.customInstructions) },
+    }
+    const route = await this.resolveRouteFromPersisted(merged, draft?.customApiKey)
+    const effort = speedToReasoningEffort(merged.speed)
+    const concreteEffort = effort === 'inherit' ? undefined : effort
+    const controller = new AbortController()
+    const timer = setTimeout(() => { controller.abort(new Error('Vision connection test timed out')) }, 25_000)
+    try {
+      return await this.proxy.testRoute(route, concreteEffort, controller.signal)
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  /**
+   * Clear Friday's in-session follow-up memory, screen overlay cards, and recent feed entries.
+   * @returns updated Friday snapshot.
+   */
+  @Remote
+  async resetMemory(): Promise<FridayView> {
+    this.clearPendingFragment()
+    this.wakeActiveUntil = undefined
+    this.entries = this.entries.filter(item => item.id === this.activeTask?.entryId)
+    await this.engine?.clearMemory?.()
+    await this.engine?.clearOverlay?.()
     this.notify()
     return this.buildSnapshot()
   }
@@ -650,7 +1011,10 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
     signal.throwIfAborted()
     const speech = this.ctx.get('speechToText')
     if (speech === undefined) {
-      throw new RemoteError('friday/speech-unavailable', 'Speech-to-text service is unavailable', {})
+      const reason = 'Speech-to-text service is unavailable'
+      this.lastError = reason
+      this.notify()
+      throw new RemoteError('friday/speech-unavailable', reason, {})
     }
     const encoded = input.audioBase64
     if (encoded.length > Math.ceil(this.config.maxAudioBytes / 3) * 4) {
@@ -676,6 +1040,10 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
       })
       const transcript = await speech.transcribe(spec, signal)
       transcriptText = transcript.text
+      if (this.lastError !== undefined) {
+        this.lastError = undefined
+        this.notify()
+      }
     } catch (error) {
       signal.throwIfAborted()
       const reason = error instanceof Error ? error.message : String(error)
@@ -700,6 +1068,7 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
   async submitText(text: string): Promise<FridayView> {
     const cleaned = cleanTranscript(text)
     if (!cleaned) return this.buildSnapshot()
+    this.lastError = undefined
     return await this.processUtterance(cleaned, 'text', undefined, true)
   }
 
@@ -797,9 +1166,38 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
     return { stopped: true }
   }
 
+  private async resolveEffectiveCoordinateSpace(): Promise<FridayCoordinateSpace> {
+    await this.ensureSettingsLoaded()
+    let modelId = ''
+    if (this.settings.modelSource === 'custom') {
+      modelId = this.settings.customModel
+    } else if (this.settings.modelSource === 'provider' && this.settings.provider && this.settings.model) {
+      modelId = `${this.settings.provider}/${this.settings.model}`
+    } else {
+      const followLabel = await this.proxy.peekFollowModelLabel()
+      if (followLabel) {
+        this.followModelLabel = followLabel
+      }
+      const selection = this.ctx.get('agentDefaultModel')?.currentSelection()
+      const selectionLabel = selection && selection.provider && selection.model
+        ? `${selection.provider}/${selection.model}`
+        : ''
+      modelId = this.followModelLabel || selectionLabel
+    }
+    return modelId.trim() ? resolveCoordinateSpaceForModel(modelId) : 'auto'
+  }
+
+  private async syncEngineCoordinateSpace(): Promise<void> {
+    if (this.engine === undefined) return
+    const space = await this.resolveEffectiveCoordinateSpace()
+    await this.engine.setCoordinateSpace?.(space)
+  }
+
   private async ensureEngineStarted(): Promise<FridayEngineClient> {
     if (this.engine !== undefined) return this.engine
+    await this.ensureSettingsLoaded()
     const proxy = await this.ensureProxyStarted()
+    await this.refreshFollowModelLabel()
     const launch = this.resolveLaunchConfig(proxy)
     if (launch === undefined) {
       const msg = 'Friday embedded Python engine or Python runtime is unavailable'
@@ -821,6 +1219,7 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
       this.availableModes = caps.modes
       this.killswitch = caps.killswitch
       this.lastError = undefined
+      await this.syncEngineCoordinateSpace()
       return engine
     } catch (error) {
       await engine.close()
@@ -862,6 +1261,7 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
     if (tier1.kind === 'stop') {
       this.clearPendingFragment()
       await this.cancelActiveTask('收到停止指令')
+      await this.engine?.clearOverlay?.()
       this.pushEntry({
         id: randomUUID(),
         createdAt: now,
@@ -882,21 +1282,12 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
     this.clearPendingFragment()
 
     if (tier1.kind === 'ignored') {
-      // Ignored filler/unwoken chatter must NEVER open the wake window.
-      this.pushEntry({
-        id: randomUUID(),
-        createdAt: now,
-        updatedAt: now,
-        source,
-        rawText: combinedRaw,
-        commandText: tier1.commandText || combinedRaw,
-        status: 'ignored',
-        ignoreReason: tier1.ignoreReason,
-        mode: this.executionMode,
-        notes: [],
-        ...combinedSttMs === undefined ? {} : { sttMs: combinedSttMs },
-      })
-      this.notify()
+      return this.recordIgnoredUtterance(now, source, combinedRaw, tier1.commandText || combinedRaw, tier1.ignoreReason, combinedSttMs)
+    }
+
+    if (tier1.kind === 'clear-overlay') {
+      this.clearPendingFragment()
+      await this.engine?.clearOverlay?.()
       return this.buildSnapshot()
     }
 
@@ -904,6 +1295,8 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
       if (this.config.wakeWindowMs > 0) {
         this.wakeActiveUntil = now + this.config.wakeWindowMs
       }
+      const wakeReply = '我在，请直接说指令'
+      await this.engine?.showOverlayText?.(wakeReply)
       this.pushEntry({
         id: randomUUID(),
         createdAt: now,
@@ -916,7 +1309,7 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
         instant: true,
         mode: this.executionMode,
         notes: [],
-        reply: '我在，请直接说指令',
+        reply: wakeReply,
         ...combinedSttMs === undefined ? {} : { sttMs: combinedSttMs },
         elapsedMs: 0,
       })
@@ -929,7 +1322,60 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
       this.wakeActiveUntil = now + this.config.wakeWindowMs
     }
 
+    if (tier1.kind === 'identity') {
+      await this.engine?.showOverlayText?.(FRIDAY_IDENTITY_REPLY)
+      this.pushEntry({
+        id: randomUUID(),
+        createdAt: now,
+        updatedAt: now,
+        source,
+        rawText: combinedRaw,
+        commandText: tier1.commandText,
+        status: 'done',
+        route: 'chat',
+        instant: true,
+        mode: this.executionMode,
+        notes: [],
+        reply: FRIDAY_IDENTITY_REPLY,
+        ...combinedSttMs === undefined ? {} : { sttMs: combinedSttMs },
+        elapsedMs: 0,
+      })
+      this.notify()
+      return this.buildSnapshot()
+    }
+
     if (tier1.kind === 'fast-instant') {
+      return await this.runEngineEntry(tier1.commandText, combinedRaw, source, combinedSttMs)
+    }
+
+    if (!this.config.useTextRouter) {
+      const shouldFilterBystander = !typed
+        && !tier1.wokeByName
+        && !wakeActive
+        && this.listeningMode === 'natural'
+        && this.config.bystanderFilter
+      if (shouldFilterBystander) {
+        if (!mergedFromFragment && this.config.fragmentHoldMs > 0 && isIncompleteFragment(tier1.commandText)) {
+          return this.holdPendingFragment(now, combinedRaw, tier1.commandText, source, combinedSttMs)
+        }
+        // Deterministically drop only clearly short non-command noise; longer utterances that lack
+        // recognized keywords still reach the Tier-2 bystander filter so explicit commands survive.
+        if (!hasDesktopCommandIntent(tier1.commandText) && tier1.commandText.length <= 6) {
+          return this.recordIgnoredUtterance(now, source, combinedRaw, tier1.commandText, 'bystander', combinedSttMs)
+        }
+        const filterDecision = await this.classifyBystanderFilter(tier1.commandText)
+        if (filterDecision === undefined) {
+          return this.buildSnapshot()
+        }
+        if (filterDecision === 'ignore') {
+          return this.recordIgnoredUtterance(now, source, combinedRaw, tier1.commandText, 'bystander', combinedSttMs)
+        }
+        if (filterDecision === 'incomplete') {
+          return this.handleIncompleteOrHeld(now, source, combinedRaw, tier1.commandText, mergedFromFragment, combinedSttMs)
+        }
+      } else if (!typed && !mergedFromFragment && this.config.fragmentHoldMs > 0 && isIncompleteFragment(tier1.commandText)) {
+        return this.holdPendingFragment(now, combinedRaw, tier1.commandText, source, combinedSttMs)
+      }
       return await this.runEngineEntry(tier1.commandText, combinedRaw, source, combinedSttMs)
     }
 
@@ -945,70 +1391,24 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
     }
 
     if (decision.action === 'ignore') {
-      this.pushEntry({
-        id: randomUUID(),
-        createdAt: now,
-        updatedAt: now,
-        source,
-        rawText: combinedRaw,
-        commandText: tier1.commandText,
-        status: 'ignored',
-        ignoreReason: decision.ignoreReason,
-        mode: this.executionMode,
-        notes: [],
-        ...combinedSttMs === undefined ? {} : { sttMs: combinedSttMs },
-      })
-      this.notify()
-      return this.buildSnapshot()
+      return this.recordIgnoredUtterance(now, source, combinedRaw, tier1.commandText, decision.ignoreReason, combinedSttMs)
     }
 
-    if (decision.action === 'incomplete' && !mergedFromFragment && this.config.fragmentHoldMs > 0) {
-      const expiresAt = now + this.config.fragmentHoldMs
-      const fragText = combinedRaw
-      const fragCmd = tier1.commandText
-      const timer = setTimeout(() => {
-        if (this.pendingFragment?.text !== fragText) return
-        this.pendingFragment = undefined
-        const ts = Date.now()
-        this.pushEntry({
-          id: randomUUID(),
-          createdAt: ts,
-          updatedAt: ts,
-          source,
-          rawText: fragText,
-          commandText: fragCmd,
-          status: 'held',
-          mode: this.executionMode,
-          notes: [],
-          ...combinedSttMs === undefined ? {} : { sttMs: combinedSttMs },
-        })
-        this.notify()
-      }, this.config.fragmentHoldMs)
-      this.pendingFragment = { text: fragText, sttMs: combinedSttMs ?? 0, expiresAt, timer }
-      this.notify()
-      return this.buildSnapshot()
-    }
-
-    if (decision.action === 'held' || decision.action === 'incomplete') {
-      this.pushEntry({
-        id: randomUUID(),
-        createdAt: now,
-        updatedAt: now,
+    if (decision.action === 'incomplete' || decision.action === 'held') {
+      return this.handleIncompleteOrHeld(
+        now,
         source,
-        rawText: combinedRaw,
-        commandText: tier1.commandText,
-        status: 'held',
-        mode: this.executionMode,
-        notes: [],
-        ...combinedSttMs === undefined ? {} : { sttMs: combinedSttMs },
-      })
-      this.notify()
-      return this.buildSnapshot()
+        combinedRaw,
+        tier1.commandText,
+        mergedFromFragment || decision.action === 'held',
+        combinedSttMs,
+      )
     }
 
     if (decision.action === 'chat') {
       const elapsedMs = Math.max(0, Date.now() - now)
       this.lastTurnAt = Date.now()
+      await this.engine?.showOverlayText?.(decision.reply)
       this.pushEntry({
         id: randomUUID(),
         createdAt: now,
@@ -1031,6 +1431,147 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
     return await this.runEngineEntry(decision.desktopCommand, combinedRaw, source, combinedSttMs)
   }
 
+  private holdPendingFragment(
+    now: number,
+    fragText: string,
+    fragCmd: string,
+    source: 'voice' | 'text',
+    sttMs: number | undefined,
+  ): FridayView {
+    const expiresAt = now + this.config.fragmentHoldMs
+    const timer = setTimeout(() => {
+      if (this.pendingFragment?.text !== fragText) return
+      this.pendingFragment = undefined
+      const ts = Date.now()
+      this.pushEntry({
+        id: randomUUID(),
+        createdAt: ts,
+        updatedAt: ts,
+        source,
+        rawText: fragText,
+        commandText: fragCmd,
+        status: 'held',
+        mode: this.executionMode,
+        notes: [],
+        ...sttMs === undefined ? {} : { sttMs },
+      })
+      this.notify()
+    }, this.config.fragmentHoldMs)
+    this.pendingFragment = { text: fragText, sttMs: sttMs ?? 0, expiresAt, timer }
+    this.notify()
+    return this.buildSnapshot()
+  }
+
+  private recordIgnoredUtterance(
+    now: number,
+    source: 'voice' | 'text',
+    rawText: string,
+    commandText: string,
+    ignoreReason: 'filler' | 'wakeword' | 'bystander' | 'dismissed',
+    sttMs: number | undefined,
+  ): FridayView {
+    // Ignored filler/bystander chatter must NEVER open the wake window.
+    this.pushEntry({
+      id: randomUUID(),
+      createdAt: now,
+      updatedAt: now,
+      source,
+      rawText,
+      commandText,
+      status: 'ignored',
+      ignoreReason,
+      mode: this.executionMode,
+      notes: [],
+      ...sttMs === undefined ? {} : { sttMs },
+    })
+    this.notify()
+    return this.buildSnapshot()
+  }
+
+  private handleIncompleteOrHeld(
+    now: number,
+    source: 'voice' | 'text',
+    rawText: string,
+    commandText: string,
+    suppressHold: boolean,
+    sttMs: number | undefined,
+  ): FridayView {
+    if (!suppressHold && this.config.fragmentHoldMs > 0) {
+      return this.holdPendingFragment(now, rawText, commandText, source, sttMs)
+    }
+    this.pushEntry({
+      id: randomUUID(),
+      createdAt: now,
+      updatedAt: now,
+      source,
+      rawText,
+      commandText,
+      status: 'held',
+      mode: this.executionMode,
+      notes: [],
+      ...sttMs === undefined ? {} : { sttMs },
+    })
+    this.notify()
+    return this.buildSnapshot()
+  }
+
+  private async callRouterModel(
+    messages: readonly { readonly role: 'system' | 'user'; readonly content: string }[],
+  ): Promise<{ readonly kind: 'ok'; readonly raw: string } | { readonly kind: 'superseded' } | { readonly kind: 'error' }> {
+    if (this.routerAbort !== undefined) {
+      this.routerAbort.abort()
+      this.routerAbort = undefined
+    }
+    const controller = new AbortController()
+    this.routerAbort = controller
+    const timeout = setTimeout(() => { controller.abort() }, this.config.routerTimeoutMs)
+    this.notify()
+    try {
+      const raw = await this.runRouterCompletion(messages, controller.signal)
+      return { kind: 'ok', raw }
+    } catch (error) {
+      if (controller.signal.aborted && this.routerAbort !== controller) {
+        return { kind: 'superseded' }
+      }
+      this.ctx.logger.warn(
+        'urjarvis-friday: tier-2 router call failed: %s',
+        error instanceof Error ? error.message : String(error),
+      )
+      return { kind: 'error' }
+    } finally {
+      clearTimeout(timeout)
+      if (this.routerAbort === controller) this.routerAbort = undefined
+      this.notify()
+    }
+  }
+
+  private async classifyBystanderFilter(
+    commandText: string,
+  ): Promise<'ignore' | 'incomplete' | 'pass' | undefined> {
+    if (!this.hasRouterBackend()) {
+      return isIncompleteFragment(commandText) ? 'incomplete' : 'pass'
+    }
+    const recentEntries = this.entries
+      .filter(item => item.status === 'done' || item.status === 'error' || item.status === 'stopped')
+      .slice(-4)
+    const messages = buildBystanderFilterMessages({
+      commandText,
+      executionMode: this.executionMode,
+      recentEntries,
+    })
+    const result = await this.callRouterModel(messages)
+    if (result.kind === 'superseded') return undefined
+    if (result.kind === 'error') {
+      if (isIncompleteFragment(commandText)) return 'incomplete'
+      return hasDesktopCommandIntent(commandText) ? 'pass' : 'ignore'
+    }
+    return parseBystanderFilterDecision(result.raw, {
+      commandText,
+      wokeByName: false,
+      fromTyped: false,
+    })
+  }
+
   private async classifyTier2(
     commandText: string,
     _rawText: string,
@@ -1045,40 +1586,21 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
       return fallbackRouteDecision(commandText, context)
     }
 
-    // Interrupt any earlier pending router call on barge-in.
-    if (this.routerAbort !== undefined) {
-      this.routerAbort.abort()
-      this.routerAbort = undefined
-    }
-    const controller = new AbortController()
-    this.routerAbort = controller
-    const timeout = setTimeout(() => { controller.abort() }, this.config.routerTimeoutMs)
-    this.notify()
-    try {
-      const recentEntries = this.entries
-        .filter(item => item.status === 'done' || item.status === 'error' || item.status === 'stopped')
-        .slice(-4)
-      const messages = buildRouterMessages({
-        commandText,
-        wokeByName: context.wokeByName,
-        listeningMode: this.listeningMode,
-        executionMode: this.executionMode,
-        platform: process.platform,
-        recentEntries,
-      })
-      const raw = await this.runRouterCompletion(messages, controller.signal)
-      return parseRouterDecision(raw, { ...context, commandText })
-    } catch (error) {
-      if (controller.signal.aborted && this.routerAbort !== controller) {
-        return undefined
-      }
-      void error
-      return fallbackRouteDecision(commandText, context)
-    } finally {
-      clearTimeout(timeout)
-      if (this.routerAbort === controller) this.routerAbort = undefined
-      this.notify()
-    }
+    const recentEntries = this.entries
+      .filter(item => item.status === 'done' || item.status === 'error' || item.status === 'stopped')
+      .slice(-4)
+    const messages = buildRouterMessages({
+      commandText,
+      wokeByName: context.wokeByName,
+      listeningMode: this.listeningMode,
+      executionMode: this.executionMode,
+      platform: process.platform,
+      recentEntries,
+    })
+    const result = await this.callRouterModel(messages)
+    if (result.kind === 'superseded') return undefined
+    if (result.kind === 'error') return fallbackRouteDecision(commandText, context)
+    return parseRouterDecision(result.raw, { ...context, commandText })
   }
 
   private async runEngineEntry(
@@ -1088,6 +1610,17 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
     sttMs: number | undefined,
     existingEntryId?: string,
   ): Promise<FridayView> {
+    if (
+      this.activeTask !== undefined
+      && this.activeTask.entryId !== existingEntryId
+      && source === 'voice'
+      && this.activeTask.confirmedActions === 0
+      && Date.now() - this.activeTask.startedAt <= 8000
+      && isSamePendingCommand(this.activeTask.commandText, commandText)
+    ) {
+      return this.buildSnapshot()
+    }
+
     if (this.activeTask !== undefined && this.activeTask.entryId !== existingEntryId) {
       await this.cancelActiveTask('已被新指令打断')
     }
@@ -1114,12 +1647,17 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
 
     const timeoutTimer = setTimeout(() => {
       if (this.activeTask?.entryId !== entryId) return
+      void this.engine?.showOverlayText?.('任务执行超时，已停止')
       void this.cancelActiveTask('任务执行超时，已停止')
     }, this.config.taskTimeoutMs)
 
     this.activeTask = {
       entryId,
+      commandText,
       startedAt,
+      minTaskId: this.maxObservedTaskId,
+      confirmedActions: 0,
+      notes: [],
       waiters: new Set(),
       timeoutTimer,
     }
@@ -1128,6 +1666,7 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
 
     try {
       const engine = await this.ensureEngineStarted()
+      await this.syncEngineCoordinateSpace()
       await engine.sendText(commandText)
       return this.buildSnapshot()
     } catch (error) {
@@ -1165,9 +1704,11 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
     this.notify()
   }
 
-  private handleEngineClosed(reason: string): void {
+  private handleEngineClosed(reason: string, expectedEngine?: FridayEngineClient): void {
+    if (expectedEngine !== undefined && this.engine !== expectedEngine) return
     this.engine = undefined
     this.pendingConfirm = undefined
+    this.maxObservedTaskId = 0
     if (this.activeTask !== undefined) {
       this.settleActiveTask('error', reason, undefined, [])
     }
@@ -1179,14 +1720,28 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
     this.notify()
   }
 
+  private handleEngineActionOk(taskId: number | undefined, _verb: string): void {
+    const tracker = this.activeTask
+    if (tracker === undefined) return
+    if (taskId !== undefined) {
+      this.maxObservedTaskId = Math.max(this.maxObservedTaskId, taskId)
+      if (tracker.taskId === undefined && taskId <= tracker.minTaskId) return
+      if (tracker.taskId !== undefined && tracker.taskId !== taskId) return
+    }
+    tracker.confirmedActions += 1
+  }
+
   private handleEngineTaskUpdated(update: FridayTaskUpdate): void {
+    this.maxObservedTaskId = Math.max(this.maxObservedTaskId, update.taskId)
     const tracker = this.activeTask
     if (tracker === undefined) return
     if (tracker.taskId === undefined) {
+      if (update.taskId <= tracker.minTaskId) return
       tracker.taskId = update.taskId
     } else if (tracker.taskId !== update.taskId) {
       return
     }
+    tracker.notes = [...update.notes]
 
     const isInstant = update.notes.some(note => note.startsWith('instant:'))
     const route: FridayRoute = isInstant
@@ -1300,7 +1855,19 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
       await this.engine.stopTask()
     }
     if (tracker !== undefined) {
-      this.settleTracker(tracker, 'stopped', reason, undefined, [])
+      const superseded = reason === '已被新指令打断'
+      if (tracker.latestReply !== undefined) {
+        this.settleTracker(tracker, superseded ? 'done' : 'stopped', tracker.latestReply, undefined, tracker.notes)
+        return
+      }
+      if (tracker.confirmedActions > 0) {
+        const progressReply = superseded
+          ? `已执行 ${tracker.confirmedActions} 步操作（随后切换至新指令）`
+          : `${reason}（此前已执行 ${tracker.confirmedActions} 步操作）`
+        this.settleTracker(tracker, superseded ? 'done' : 'stopped', progressReply, undefined, tracker.notes)
+        return
+      }
+      this.settleTracker(tracker, 'stopped', reason, undefined, tracker.notes)
     }
   }
 
@@ -1310,6 +1877,7 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
     this.engineLabel = 'Idle'
     this.wakeActiveUntil = undefined
     this.pendingConfirm = undefined
+    this.maxObservedTaskId = 0
     this.clearPendingFragment()
     this.routerAbort?.abort()
     this.routerAbort = undefined
@@ -1319,6 +1887,7 @@ export class FridayService extends TypertRemoteService implements FridayToolBack
     const engine = this.engine
     this.engine = undefined
     if (engine !== undefined) {
+      await engine.clearOverlay?.()
       await engine.stopTask()
       await engine.close()
     }

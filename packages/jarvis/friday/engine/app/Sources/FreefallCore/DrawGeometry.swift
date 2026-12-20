@@ -440,23 +440,39 @@ public enum OverlayGeometry {
         return (v * scale).rounded() / scale
     }
 
-    /// Keep a `size` box near `anchor` inside `bounds` (16 pt margin): to the
-    /// right of the anchor, else left, else below; then clamped.
+    /// Keep a `size` box near `anchor` inside `bounds` (16 pt margin, under
+    /// the `topInset` area): to the right of the anchor, else left, else
+    /// below; then clamped into the available area. An anchor rectangle with
+    /// no width or no height (an explicit point) centers the box on it; the
+    /// placement is clamped so the box always starts inside the display even
+    /// when `bounds` is smaller than `size` or `topInset`.
     public static func placeCard(size: CGSize, near anchor: CGRect?, pointer: CGPoint, in bounds: CGRect,
-                                 margin: Double = 16, topInset: Double = 40) -> CGRect {
-        let area = CGRect(x: bounds.minX + margin, y: bounds.minY + topInset, width: bounds.width - 2 * margin,
-                          height: bounds.height - topInset - margin)
+                                 margin: Double = 16, topInset: Double = 112) -> CGRect {
+        let margin = max(0, min(margin, min(bounds.width, bounds.height) / 2))
+        let inset = max(0, min(topInset, max(0, bounds.height - 2 * margin)))
+        let area = CGRect(x: bounds.minX + margin, y: bounds.minY + inset,
+                          width: max(0, bounds.width - 2 * margin), height: max(0, bounds.height - inset - margin))
         var r: CGRect
         if let a = anchor {
-            let right = CGRect(x: a.maxX + 14, y: a.minY, width: size.width, height: size.height)
-            let left = CGRect(x: a.minX - 14 - size.width, y: a.minY, width: size.width, height: size.height)
-            let below = CGRect(x: a.minX, y: a.maxY + 14, width: size.width, height: size.height)
-            r = [right, left, below].first { area.contains(CGPoint(x: $0.minX, y: $0.minY)) && area.contains(CGPoint(x: $0.maxX, y: $0.minY)) } ?? right
+            if a.width <= 0 || a.height <= 0 {
+                // Explicit point (`answer X Y "..."` / `card X Y "..."`): center around (X, Y).
+                r = CGRect(x: a.midX - size.width / 2, y: a.midY - size.height / 2, width: size.width, height: size.height)
+            } else {
+                let right = CGRect(x: a.maxX + 14, y: a.minY, width: size.width, height: size.height)
+                let left = CGRect(x: a.minX - 14 - size.width, y: a.minY, width: size.width, height: size.height)
+                let below = CGRect(x: a.minX, y: a.maxY + 14, width: size.width, height: size.height)
+                r = [right, left, below].first { area.contains(CGPoint(x: $0.minX, y: $0.minY)) && area.contains(CGPoint(x: $0.maxX, y: $0.minY)) } ?? right
+            }
         } else {
-            // No target: the top-right corner of the display with the pointer.
-            r = CGRect(x: area.maxX - size.width, y: area.minY, width: size.width, height: size.height)
+            // No target: Skydive-style centered position in the middle area of the display.
+            r = CGRect(
+                x: area.midX - size.width / 2,
+                y: area.minY + (area.height - size.height) * 0.44,
+                width: size.width,
+                height: size.height
+            )
         }
-        r.origin.x = min(max(r.minX, area.minX), area.maxX - size.width)
+        r.origin.x = min(max(r.minX, area.minX), max(area.minX, area.maxX - size.width))
         r.origin.y = min(max(r.minY, area.minY), max(area.minY, area.maxY - size.height))
         return r
     }

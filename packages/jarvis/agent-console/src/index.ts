@@ -23,6 +23,7 @@ import type {
 
 export type * from './types.ts'
 
+/** Host configuration for `AgentConsoleService`. */
 export interface Config {
   /** Maximum number of workers returned in one snapshot. */
   readonly maxWorkers?: number
@@ -53,7 +54,10 @@ export class AgentConsoleService extends TypertRemoteService {
     this.maxWorkers = config.maxWorkers ?? 100
   }
 
-  /** Collect a fresh unified snapshot of detected local agents, workers, questions, DAG tasks, and remote machines. */
+  /**
+   * Collect a fresh unified snapshot of detected local agents, workers, questions, DAG tasks, and remote machines.
+   * @returns aggregated read-only console view.
+   */
   @Remote
   async snapshot(): Promise<AgentConsoleView> {
     const externalAgents = this.ctx.get('urjarvisExternalAgents')
@@ -166,7 +170,8 @@ export class AgentConsoleService extends TypertRemoteService {
           address: m.address,
           pairedAt: m.pairedAt,
         }))
-      } catch {
+      } catch (error) {
+        this.ctx.logger.warn('urjarvis-agent-console: listing paired remote computers failed', error)
         remoteMachines = []
       }
     }
@@ -181,7 +186,10 @@ export class AgentConsoleService extends TypertRemoteService {
     }
   }
 
-  /** Force re-probing local external agents and return the updated snapshot. */
+  /**
+   * Force re-probing local external agents and return the updated snapshot.
+   * @returns refreshed console view.
+   */
   @Remote
   async refreshAgents(): Promise<AgentConsoleView> {
     const externalAgents = this.ctx.get('urjarvisExternalAgents')
@@ -191,7 +199,11 @@ export class AgentConsoleService extends TypertRemoteService {
     return await this.snapshot()
   }
 
-  /** Register or update a custom CLI agent from the Agent Console UI. */
+  /**
+   * Register or update a custom CLI agent from the Agent Console UI.
+   * @param input - custom agent definition to store.
+   * @returns console view after the change.
+   */
   @Remote
   async upsertCustomAgent(input: ConsoleCustomAgentInput): Promise<AgentConsoleView> {
     const externalAgents = this.ctx.get('urjarvisExternalAgents')
@@ -202,7 +214,11 @@ export class AgentConsoleService extends TypertRemoteService {
     return await this.snapshot()
   }
 
-  /** Remove a custom CLI agent by id from the Agent Console UI. */
+  /**
+   * Remove a custom CLI agent by id from the Agent Console UI.
+   * @param id - custom agent identifier to delete.
+   * @returns console view after the change.
+   */
   @Remote
   async removeCustomAgent(id: string): Promise<AgentConsoleView> {
     const externalAgents = this.ctx.get('urjarvisExternalAgents')
@@ -213,7 +229,11 @@ export class AgentConsoleService extends TypertRemoteService {
     return await this.snapshot()
   }
 
-  /** Cancel a running or waiting local worker. */
+  /**
+   * Cancel a running or waiting local worker.
+   * @param workerId - orchestrator worker identifier.
+   * @returns console view after cancellation.
+   */
   @Remote
   async cancelWorker(workerId: string): Promise<AgentConsoleView> {
     const orchestrator = this.ctx.get('urjarvisOrchestrator')
@@ -224,7 +244,13 @@ export class AgentConsoleService extends TypertRemoteService {
     return await this.snapshot()
   }
 
-  /** Answer a worker's pending question or permission escalation card. */
+  /**
+   * Answer a worker's pending question or permission escalation card.
+   * @param workerId - orchestrator worker identifier.
+   * @param answer - user reply or allow/reject text.
+   * @param questionId - optional pending question or remote-approval identifier.
+   * @returns console view after the answer is routed.
+   */
   @Remote
   async answerQuestion(workerId: string, answer: string, questionId?: string): Promise<AgentConsoleView> {
     if (questionId !== undefined && questionId.startsWith('remote-approval:')) {
@@ -249,7 +275,12 @@ export class AgentConsoleService extends TypertRemoteService {
     return await this.snapshot()
   }
 
-  /** Update a task status on the shared Task DAG board. */
+  /**
+   * Update a task status on the shared Task DAG board.
+   * @param taskId - shared task identifier.
+   * @param status - new task status.
+   * @returns console view after the update.
+   */
   @Remote
   async updateTaskStatus(taskId: string, status: ConsoleTaskStatus): Promise<AgentConsoleView> {
     const orchestrator = this.ctx.get('urjarvisOrchestrator')
@@ -260,7 +291,11 @@ export class AgentConsoleService extends TypertRemoteService {
     return await this.snapshot()
   }
 
-  /** Stream live Agent Console snapshots whenever local agents, workers, or tasks change. */
+  /**
+   * Stream live Agent Console snapshots whenever local agents, workers, or tasks change.
+   * @param signal - abort signal ending the stream.
+   * @returns async iterable of updated console views.
+   */
   @Remote({ name: 'watch', mode: 'stream' })
   async *watch(signal: AbortSignal): AsyncIterable<AgentConsoleView> {
     const state = { dirty: false }

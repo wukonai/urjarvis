@@ -217,4 +217,67 @@ describe('@urjarvis/dsh-orchestrator-mcp', () => {
       await ctx.fiber.dispose()
     }
   })
+
+  it('honors isolate=false over MCP, keeps cancelled workers cancelled, rejects duplicate questions, and blocks dependency cycles', async () => {
+    const workspaceDir = await makeTempDir('urjarvis-orch-edges-')
+    const ctx = new Context()
+    await ctx.plugin(LocalSubprocessRuntime)
+    const held: Array<() => void> = []
+    class MockExternalAgentsService extends ExternalAgentsService {
+      constructor(serviceCtx: Context) {
+        super(serviceCtx, {}, {
+          discoveryOptions: {
+            oarRuntimes: [],
+            pathExists: () => false,
+            resolveCommand: async cmd => (cmd === 'mock-a' ? '/usr/local/bin/mock-a' : undefined),
+            customAgents: [{ id: 'worker-a', name: 'Worker A', command: 'mock-a', protocol: 'pty', category: 'coding' }],
+          },
+          runPty: async (_sub, _desc, req) => await new Promise<ExternalAgentRunResult>((resolve, reject) => {
+            if (req.prompt.includes('HANG')) {
+              const abort = (): void => { reject(new Error('aborted')) }
+              if (req.signal?.aborted) abort()
+              else req.signal?.addEventListener('abort', abort, { once: true })
+              return
+            }
+            held.push(() => { resolve({ answer: 'done', nativeSessionId: 'native-x', stopReason: 'completed' }) })
+          }),
+        })
+      }
+    }
+    await ctx.plugin(MockExternalAgentsService)
+    await ctx.plugin(OrchestratorMcpService, { registerBuiltinTools: false })
+    try {
+      const orch = ctx.urjarvisOrchestrator
+      const coordServer = orch.httpServer.mcpServerFor({ role: 'coordinator', cwd: workspaceDir })
+      const coordUrl = coordServer.type === 'http' ? coordServer.url : ''
+      const token = orch.httpServer.bearerToken
+
+      const spawned = await callMcp(coordUrl, token, 'tools/call', {
+        name: 'spawn_worker',
+        arguments: { agentId: 'worker-a', prompt: 'plain', cwd: workspaceDir, isolate: false },
+      })
+      const plain = JSON.parse(((spawned.result as { content: Array<{ text: string }> }).content[0]?.text) ?? '{}') as { workerId: string; cwd: string }
+      expect(plain.cwd).toBe(workspaceDir)
+
+      // A second pending question on the same worker must fail instead of overwriting the first promise.
+      const first = orch.manager.askCoordinator(plain.workerId, 'first question')
+      await expect(orch.manager.askCoordinator(plain.workerId, 'second question')).rejects.toThrow(/already has a pending question/)
+      orch.answerWorkerQuestion(plain.workerId, 'ok')
+      expect(await first).toBe('ok')
+
+      const hanging = await orch.spawnWorker({ agentId: 'worker-a', prompt: 'HANG forever', cwd: workspaceDir, isolate: false })
+      expect(orch.cancelWorker(hanging.workerId).status).toBe('cancelled')
+      await new Promise(resolve => setTimeout(resolve, 50))
+      expect(orch.getWorker(hanging.workerId)?.status).toBe('cancelled')
+
+      const taskA = await orch.createTask({ title: 'Task A' })
+      const taskB = await orch.createTask({ title: 'Task B', blockedBy: [taskA.id] })
+      await expect(orch.updateTask({ taskId: taskA.id, blockedBy: [taskB.id] })).rejects.toThrow(/cycle/)
+      expect((await orch.listTasks()).find(t => t.id === taskA.id)?.blockedBy).toEqual([])
+      await expect(orch.spawnWorker({ agentId: 'worker-a', prompt: 'link', cwd: workspaceDir, isolate: false, taskId: 'missing-task' }))
+        .rejects.toThrow(/unknown task/)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
 })

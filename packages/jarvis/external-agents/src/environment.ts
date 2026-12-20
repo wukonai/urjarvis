@@ -9,6 +9,8 @@ import { scrubbedParentEnv } from '@deepseek-ai/dsh-subprocess'
 /**
  * Translate the shared parent-env scrub plus explicit overrides into OAR's overlay format
  * (where `null` explicitly removes an inherited variable).
+ * @param extra - explicit overrides layered after the scrubbed environment.
+ * @returns overlay map of kept, added, and removed environment variables.
  */
 export function buildOarEnvOverlay(
   extra?: Readonly<Record<string, string | null>>,
@@ -32,6 +34,8 @@ export function buildOarEnvOverlay(
 /**
  * Translate nullable env overrides into the `NodeJS.ProcessEnv` overlay expected by `ctx.subprocess.spawn`
  * (where `undefined` acts as a tombstone removing an inherited variable).
+ * @param layers - env layers applied in order, later values winning.
+ * @returns process-env overlay for subprocess spawns.
  */
 export function buildSubprocessEnvOverlay(
   ...layers: readonly (Readonly<Record<string, string | null>> | undefined)[]
@@ -49,6 +53,8 @@ export function buildSubprocessEnvOverlay(
 /**
  * Translate nullable env overrides into a plain string map for `ctx.subprocess.spawnTerminal`
  * (which accepts only string values layered onto its scrubbed base).
+ * @param layers - env layers applied in order, `null` removing previously set keys.
+ * @returns string-only env overlay for terminal spawns.
  */
 export function buildTerminalEnvOverlay(
   ...layers: readonly (Readonly<Record<string, string | null>> | undefined)[]
@@ -66,6 +72,8 @@ export function buildTerminalEnvOverlay(
 
 /**
  * Merge multiple nullable env layers into one record.
+ * @param layers - env layers applied in order, later values winning.
+ * @returns combined nullable env record.
  */
 export function mergeEnvLayers(
   ...layers: readonly (Readonly<Record<string, string | null>> | undefined)[]

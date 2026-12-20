@@ -9,8 +9,35 @@
   en: c2dbde4a55c41f30
   zh: b8489cff6623ff05
 /urjarvis-dsh-orchestrator-mcp/summary:
-  en: cbcef8706e9f74a6
-  zh: ee7be795505aea02
+  en: d069a2b9ef7429d6
+  zh: cd800641e843a298
+/urjarvis-dsh-orchestrator-mcp/table-of-contents:
+  en: 3a654e12f423946b
+  zh: cdef444dc71dabd2
+/urjarvis-dsh-orchestrator-mcp/use-this-package:
+  en: bd3c640722fb0b2e
+  zh: 30bb06ac463a215c
 /urjarvis-dsh-orchestrator-mcp/configuration:
   en: 0e6e095500895d34
-  zh: 3d9730183242df93
+  zh: 37b568f279a9eff9
+/urjarvis-dsh-orchestrator-mcp/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/urjarvis-dsh-orchestrator-mcp/model-experience/coordinator-tools-and-worker-provider:
+  en: 41d0922ab1c12db5
+  zh: 145d88067dabaf1c
+/urjarvis-dsh-orchestrator-mcp/model-experience/coordinator-tools-and-worker-provider/what-the-model-sees:
+  en: d50f1f91afc4cf43
+  zh: 1cf9eccd15724e0d
+/urjarvis-dsh-orchestrator-mcp/model-experience/coordinator-tools-and-worker-provider/token-effect:
+  en: 8d415345f5dabf1c
+  zh: 742d8a90b30045b6
+/urjarvis-dsh-orchestrator-mcp/model-experience/coordinator-tools-and-worker-provider/kv-cache-effect:
+  en: 23c304357741b23d
+  zh: 7527a6f4af03326a
+/urjarvis-dsh-orchestrator-mcp/known-limitations-and-deferred-work:
+  en: 33676c0f7cf060af
+  zh: 473e825a02c4ef07
+/urjarvis-dsh-orchestrator-mcp/known-limitations-and-deferred-work/dev-note:
+  en: 02eba207bc8f3384
+  zh: a3cc236321db1558

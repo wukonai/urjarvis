@@ -3,6 +3,7 @@
  * profile lists them (apps/desktop/src/jarvis-brand.ts `bundles`).
  */
 import { fileURLToPath } from 'node:url'
+import { runInNewContext } from 'node:vm'
 import { applyEntryPatches } from '@deepseek-ai/cordis-plugin-include'
 import { loadOverlayPatches } from '@deepseek-ai/dsh-app-boot'
 import { describe, expect, it } from 'vitest'
@@ -106,6 +107,30 @@ describe('@urjarvis/dsh-jarvis-bundle', () => {
       expect(row(rows, id!).name, id).toBe(packageName)
       expect(row(rows, id!).disabled, id).not.toBe(true)
     }
+    expect(row(rows, 'speech-to-text').config).toEqual({
+      defaultProvider: 'urjarvis-asr',
+      autoOrder: ['urjarvis-asr'],
+      language: 'auto',
+    })
+    expect(row(rows, 'speech-to-text-urjarvis').config).toEqual({
+      prompt: '星期五, Friday, 贾维斯, Jarvis, 最小化, 最大化, 往下滚动, 往上滚动, 下一屏, 上一屏, 停下',
+    })
+  })
+
+  it('locks the account region from an explicit URJARVIS_EDITION only, leaving unset to the compiled edition', () => {
+    const config = row(composed(), 'urjarvis-account').config
+    const region: unknown = typeof config === 'object' && config !== null && 'region' in config ? config.region : undefined
+    expect(typeof region === 'object' && region !== null && '__jsExpr' in region && typeof region.__jsExpr === 'string', 'region must be a !!js expression').toBe(true)
+    const expression = (region as { __jsExpr: string }).__jsExpr
+    const evaluate = (value: string | undefined): unknown => runInNewContext(expression, {
+      process: { env: value === undefined ? {} : { URJARVIS_EDITION: value } },
+    })
+    expect(evaluate(undefined)).toBeUndefined()
+    expect(evaluate('')).toBeUndefined()
+    expect(evaluate('global')).toBe('global')
+    expect(evaluate('cn')).toBe('cn')
+    expect(evaluate(' cn ')).toBe('cn')
+    expect(() => evaluate('auto')).toThrow(/URJARVIS_EDITION must be "cn" or "global"/u)
   })
 
   it('leaves no enabled row of any built-in DeepSeek account, auth, session-log, search, or pre-pinned official model package', () => {

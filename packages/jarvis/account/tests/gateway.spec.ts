@@ -76,6 +76,27 @@ describe('gateway client', () => {
     expect(seen[0]?.init).toMatchObject({ method: 'GET', redirect: 'error', headers: { authorization: 'Bearer urj_session_v2_1_2_s' } })
   })
 
+  it('classifies a response-body timeout as network and an oversized response body as protocol', async () => {
+    const abortable = (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const signal = init?.signal
+      return Promise.resolve(new Response(new ReadableStream<Uint8Array>({
+        start(controller) {
+          signal?.addEventListener('abort', () => {
+            controller.error(new DOMException('This operation was aborted', 'AbortError'))
+          }, { once: true })
+        },
+      }), { status: 200 }))
+    }
+    const slow = new AccountGateway({ origin: 'https://wukonai.cn', timeoutMs: 20, fetch: abortable })
+    await expect(slow.status('urj_session_v2_1_2_s')).rejects.toMatchObject({ code: 'network' })
+
+    const oversized = new AccountGateway({
+      origin: 'https://wukonai.cn', timeoutMs: 1000,
+      fetch: () => Promise.resolve(new Response(JSON.stringify({ success: true, data: { pad: 'x'.repeat(1024 * 1024 + 1) } }), { status: 200 })),
+    })
+    await expect(oversized.status('urj_session_v2_1_2_s')).rejects.toMatchObject({ code: 'protocol' })
+  })
+
   it('applies the gateway form rules', () => {
     expect(validPhone('13800001234')).toBe(true)
     expect(validPhone('23800001234')).toBe(false)

@@ -100,6 +100,8 @@ export function resolveEdition(
 }
 const QR_IMAGE = /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/u
 const MAX_QR_IMAGE_LENGTH = 512 * 1024
+/** Longest gateway response body read, in bytes; a larger body is a protocol fault. */
+const MAX_RESPONSE_BYTES = 1024 * 1024
 /** Longest session lifetime accepted from the gateway; a larger value is treated as a clock or protocol fault. */
 const MAX_SESSION_SECONDS = 31 * 86_400
 /** Longest enterprise, department, or display name kept from the gateway. */
@@ -213,6 +215,21 @@ export function validPassword(password: string): boolean {
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+class ResponseTooLarge extends Error {
+  override name = 'ResponseTooLarge'
+}
+
+async function readTextBounded(response: Response, limit: number): Promise<string> {
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for await (const chunk of response.body ?? []) {
+    total += chunk.byteLength
+    if (total > limit) throw new ResponseTooLarge(`response exceeds ${limit} bytes`)
+    chunks.push(chunk)
+  }
+  return Buffer.concat(chunks).toString('utf8')
 }
 
 function cleanText(field: unknown, maxLength = MAX_NAME_LENGTH): string | undefined {
@@ -555,12 +572,13 @@ export class AccountGateway {
     method: 'GET' | 'POST', path: string, body: unknown, token: string | undefined, signal?: AbortSignal, coded = false,
   ): Promise<unknown> {
     const deadline = AbortSignal.timeout(this.options.timeoutMs)
+    const combined = signal === undefined ? deadline : AbortSignal.any([signal, deadline])
     let response: Response
     try {
       response = await this.send(new URL(`/api/urjarvis/${path}`, this.options.origin).href, {
         method,
         redirect: 'error',
-        signal: signal === undefined ? deadline : AbortSignal.any([signal, deadline]),
+        signal: combined,
         headers: {
           accept: 'application/json',
           ...body === undefined ? {} : { 'content-type': 'application/json' },
@@ -573,8 +591,14 @@ export class AccountGateway {
       throw new GatewayError('network', `gateway ${path} request failed`, { cause: error })
     }
     let parsed: unknown
-    try { parsed = await response.json() } catch (error) {
+    try {
+      parsed = JSON.parse(await readTextBounded(response, MAX_RESPONSE_BYTES))
+    } catch (error) {
       if (signal?.aborted === true) throw error
+      if (error instanceof ResponseTooLarge) {
+        throw new GatewayError('protocol', `gateway ${path}: response exceeds ${MAX_RESPONSE_BYTES} bytes`, { cause: error })
+      }
+      if (deadline.aborted) throw new GatewayError('network', `gateway ${path}: response timed out`, { cause: error })
       if (response.status === 401 || response.status === 403) throw new GatewayError('unauthorized', `gateway ${path}: HTTP ${response.status}`)
       if (response.status === 429 || response.status >= 500) {
         throw new GatewayError('busy', `gateway ${path}: HTTP ${response.status}`, { cause: error, status: response.status })

@@ -24,10 +24,30 @@ const CJK_NEIGHBOUR = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Kat
  * @param edition - Optional explicit distribution edition (`cn` or `global`).
  * @returns `贾维斯` or `URJARVIS`.
  */
+export function activeEditionFor(locale: string, edition?: 'cn' | 'global'): 'cn' | 'global' {
+  if (process.env.DSH_CLIENT_JARVIS_EDITION === 'cn' || edition === 'cn') return 'cn'
+  if (process.env.DSH_CLIENT_JARVIS_EDITION === 'global' || edition === 'global') return 'global'
+  return /^zh(?:-|$)/iu.test(locale) ? 'cn' : 'global'
+}
+
+/**
+ * Whether the active distribution edition or locale selects the Mainland China track.
+ * @param locale - Active interface locale id.
+ * @param edition - Optional explicit edition override.
+ * @returns `true` for the Mainland China track.
+ */
+export function isCnEdition(locale: string, edition?: 'cn' | 'global'): boolean {
+  return activeEditionFor(locale, edition) === 'cn'
+}
+
+/**
+ * Resolve the product name displayed for one locale and optional edition.
+ * @param locale - Active interface locale id.
+ * @param edition - Optional explicit edition override.
+ * @returns `贾维斯` for the CN track, otherwise `URJARVIS`.
+ */
 export function productNameFor(locale: string, edition?: 'cn' | 'global'): string {
-  if (process.env.DSH_CLIENT_JARVIS_EDITION === 'cn' || edition === 'cn') return PRODUCT_NAME_ZH
-  if (process.env.DSH_CLIENT_JARVIS_EDITION === 'global' || edition === 'global') return PRODUCT_NAME
-  return /^zh(?:-|$)/iu.test(locale) ? PRODUCT_NAME_ZH : PRODUCT_NAME
+  return isCnEdition(locale, edition) ? PRODUCT_NAME_ZH : PRODUCT_NAME
 }
 
 /**
@@ -60,6 +80,7 @@ function tightenHanName(text: string, name: string): string {
  */
 export function brandInterfaceText(text: string, locale: string, namespace?: string): string {
   const name = productNameFor(locale)
+  if (UPSTREAM_LOCAL_BUILD_TITLES.has(text)) return name
   if (namespace === HERO_NAMESPACE) {
     if (UPSTREAM_HERO_SLOGANS.has(text)) return name
     if (UPSTREAM_HERO_PREVIEWS.has(text)) return ''
@@ -155,4 +176,9 @@ export const UPSTREAM_HERO_SLOGANS: ReadonlySet<string> = new Set([
  */
 export const UPSTREAM_HERO_PREVIEWS: ReadonlySet<string> = new Set([
   '预览版', 'Preview', 'プレビュー', 'Vista previa', 'Aperçu', 'Vorschau', 'Предварительный просмотр', 'Visualização',
+])
+
+/** Upstream source-build fallback titles (`locale` `brand.localBuild`) replaced with the product name. */
+export const UPSTREAM_LOCAL_BUILD_TITLES: ReadonlySet<string> = new Set([
+  'DSH 本地构建', 'DSH Local Build',
 ])

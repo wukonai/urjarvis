@@ -201,6 +201,31 @@ function isLoopbackEndpoint(endpoint: string): boolean {
   }
 }
 
+function sameOrigin(endpoint: string, origin: string): boolean {
+  try {
+    return new URL(endpoint).origin === new URL(origin).origin
+  } catch {
+    return false
+  }
+}
+
+const CROSS_ORIGIN_MESSAGE = 'URJARVIS ASR baseURL is outside the signed-in account gateway; configure apiKeyEnv for a custom endpoint'
+const NO_ENDPOINT_MESSAGE = 'No URJARVIS ASR endpoint or account service is configured'
+
+const REDACTION_PATTERNS: readonly (readonly [RegExp, string])[] = [
+  [/\b(Authorization\s*[:=]\s*)(?:Bearer\s+)?[^\s,;"']+/giu, '$1[redacted]'],
+  [/\b(Bearer\s+)[^\s,;"']+/giu, '$1[redacted]'],
+  [/(^|[\s?&])((?:api[_-]?key|key|token|access_token|authorization)=)[^&\s"']+/giu, '$1$2[redacted]'],
+  [/\b(sk-[A-Za-z0-9_-]{8,})\b/gu, '[redacted]'],
+  [/\burj_session_[A-Za-z0-9_.-]+/gu, '[redacted]'],
+]
+
+function redactUpstreamMessage(message: string): string {
+  let redacted = message
+  for (const [pattern, replacement] of REDACTION_PATTERNS) redacted = redacted.replace(pattern, replacement)
+  return redacted.slice(0, MESSAGE_LIMIT)
+}
+
 function resolveEndpoint(ctx: Context, options: ResolvedOptions): string | undefined {
   if (options.baseURL.length > 0) return `${options.baseURL}/audio/transcriptions`
   const account = ctx.get('urjarvisAccount')
@@ -218,6 +243,9 @@ async function resolveAuth(ctx: Context, options: ResolvedOptions, endpoint: str
   }
   const account = ctx.get('urjarvisAccount')
   if (account !== undefined) {
+    if (!sameOrigin(endpoint, account.origin)) {
+      throw new SpeechTranscriptionError('service-error', CROSS_ORIGIN_MESSAGE)
+    }
     const credential = await account.requestCredential()
     if (credential !== undefined) {
       return {
@@ -304,7 +332,11 @@ class AsrReadiness implements SpeechPreparation {
 
 async function inspectReadiness(ctx: Context, options: ResolvedOptions): Promise<SpeechPreparationState> {
   const endpoint = resolveEndpoint(ctx, options)
-  if (endpoint === undefined) return { phase: 'unavailable', reason: 'sign-in-required' }
+  if (endpoint === undefined) {
+    return options.apiKeyEnv.length > 0
+      ? { phase: 'failed', message: NO_ENDPOINT_MESSAGE }
+      : { phase: 'unavailable', reason: 'sign-in-required' }
+  }
   if (options.apiKeyEnv.length > 0) {
     return readEnvKey(options.apiKeyEnv) !== undefined
       ? { phase: 'ready' }
@@ -312,6 +344,7 @@ async function inspectReadiness(ctx: Context, options: ResolvedOptions): Promise
   }
   const account = ctx.get('urjarvisAccount')
   if (account !== undefined) {
+    if (!sameOrigin(endpoint, account.origin)) return { phase: 'failed', message: CROSS_ORIGIN_MESSAGE }
     const credential = await account.requestCredential()
     return credential !== undefined
       ? { phase: 'ready' }
@@ -331,7 +364,7 @@ async function transcribeAudio(
   const seconds = recordingSeconds(input.audio, options.maxDurationSeconds, options.maxRequestBytes)
   const endpoint = resolveEndpoint(ctx, options)
   if (endpoint === undefined) {
-    throw new SpeechTranscriptionError('service-unavailable', 'No URJARVIS ASR endpoint or account service is configured')
+    throw new SpeechTranscriptionError('service-unavailable', NO_ENDPOINT_MESSAGE)
   }
   const auth = await resolveAuth(ctx, options, endpoint)
   const { body, contentType } = encodeMultipart(input.audio, options.model, input.language, options.prompt)
@@ -411,7 +444,7 @@ async function transcribeAudio(
   }
 
   const failure = failureSchema.safeParse(parsedJson)
-  const detail = failure.success ? `: ${failure.data.error.message.slice(0, MESSAGE_LIMIT)}` : ''
+  const detail = failure.success ? `: ${redactUpstreamMessage(failure.data.error.message)}` : ''
   const code = STATUS_FAILURES.get(response.status) ?? 'service-error'
   throw new SpeechTranscriptionError(code, `URJARVIS ASR failed: HTTP ${response.status}${detail}`)
 }

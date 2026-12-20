@@ -50,9 +50,9 @@ export function FridayLogo({ size = 18 }: FridayLogoProps = {}) {
         </filter>
       </defs>
 
-      <rect width="512" height="512" rx="64" fill={`url(#${bgId})`} />
+      <rect width="512" height="512" rx="112" fill={`url(#${bgId})`} />
 
-      <g transform="translate(256, 256)" filter={`url(#${glowId})`}>
+      <g transform="translate(256, 256) scale(1.28)" filter={`url(#${glowId})`}>
         <path
           d="M 0,-120 A 120,120 0 1,1 -120,0"
           fill="none"

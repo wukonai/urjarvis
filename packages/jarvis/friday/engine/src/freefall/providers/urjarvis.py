@@ -86,7 +86,7 @@ class UrjarvisProvider(OpenAICompatibleProvider):
         *,
         images: Sequence[Frame] = (),
         tools: Sequence[ToolSpec] = (),
-        max_tokens: int = 800,
+        max_tokens: int = 2048,
     ):
         base = validate_urjarvis_url(self.base_url)
         if not self._key:

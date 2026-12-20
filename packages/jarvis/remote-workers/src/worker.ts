@@ -107,7 +107,10 @@ export class WorkerSide {
     })
   }
 
-  /** Default permission mode applied to remote tasks running on this computer. */
+  /**
+   * Default permission mode applied to remote tasks running on this computer.
+   * @returns configured permission mode or `workspace-write`.
+   */
   permissionMode(): RemotePermissionMode {
     return this.record?.permissionMode ?? 'workspace-write'
   }

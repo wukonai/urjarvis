@@ -2,9 +2,10 @@ import type { FileSaveResult } from '@deepseek-ai/dsh-client-ui-file-actions/typ
 /** Origin-scoped boot, native directory selection, host paths of picked files, and update presentation with native confirmation actions. */
 
 import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
-import type { DesktopShortcutInput, ShortcutConfigSnapshot, ShortcutSaveResult } from '@deepseek-ai/dsh-client-shortcuts/protocol'
+import type { DesktopShortcutInput, DesktopKeyboardApi, ShortcutConfigSnapshot, ShortcutSaveResult } from '@deepseek-ai/dsh-client-shortcuts/protocol'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import { DESKTOP_IPC, SCHEME, type DshDesktopProductApi, type DesktopUpdatePresentation } from './ipc.ts'
+import type { DesktopFilePickOptions, DesktopFridayBridge, DshDesktopProductApi, DesktopUpdatePresentation } from './ipc.ts'
+import { DESKTOP_IPC, SCHEME } from './ipc.ts'
 import { PLATFORM_IPC } from './platform-ipc.ts'
 import { markDocumentPlatform, syncWindowFullscreen } from './preload-platform.ts'
 import { syncNativeTheme } from './preload-theme.ts'
@@ -13,6 +14,27 @@ import { installMandatoryUpdateOverlay } from './preload-mandatory-overlay.ts'
 import { createDesktopBrowserBridge } from './preload-browser.ts'
 import type { FileDragHandle } from '@deepseek-ai/dsh-util-file-drag'
 import { createSharedTextureClientExport } from './shared-texture/preload.ts'
+
+const fridayBridge: DesktopFridayBridge = {
+  enter: () => ipcRenderer.invoke(DESKTOP_IPC.fridayEnter) as Promise<void>,
+  exit: () => ipcRenderer.invoke(DESKTOP_IPC.fridayExit) as Promise<void>,
+  resize: (height: number, width?: number) => (width === undefined
+    ? ipcRenderer.invoke(DESKTOP_IPC.fridayResize, height)
+    : ipcRenderer.invoke(DESKTOP_IPC.fridayResize, height, width)) as Promise<void>,
+  yieldFocus: () => ipcRenderer.invoke(DESKTOP_IPC.fridayYieldFocus) as Promise<void>,
+}
+
+const floatingKeyboardBridge: DesktopKeyboardApi = {
+  closeWindow: async () => {},
+  subscribe: () => () => {},
+}
+
+function markFridaySurface(): void {
+  const apply = (): void => { document.documentElement.dataset.fridaySurface = 'floating' }
+  const root = document.documentElement as HTMLElement | null
+  if (root === null) window.addEventListener('DOMContentLoaded', apply)
+  else apply()
+}
 
 function createProductApi(): DshDesktopProductApi {
   return {
@@ -34,11 +56,7 @@ function createProductApi(): DshDesktopProductApi {
         // Main-process shutdown also releases every prepared file.
       }) },
     },
-    friday: {
-      enter: () => ipcRenderer.invoke(DESKTOP_IPC.fridayEnter) as Promise<void>,
-      exit: () => ipcRenderer.invoke(DESKTOP_IPC.fridayExit) as Promise<void>,
-      resize: (height: number) => ipcRenderer.invoke(DESKTOP_IPC.fridayResize, height) as Promise<void>,
-    },
+    friday: fridayBridge,
     deviceInfo: () => ipcRenderer.invoke(DESKTOP_IPC.deviceInfo) as Promise<string>,
     keyboard: {
       closeWindow: revision => ipcRenderer.invoke(DESKTOP_IPC.shortcutsCloseWindow, revision) as Promise<void>,
@@ -94,11 +112,27 @@ function createProductApi(): DshDesktopProductApi {
   }
 }
 
-if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
+const isApplicationOrigin = location.protocol === `${SCHEME}:` && location.hostname === 'app'
+const isFridayFloating = isApplicationOrigin && new URLSearchParams(location.search).get('fridaySurface') === 'floating'
+
+if (isApplicationOrigin) {
   // Chromium commits about:blank without Electron's cancellable navigation events.
   navigation.addEventListener('navigate', (event) => {
     if (new URL(event.destination.url).protocol === 'about:') event.preventDefault()
   })
+  contextBridge.exposeInMainWorld('dshDesktopBoot', {
+    ready: () => ipcRenderer.invoke(DESKTOP_IPC.boot) as Promise<unknown>,
+    failed: (message: string) => ipcRenderer.invoke(DESKTOP_IPC.bootFailed, message) as Promise<void>,
+  })
+  contextBridge.exposeInMainWorld('__DSH_LOCALE__', {
+    read: () => ipcRenderer.invoke(DESKTOP_IPC.localeBootstrap),
+    onChange: (locale: string) => {
+      if (!isFridayFloating) ipcRenderer.send(DESKTOP_IPC.localeChanged, locale)
+    },
+  })
+}
+
+if (isApplicationOrigin && !isFridayFloating) {
   contextBridge.exposeInMainWorld('dshOnboarding', {
     hasApiKey: () => ipcRenderer.invoke(DESKTOP_IPC.onboardingApiKey) as Promise<boolean>,
     setActive: (active: boolean) => { ipcRenderer.send(DESKTOP_IPC.onboardingActive, active) },
@@ -116,15 +150,14 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
   contextBridge.exposeInMainWorld('__DSH_DIRECTORY_PICKER__', {
     pick: () => ipcRenderer.invoke(DESKTOP_IPC.directoryPick) as Promise<string | null>,
   })
+  contextBridge.exposeInMainWorld('__DSH_FILE_PICKER__', {
+    pick: (options?: DesktopFilePickOptions) => ipcRenderer.invoke(DESKTOP_IPC.filePick, options) as Promise<string[] | null>,
+  })
   // The composer cites dropped, picked, and pasted files and folders that
   // have a real path as `@path` references instead of uploading them; a
   // File without one (pasted bytes) answers '' and uploads as before.
   contextBridge.exposeInMainWorld('__DSH_HOST_PATHS__', {
     pathFor: (file: File) => webUtils.getPathForFile(file),
-  })
-  contextBridge.exposeInMainWorld('dshDesktopBoot', {
-    ready: () => ipcRenderer.invoke(DESKTOP_IPC.boot) as Promise<unknown>,
-    failed: (message: string) => ipcRenderer.invoke(DESKTOP_IPC.bootFailed, message) as Promise<void>,
   })
   contextBridge.exposeInMainWorld('dshPlatform', {
     open: (page: 'usage' | 'top-up', bounds: { x: number; y: number; width: number; height: number }) => ipcRenderer.invoke(PLATFORM_IPC.open, page, bounds),
@@ -134,14 +167,14 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
 }
 
 markDocumentPlatform()
-syncWindowFullscreen()
-syncNativeTheme()
-// Main-process IPC also verifies the owning window and top frame.
-contextBridge.exposeInMainWorld('dshDesktop', location.protocol === `${SCHEME}:` && location.hostname === 'app' && process.isMainFrame ? createProductApi() : { protocolVersion: 1 })
-
-if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
-  contextBridge.exposeInMainWorld('__DSH_LOCALE__', {
-    read: () => ipcRenderer.invoke(DESKTOP_IPC.localeBootstrap),
-    onChange: (locale: string) => { ipcRenderer.send(DESKTOP_IPC.localeChanged, locale) },
-  })
+if (isFridayFloating) {
+  markFridaySurface()
+} else {
+  syncWindowFullscreen()
+  syncNativeTheme()
 }
+// Main-process IPC also verifies the owning window and top frame.
+const desktopExport: unknown = isApplicationOrigin && process.isMainFrame
+  ? (isFridayFloating ? { protocolVersion: 1, friday: fridayBridge, keyboard: floatingKeyboardBridge } : createProductApi())
+  : { protocolVersion: 1 }
+contextBridge.exposeInMainWorld('dshDesktop', desktopExport)

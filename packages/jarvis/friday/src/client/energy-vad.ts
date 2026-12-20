@@ -166,7 +166,7 @@ export class EnergyVad {
     this.marginDb = options.marginDb ?? 12
     this.minDb = options.minDb ?? -42
     this.startMs = options.startMs ?? 90
-    this.hangoverMs = options.hangoverMs ?? 1000
+    this.hangoverMs = options.hangoverMs ?? 750
     this.noiseEscapeMs = options.noiseEscapeMs ?? 1100
     this.noiseEscapeDb = options.noiseEscapeDb ?? 10
     this.noiseSteadyDb = options.noiseSteadyDb ?? 6

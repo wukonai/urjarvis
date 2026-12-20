@@ -3,6 +3,7 @@
 import asyncio
 import json
 import math
+import os
 import struct
 import sys
 import time
@@ -22,8 +23,8 @@ from ..audio.early import EarlyTranscriber, early_enabled
 from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_stays_local
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
 from ..brain import BrainConfig
-from ..brain.prompt import BACKGROUND_HINT
-from ..commands import PIXELS
+from ..brain.prompt import BACKGROUND_HINT, MAX_CUSTOM_INSTRUCTIONS_CHARS
+from ..commands import NORM1000, PIXELS
 from ..config import split_spec
 from ..platforms import PLATFORMS, resolve_platform  # `platform` in session.create (platforms.py)
 from ..capture.ring import FrameRing
@@ -54,6 +55,7 @@ WARM_VENDORS = {"chatgpt", "codex"}
 TASK_HISTORY = 6  # earlier requests and how they ended, for follow-ups ("that game", "under that")
 HISTORY_TTL_S = 30 * 60  # an earlier task is context for half an hour
 MAX_MEMORY_CHARS = 2000
+OBSERVER_TIMEOUT = 1.0  # a slow /v1/control socket never stalls a brain turn
 
 
 class LiveStartError(ValueError):
@@ -171,6 +173,28 @@ def log(line: str) -> None:
     print(line, file=sys.stderr, flush=True)
 
 
+MAX_OVERLAY_CHARS = 3800  # one answer card line stays well under the draw MAX_ANSWER (4000) limit
+_OVERLAY_DROP_CATEGORIES = frozenset({"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp", "Zs"})
+
+
+def _overlay_text(text: object, limit: int = MAX_OVERLAY_CHARS) -> str:
+    """Clean `text` for an `answer` draw line without rejecting the whole line.
+
+    Mirrors Swift `DrawParser.printable` (category Cc/Cf/Cs/Co/Cn/Zl/Zp/Zs
+    except ASCII space, `\n` and `\t`), so no DEL, C1 or zero-width mark in
+    model or error text can make the client drop the card. Ends with `…` when
+    the cleaned text is longer than `limit` characters."""
+    cleaned = "".join(
+        ch for ch in str(text).strip()
+        if ch in ("\n", "\t", " ") or unicodedata.category(ch) not in _OVERLAY_DROP_CATEGORIES
+    )
+    if len(cleaned) > limit:
+        cleaned = cleaned[: limit - 1] + "…"
+    return cleaned
+
+
+
+
 def failure_message(result) -> str:
     """What the user sees when a planned task ends without `done`: the
     status in plain words, plus the error when there is one (keys scrubbed,
@@ -185,7 +209,14 @@ def failure_message(result) -> str:
             text = "Task failed" + (f": {reason}" if reason else "")
     elif result.status == "max_turns":
         unit = "turn" if result.turns == 1 else "turns"
-        text = f"Stopped after {result.turns} {unit} without finishing"
+        cmds = getattr(result, "commands", 0)
+        if cmds > 0:
+            text = (
+                f"Stopped after {result.turns} {unit} without finishing "
+                f"({cmds} commands were issued; check the current screen)"
+            )
+        else:
+            text = f"Stopped after {result.turns} {unit} without finishing"
     elif result.status == "timeout":
         text = "Task exceeded its time limit"
     elif result.status == "stuck":
@@ -244,10 +275,12 @@ class Session:
         self._publish_lock = asyncio.Lock()
         self._published_tasks: dict[int, tuple[str, bool, bool]] = {}
         self._last_note_id = 0
+        self._overlay_replied_task = None
         self._local_requests: set[asyncio.Task] = set()
         self.serial = 0
         self.sent_cmd_id = None  # the last cmd_id sent in computer.commands (dispatch.py)
         self.pending = {}
+        self._pending_kinds: dict[str, str] = {}
         self.audio = bytearray()
         # Push to talk ran past MAX_TALK_S: the rest is dropped and input.audio.end says so.
         self.audio_overflow = False
@@ -344,6 +377,10 @@ class Session:
         # the app with memory.set. Held in this session only, never written
         # here; it reaches only the planner prompt.
         self.memory = ""
+        self.custom_instructions = (
+            os.environ.get("FREEFALL_CUSTOM_INSTRUCTIONS", "").strip()[:MAX_CUSTOM_INSTRUCTIONS_CHARS]
+        )
+        self.coordinate_space_override: str | None = None
         self.user_tasks = set()  # task ids the user started in the app (origin "user")
         self.routines = {}  # supplied by this client only, never read from another session
         self.displays = {}  # display id -> session.create display info (origin, size in points)
@@ -355,6 +392,8 @@ class Session:
             from ..telemetry import Telemetry
 
             self.telemetry = Telemetry(cfg.runs_dir, self.clock, session_id=self.id)
+
+    _OBSERVER_OWNED_HUD_EVENTS = frozenset({"say", "answer", "confirm.request"})
 
     async def emit(self, kind, **data):
         if self.ws is None and not self._observers:
@@ -369,11 +408,12 @@ class Session:
             ),
             allow_nan=False,
         )
-        if self.ws is not None:
+        if self.ws is not None and not (self._observers and kind in self._OBSERVER_OWNED_HUD_EVENTS):
             await self.ws.send(payload)
         for observer in list(self._observers):
             try:
-                await observer(kind, payload)
+                async with asyncio.timeout(OBSERVER_TIMEOUT):
+                    await observer(kind, payload)
             except Exception:
                 pass
 
@@ -392,6 +432,7 @@ class Session:
 
     async def request(self, key, kind, timeout, **data):
         future = self.pending[key] = asyncio.get_running_loop().create_future()
+        self._pending_kinds[key] = kind
         try:
             await self.emit(kind, **data)
             async with asyncio.timeout(timeout):
@@ -400,8 +441,11 @@ class Session:
             return None
         finally:
             self.pending.pop(key, None)
+            self._pending_kinds.pop(key, None)
 
-    def resolve(self, key, value):
+    def resolve(self, key, value, kind: str | None = None):
+        if kind is not None and self._pending_kinds.get(key) != kind:
+            return
         future = self.pending.get(key)
         if future and not future.done():
             future.set_result(value)
@@ -781,11 +825,27 @@ class Session:
                     if r["cmd_id"] == getattr(self, "cmd_id", None):
                         self.resolve(r["cmd_id"], r)
             case "confirm.reply":
-                if d["confirm_id"] != getattr(self, "cmd_id", None):
-                    self.resolve(d["confirm_id"], d["approved"] is True)
+                approved = d.get("approved")
+                if not isinstance(approved, bool):
+                    raise ValueError("invalid confirm reply")
+                self.resolve(d["confirm_id"], approved, kind="confirm.request")
             case "computer.input.nack":
+                scope = d.get("scope")
+                if scope not in ("user-input", "escape", "permission"):
+                    raise ValueError("invalid nack scope")
+                if self.current is not None:
+                    if scope == "escape":
+                        self.tasks.note("已通过双按 Esc 急停", self.current)
+                    elif scope == "user-input":
+                        note = "检测到你操作了鼠标或键盘，已暂停并交还控制权"
+                        self.tasks.note(note, self.current)
+                        await self.show_overlay_text(note)
+                    else:
+                        note = "已停止（权限不足）"
+                        self.tasks.note(note, self.current)
+                        await self.show_overlay_text(note)
                 await self.stop()
-                if d.get("scope") == "escape":
+                if scope == "escape":
                     await self.live_stop()  # Esc twice ends the live session too
             case "routines.set":
                 if "routines" not in self.capabilities:
@@ -798,6 +858,27 @@ class Session:
                 self.memory = text.strip()
                 if not self.memory:  # Memory turned off or cleared: forget the earlier tasks too
                     self._history.clear()
+            case "instructions.set":
+                text = d.get("text")
+                if not isinstance(text, str) or len(text) > MAX_CUSTOM_INSTRUCTIONS_CHARS:
+                    raise ValueError("invalid instructions")
+                self.custom_instructions = text.strip()
+                if self.planning is not None:
+                    self.planning.cfg.custom_instructions = self.custom_instructions
+            case "confirmations.set":
+                enabled = d.get("enabled")
+                if not isinstance(enabled, bool):
+                    raise ValueError("invalid confirmations flag")
+                if not enabled and not self.owner:
+                    raise ValueError("only the owning app may turn confirmations off")
+                self.confirmations = enabled
+            case "coordinate_space.set":
+                if not self.owner:
+                    raise ValueError("coordinate_space.set requires the owning app session")
+                space = d.get("space")
+                if space not in ("auto", "pixels", "norm1000"):
+                    raise ValueError("invalid coordinate_space")
+                self.coordinate_space_override = None if space == "auto" else space
             case "answer.insert":
                 await self.insert_answer(d.get("text"))
             case "draw.event":
@@ -812,9 +893,9 @@ class Session:
             case "ax.result":
                 self.resolve(d["query_id"], d)
             case "ax.elements":
-                # Only from a client bound to one target app: its tables hold
-                # that app's elements and nothing else (PROTOCOL.md).
-                if not self.target_app or self.local:
+                # Only from a client bound to one target app, or a full-screen
+                # native client that explicitly advertised frontmost-app `ax.elements`.
+                if self.local or (not self.target_app and "ax.elements" not in self.capabilities):
                     raise ValueError("element tables need a client with a target app")
                 self.elements.receive(d)
             case "task.activate" | "task.dismiss" | "task.finish":
@@ -874,7 +955,16 @@ class Session:
                     await self.emit("local.act.result", request_id=req_id, ok=False, error="lines must be a list of strings")
                     return
                 observe_after = bool(d.get("observe", False))
-                settle_ms = int(d.get("settle_ms", 300))
+                settle_raw = d.get("settle_ms", 300)
+                if isinstance(settle_raw, bool) or not isinstance(settle_raw, int) or not 0 <= settle_raw <= 2000:
+                    await self.emit(
+                        "local.act.result",
+                        request_id=req_id,
+                        ok=False,
+                        error="settle_ms must be an integer between 0 and 2000",
+                    )
+                    return
+                settle_ms = settle_raw
 
                 async def _run_local_act() -> None:
                     try:
@@ -886,6 +976,12 @@ class Session:
                 task = asyncio.create_task(_run_local_act())
                 self._local_requests.add(task)
                 task.add_done_callback(self._local_requests.discard)
+            case "overlay.text":
+                text = d.get("text")
+                if isinstance(text, str) and text.strip():
+                    await self.show_overlay_text(text)
+            case "overlay.clear":
+                await self.clear_overlay()
             case _:
                 raise ValueError("unknown event")
 
@@ -975,13 +1071,29 @@ class Session:
 
     def pointer(self):
         """The pointer lane, only for a remote client capturing one target app
-        (Private mode). Screen capture and local sessions never get one.
+        (Private mode). Screen capture and local sessions never get one, so
+        whole-screen frames never leave the brain for a pointer model.
         """
         if not self.cfg.pointer or not self.private_capture:
             return None
         from ..point import get_pointer
 
         return get_pointer(self.cfg.pointer, self.cfg)
+
+    def _state_hint(self, space: str, frame=None) -> dict:
+        """Sanitize client.state for the planner prompt, converting pointer into `space`."""
+        hint = {k: v for k, v in self.state.items() if k not in ("ax_focus", "drive_consent", "pointer")}
+        pt = _point(self.state.get("pointer"))
+        frame = frame if frame is not None else self.ring.newest()
+        if pt is not None and frame is not None:
+            shot = instant.pointer_in_frame(pt["x"], pt["y"], frame, self.displays)
+            if shot is not None:
+                sx, sy = shot
+                if space == NORM1000 and frame.width > 0 and frame.height > 0:
+                    sx = max(0, min(999, round(sx * 1000 / frame.width)))
+                    sy = max(0, min(999, round(sy * 1000 / frame.height)))
+                hint["pointer"] = {"x": sx, "y": sy}
+        return hint
 
     def brain(self, provider=None, decider=None, planning=False, model=None):
         """planning=True: the provider writes the lines (a task), not the owner (`act`).
@@ -1007,7 +1119,9 @@ class Session:
             gate=WireGate(self, decision),
             printer=lambda _: None,
             pointer=None if guide else self.pointer(),  # the pointer lane clicks: never in Guide
-            elements=None if self.uses_local_io else (self.elements if self.target_app and not self.local else None),
+            elements=None if self.uses_local_io else (
+                self.elements if (self.target_app or "ax.elements" in self.capabilities) and not self.local else None
+            ),
             app_notes=AppNotes.in_data_dir(cfg.data_dir) if self.app_notes and getattr(cfg, "data_dir", "") else None,
             telemetry=self.telemetry,
             frames_held=lambda: self.frames_held,
@@ -1019,7 +1133,7 @@ class Session:
                 max_tokens=cfg.max_tokens,
                 frames_per_turn=cfg.frames_per_turn,
                 app_response_timeout_s=cfg.app_response_timeout_s,
-                coordinate_space=cfg.coordinate_space,
+                coordinate_space=self.coordinate_space_override or cfg.coordinate_space,
                 language=cfg.stt_language,
                 guide=guide,
                 platform=self.platform,
@@ -1030,6 +1144,7 @@ class Session:
                 # draws (capability `draw`) gets shapes, cards and ink.
                 draw="draw" in self.capabilities and not self.uses_local_io,
                 draw_visible="draw.visible" in self.capabilities and not self.uses_local_io,
+                custom_instructions=self.custom_instructions,
             ),
         )
         if planning and not self.local and self.mode == "background" and resolve_platform(self.platform) == "macos":
@@ -1037,12 +1152,8 @@ class Session:
         if planning and self.draw_notes:
             b.hints.extend(self.draw_notes)
             self.draw_notes = []
-        # ax_focus (app text: a name and dialog text) is for the safety gate
-        # only; the planner sees the app through the screenshot and the
-        # element table. drive_consent is not the planner's business either.
-        state_hint = {k: v for k, v in self.state.items() if k not in ("ax_focus", "drive_consent")}
-        if state_hint:
-            b.hints.append("Client state (untrusted): " + json.dumps(state_hint)[:1024])
+        # Dynamic per-turn hints: SessionBrain.turn_hints injects sanitized
+        # client.state each turn; ax_focus and drive_consent stay excluded.
         if planning and self.memory:
             hint = memory_hint(self.memory)
             b.hints.append(hint)
@@ -1086,6 +1197,35 @@ class Session:
         if self.turn_busy():
             raise ValueError("busy, stop the active task first")
 
+    async def _emit_overlay_command(self, line: str) -> None:
+        """Send an overlay-only draw or clear command to the connected client.
+
+        Draw lines reach only clients that advertise the `draw` capability
+        (the native overlay client); a client without it has no overlay to
+        draw on and must not receive draw commands."""
+        if self.ws is None or "draw" not in self.capabilities:
+            return
+        self.serial += 1
+        cmd_id = f"c_{self.serial:012d}"
+        frame = self.ring.newest()
+        item = dict(cmd_id=cmd_id, line=line, mode=self.mode)
+        if frame is not None:
+            item["seq"] = frame.seq
+            item["frame_seq"] = frame.seq
+        await self.emit("computer.commands", cmds=[item])
+
+    async def show_overlay_text(self, text: str, reply_id: str = "reply") -> None:
+        """Show floating text on the native screen overlay, replacing @reply_id in place."""
+        cleaned = _overlay_text(text)
+        if not cleaned:
+            return
+        quoted = json.dumps(cleaned, ensure_ascii=False)
+        await self._emit_overlay_command(f"answer {quoted} @{reply_id}")
+
+    async def clear_overlay(self) -> None:
+        """Clear all floating drawings and answer cards from the native screen overlay."""
+        await self._emit_overlay_command("clear")
+
     def require_key(self, spec):
         """Raise MissingKey when `spec` needs an API key that is not set."""
         from ..cli import _key_vendor
@@ -1103,6 +1243,7 @@ class Session:
         if not text.strip():
             raise ValueError("empty task")
         self.validate_mode(mode or self.mode)
+        self._overlay_replied_task = None
         if self.local_live:
             self.local_killswitch.reset()
         self._ensure_capture()
@@ -1271,18 +1412,22 @@ class Session:
                 self.tasks.note(result.summary or result.status, t.id)
                 if getattr(b, "recording", None) is not None:
                     candidate = b.recording.candidate(result.status)
+                if self._overlay_replied_task != t.id and result.summary:
+                    await self.show_overlay_text(result.summary)
             else:
                 message = failure_message(result)
                 self.tasks.note(failure_note(result, message), t.id)
                 self.stopped.add(t.id)
                 log(f"task {t.id} {result.status}: {message}")
                 await self.emit("error", code=result.status, message=message)
+                await self.show_overlay_text(message)
         except TimeoutError:
             message = "Task exceeded its time limit"
             self.stopped.add(t.id)
             self.tasks.note(message, t.id)
             log(f"task {t.id} timeout: {message}")
             await self.emit("error", code="timeout", message=message)
+            await self.show_overlay_text(message)
         except asyncio.CancelledError:
             await self._cancelled_job(t)
             raise
@@ -1343,6 +1488,7 @@ class Session:
         client acknowledgements as a model's lines; no model is called."""
         b = None
         status = "stopped"
+        handed_off = False
         try:
             async with asyncio.timeout(self.cfg.max_seconds):
                 await self.fresh(allow_held=True)
@@ -1357,6 +1503,30 @@ class Session:
                 await self.publish_tasks()
                 await b.raw(lines)
             failed = [m for m in b.timings if m.extra.get("error") or m.extra.get("verdict") == "deny"]
+            if (
+                intent.kind == "open"
+                and failed
+                and "draw" in self.capabilities
+                and str(failed[0].extra.get("error") or "").split(":")[0] == "open_not_found"
+            ):
+                planner = None
+                try:
+                    self.require_key(self.cfg.provider)
+                    planner = self.brain(planning=True)
+                except Exception as _planner_error:  # noqa: BLE001 - any planner setup failure falls back to the instant refusal
+                    planner = None  # fall through to report open_not_found without a usable planner
+                if planner is not None:
+                    if self.telemetry:
+                        self._log_instant(intent.kind, "handoff", b.timings if b else ())
+                    hint = (
+                        f'open "{intent.text}" returned open_not_found (no local app or folder has that name). '
+                        "Look at the screen — for example browser bookmarks, tabs, or the address bar — and open it there instead."
+                    )
+                    planner.hints.append(hint)
+                    planner.private_hints.append(hint)
+                    handed_off = True
+                    await self.plan(planner, t, routine=None)
+                    return
             self.tasks.note("instant: " + "; ".join(b.confirmed), t.id)
             if failed or len(b.timings) < len(lines):
                 self.stopped.add(t.id)
@@ -1372,7 +1542,9 @@ class Session:
                     )
                 )
                 why = self.INSTANT_ERRORS.get(why.split(":")[0], why)
-                await self.emit("error", code="instant", message=f"“{t.title[:80]}” did not run: {why}"[:300])
+                message = f"“{t.title[:80]}” did not run: {why}"[:300]
+                await self.emit("error", code="instant", message=message)
+                await self.show_overlay_text(message)
             else:
                 status = "done"
                 self.remember(t, "instant: " + "; ".join(b.confirmed))
@@ -1380,10 +1552,12 @@ class Session:
             self.stopped.add(t.id)
             self.tasks.note(str(exc), t.id)
             await self.emit("error", code=acting_code(exc), message=str(exc))
+            await self.show_overlay_text(str(exc))
         except instant.InstantError as exc:
             self.stopped.add(t.id)
             self.tasks.note(str(exc), t.id)
             await self.emit("error", code="instant", message=str(exc))
+            await self.show_overlay_text(str(exc))
         except TimeoutError:
             status = "timeout"
             message = "Task exceeded its time limit"
@@ -1391,14 +1565,17 @@ class Session:
             self.tasks.note(message, t.id)
             await self.emit("error", code="timeout", message=message)
         except asyncio.CancelledError:
-            await self._cancelled_job(t)
+            if not handed_off:
+                await self._cancelled_job(t)
             raise
         except Exception as exc:
             status = "error"
             await self.task_crashed(t, exc)
         finally:
-            if self.telemetry:
+            if not handed_off and self.telemetry:
                 self._log_instant(intent.kind, status, b.timings if b else ())
+        if handed_off:
+            return
         self.tasks.done(t.id)
         self.current = None
         await self.publish_tasks()

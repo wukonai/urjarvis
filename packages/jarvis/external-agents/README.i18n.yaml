@@ -9,11 +9,38 @@
   en: c580172561a92193
   zh: 001daa89fb4d46e1
 /urjarvis-dsh-external-agents/summary:
-  en: 4a94254a87827fff
-  zh: e65ff6a6a8e9affd
+  en: 31eb9152caca54b1
+  zh: 5d71416983b4fd17
+/urjarvis-dsh-external-agents/table-of-contents:
+  en: f2596e495646d651
+  zh: 339d7c08e1973d90
+/urjarvis-dsh-external-agents/use-this-package:
+  en: 56bdf3a0c7837c9d
+  zh: e5d01efec6c240ed
 /urjarvis-dsh-external-agents/service-api:
-  en: 608f18b456c778ba
-  zh: 25b50c5a16a7a5e4
+  en: 1d108b644982b65a
+  zh: 54ca971d5ba8ea69
 /urjarvis-dsh-external-agents/configuration:
   en: e6ed8ca1294116ab
-  zh: a42d16904b9af064
+  zh: a46ffbc55a07134c
+/urjarvis-dsh-external-agents/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/urjarvis-dsh-external-agents/model-experience/external-agent-route-and-subagent-provider:
+  en: 3b94655b36944fd3
+  zh: f545a9d46d5d4c30
+/urjarvis-dsh-external-agents/model-experience/external-agent-route-and-subagent-provider/what-the-model-sees:
+  en: 21c45bc5ac0d6469
+  zh: c66a556a2c916dd1
+/urjarvis-dsh-external-agents/model-experience/external-agent-route-and-subagent-provider/token-effect:
+  en: 190c5b80cb9790ea
+  zh: f3c19804a1680a0f
+/urjarvis-dsh-external-agents/model-experience/external-agent-route-and-subagent-provider/kv-cache-effect:
+  en: f04c1d3406700964
+  zh: 0f2ba01f03ffa41d
+/urjarvis-dsh-external-agents/known-limitations-and-deferred-work:
+  en: b9247f7ad4304b30
+  zh: 34eb5651f5841c8c
+/urjarvis-dsh-external-agents/known-limitations-and-deferred-work/dev-note:
+  en: 1553480a58d7dedb
+  zh: 8d27d747330b66a3

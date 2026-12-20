@@ -499,6 +499,8 @@ async function probeCustomAgent(
 /**
  * Discover all built-in and custom external agents on this machine in parallel.
  * Custom entries with the same id as a built-in entry override the built-in descriptor.
+ * @param options - optional probe settings and injectable environment overrides.
+ * @returns descriptors for every built-in and custom agent found or configured.
  */
 export async function discoverExternalAgents(
   options: DiscoveryOptions = {},

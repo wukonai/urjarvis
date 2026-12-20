@@ -49,6 +49,7 @@ export class VadListener implements ObservableSnapshot<MicSnapshot> {
   private silentGain: GainNode | undefined
   private workletUrl: string | undefined
   private generation = 0
+  private utteranceEpoch = 0
   private pendingTail: Promise<void> = Promise.resolve()
 
   constructor(private readonly onUtterance: (audioBase64: string) => Promise<void>) {}
@@ -97,6 +98,7 @@ export class VadListener implements ObservableSnapshot<MicSnapshot> {
    */
   setMuted(muted: boolean): void {
     if (this.snapshot.muted === muted) return
+    this.utteranceEpoch += 1
     this.vad.resetBuffers()
     if (this.snapshot.state === 'off' || this.snapshot.state === 'error' || this.snapshot.state === 'starting') {
       this.publish({ muted })
@@ -207,6 +209,7 @@ export class VadListener implements ObservableSnapshot<MicSnapshot> {
   /** Stop microphone capture and release all Web Audio resources. */
   async stop(): Promise<void> {
     this.generation += 1
+    this.utteranceEpoch += 1
     await this.teardownAudio()
     this.vad.resetBuffers()
     this.publish({ state: 'off', level: 0, errorKind: undefined })
@@ -237,7 +240,9 @@ export class VadListener implements ObservableSnapshot<MicSnapshot> {
   }
 
   private enqueueUtterance(audioBase64: string): void {
+    const epoch = this.utteranceEpoch
     this.pendingTail = this.pendingTail.then(async () => {
+      if (epoch !== this.utteranceEpoch) return
       try {
         await this.onUtterance(audioBase64)
       } catch (error) {

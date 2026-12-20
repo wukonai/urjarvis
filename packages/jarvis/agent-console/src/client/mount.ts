@@ -76,6 +76,9 @@ async function switchSessionToExternalAgent(
 /**
  * Mount the `urjarvisAgentConsole` Remote, follow its live stream, and register the sidebar panel
  * and composer engine switcher.
+ * @param ctx - Cordis client context providing slots, locale, remote, and access services.
+ * @param contribution - generated remote contribution for `urjarvisAgentConsole`.
+ * @returns disposer that tears down the mounted remote registrations.
  */
 export async function mountAgentConsole(
   ctx: Context,

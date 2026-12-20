@@ -139,7 +139,19 @@ it('exposes a directory picker only to the local application document', async ()
     vi.stubGlobal('location', new URL(url))
     await import('../src/preload-app.ts')
     expect(electron.contextBridge.exposeInMainWorld.mock.calls.some(([name]) => name === '__DSH_DIRECTORY_PICKER__')).toBe(false)
+    expect(electron.contextBridge.exposeInMainWorld.mock.calls.some(([name]) => name === '__DSH_FILE_PICKER__')).toBe(false)
   }
+})
+
+it('exposes the generic file picker only to the local application document', async () => {
+  vi.stubGlobal('location', new URL('dsh-app://app/'))
+  await import('../src/preload-app.ts')
+  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === '__DSH_FILE_PICKER__')?.[1] as {
+    pick(options?: { multiple?: boolean }): Promise<string[] | null>
+  }
+  electron.ipcRenderer.invoke.mockResolvedValue(['/docs/spec.pdf'])
+  await expect(api.pick({ multiple: false })).resolves.toEqual(['/docs/spec.pdf'])
+  expect(electron.ipcRenderer.invoke).toHaveBeenCalledExactlyOnceWith(DESKTOP_IPC.filePick, { multiple: false })
 })
 
 it('reports host paths of picked files only to the local application document', async () => {

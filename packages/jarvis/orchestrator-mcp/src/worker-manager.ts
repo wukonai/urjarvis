@@ -115,7 +115,11 @@ export class OrchestratorWorkerManager {
     private readonly branchPrefix = 'jarvis-worker-',
   ) {}
 
-  /** Subscribe to any worker or task state mutation; returns an unsubscribe callback. */
+  /**
+   * Subscribe to any worker or task state mutation; returns an unsubscribe callback.
+   * @param listener - callback invoked after each mutation.
+   * @returns disposer that unsubscribes the listener.
+   */
   onChange(listener: () => void): () => void {
     this.changeListeners.add(listener)
     return () => { this.changeListeners.delete(listener) }
@@ -146,20 +150,30 @@ export class OrchestratorWorkerManager {
     }
   }
 
-  /** List all known orchestrated workers, newest first. */
+  /**
+   * List all known orchestrated workers, newest first.
+   * @returns read-only worker views ordered by update time.
+   */
   listWorkers(): OrchestratorWorkerView[] {
     return [...this.workers.values()]
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .map(w => this.toWorkerView(w))
   }
 
-  /** Inspect one worker by id. */
+  /**
+   * Inspect one worker by id.
+   * @param workerId - worker identifier.
+   * @returns matching worker view, or `undefined` when absent.
+   */
   getWorker(workerId: string): OrchestratorWorkerView | undefined {
     const worker = this.workers.get(workerId)
     return worker === undefined ? undefined : this.toWorkerView(worker)
   }
 
-  /** List all currently unanswered worker questions / permission escalations. */
+  /**
+   * List all currently unanswered worker questions / permission escalations.
+   * @returns pending question views ordered by creation time.
+   */
   listPendingQuestions(): WorkerQuestionView[] {
     const result: WorkerQuestionView[] = []
     for (const worker of this.workers.values()) {
@@ -173,11 +187,19 @@ export class OrchestratorWorkerManager {
   /**
    * Spawn a new background external-agent worker, creating an isolated Git worktree
    * (or non-Git task subdirectory) when `isolate !== false`.
+   * @param request - agent id, prompt, cwd, and optional isolation/task options.
+   * @returns initial view of the spawned worker.
    */
   async spawnWorker(request: SpawnWorkerRequest): Promise<OrchestratorWorkerView> {
     const descriptor = await this.externalAgents.getAgent(request.agentId)
     if (descriptor === undefined || !descriptor.available) {
       throw new Error(`external agent "${request.agentId}" is not available on this computer`)
+    }
+    if (request.taskId !== undefined) {
+      await this.ensureTasksLoaded()
+      if (!this.tasks.has(request.taskId)) {
+        throw new Error(`unknown task "${request.taskId}"`)
+      }
     }
 
     const workerId = `wrk_${randomUUID().slice(0, 12)}`
@@ -214,6 +236,10 @@ export class OrchestratorWorkerManager {
 
   /**
    * Send a follow-up prompt to an existing worker, resuming its `nativeSessionId`.
+   * @param workerId - target worker identifier.
+   * @param prompt - follow-up prompt text.
+   * @param options - optional permission mode and timeout override.
+   * @returns worker view after the turn starts.
    */
   sendToWorker(
     workerId: string,
@@ -231,7 +257,11 @@ export class OrchestratorWorkerManager {
     return Promise.resolve(this.toWorkerView(worker))
   }
 
-  /** Cancel a running or waiting worker. */
+  /**
+   * Cancel a running or waiting worker.
+   * @param workerId - target worker identifier.
+   * @returns worker view after cancellation.
+   */
   cancelWorker(workerId: string): OrchestratorWorkerView {
     const worker = this.workers.get(workerId)
     if (worker === undefined) {
@@ -243,6 +273,7 @@ export class OrchestratorWorkerManager {
       pending.reject(new Error('worker cancelled'))
     }
     worker.abortController?.abort(new Error('cancelled by coordinator'))
+    delete worker.abortController
     worker.status = 'cancelled'
     worker.updatedAt = Date.now()
     void this.persistWorker(worker)
@@ -254,6 +285,10 @@ export class OrchestratorWorkerManager {
    * Event-driven async wait for one or more workers (no polling).
    * Wakes immediately if any target worker is already terminal or waiting on a question,
    * otherwise suspends until the next worker state transition or timeout.
+   * @param workerIds - optional worker ids to watch; all workers when omitted.
+   * @param timeoutMs - maximum wait duration in milliseconds.
+   * @param signal - optional abort signal cancelling the wait.
+   * @returns terminal worker views, pending questions, and whether the wait timed out.
    */
   async waitWorkers(
     workerIds?: readonly string[],
@@ -330,6 +365,10 @@ export class OrchestratorWorkerManager {
   /**
    * Called by a worker (via MCP `ask_coordinator` or high-risk permission escalation) to pause
    * and wait for the coordinator or user to provide an answer.
+   * @param workerId - worker asking the question.
+   * @param prompt - question or escalation text.
+   * @param options - optional kind, choices, and detail for the UI card.
+   * @returns the coordinator's reply text.
    */
   askCoordinator(
     workerId: string,
@@ -339,6 +378,9 @@ export class OrchestratorWorkerManager {
     const worker = this.workers.get(workerId)
     if (worker === undefined) {
       return Promise.reject(new Error(`unknown worker "${workerId}"`))
+    }
+    if (worker.pendingQuestion !== undefined) {
+      return Promise.reject(new Error(`worker "${workerId}" already has a pending question "${worker.pendingQuestion.view.questionId}"`))
     }
 
     const questionView: WorkerQuestionView = {
@@ -362,6 +404,10 @@ export class OrchestratorWorkerManager {
 
   /**
    * Called by the coordinator (or human UI) to answer a worker's pending question or permission escalation.
+   * @param workerId - worker holding the pending question.
+   * @param answer - reply text or permission decision.
+   * @param questionId - optional question id that must match the active one.
+   * @returns worker view after resuming.
    */
   answerWorkerQuestion(workerId: string, answer: string, questionId?: string): OrchestratorWorkerView {
     const worker = this.workers.get(workerId)
@@ -386,6 +432,10 @@ export class OrchestratorWorkerManager {
 
   // ── Task DAG Board ────────────────────────────────────────────────────────────
 
+  /**
+   * List every task on the shared DAG board, oldest first.
+   * @returns task views ordered by creation time.
+   */
   async listTasks(): Promise<OrchestratorTaskView[]> {
     await this.ensureTasksLoaded()
     return [...this.tasks.values()]
@@ -393,6 +443,11 @@ export class OrchestratorWorkerManager {
       .map(task => this.toTaskView(task))
   }
 
+  /**
+   * Create a task on the shared DAG board.
+   * @param request - title, optional description, blockers, assignee, and write scopes.
+   * @returns created task view.
+   */
   async createTask(request: CreateOrchestratorTaskRequest): Promise<OrchestratorTaskView> {
     await this.ensureTasksLoaded()
     const title = request.title.trim()
@@ -422,6 +477,11 @@ export class OrchestratorWorkerManager {
     return this.toTaskView(task)
   }
 
+  /**
+   * Update a task's status, assignment, blockers, summary, or write scopes.
+   * @param request - task id plus fields to change.
+   * @returns updated task view.
+   */
   async updateTask(request: UpdateOrchestratorTaskRequest): Promise<OrchestratorTaskView> {
     await this.ensureTasksLoaded()
     const task = this.tasks.get(request.taskId)
@@ -429,11 +489,17 @@ export class OrchestratorWorkerManager {
       throw new Error(`unknown task "${request.taskId}"`)
     }
     if (request.blockedBy !== undefined) {
-      for (const blockerId of request.blockedBy) {
+      const nextBlockedBy = [...new Set(request.blockedBy)]
+      for (const blockerId of nextBlockedBy) {
         if (blockerId === task.id) throw new Error('a task cannot block itself')
         if (!this.tasks.has(blockerId)) throw new Error(`blocker task "${blockerId}" does not exist`)
       }
-      task.blockedBy = [...new Set(request.blockedBy)]
+      for (const blockerId of nextBlockedBy) {
+        if (this.blockerReaches(blockerId, task.id)) {
+          throw new Error(`task "${task.id}" cannot be blocked by "${blockerId}": that would create a dependency cycle`)
+        }
+      }
+      task.blockedBy = nextBlockedBy
     }
     if (request.status === 'in_progress' || request.status === 'completed') {
       const unresolved = task.blockedBy.filter((blockerId) => {
@@ -580,6 +646,19 @@ export class OrchestratorWorkerManager {
     }
   }
 
+  private blockerReaches(startId: string, targetId: string): boolean {
+    const seen = new Set<string>()
+    const stack = [startId]
+    while (stack.length > 0) {
+      const current = stack.pop()
+      if (current === undefined || seen.has(current)) continue
+      if (current === targetId) return true
+      seen.add(current)
+      for (const next of this.tasks.get(current)?.blockedBy ?? []) stack.push(next)
+    }
+    return false
+  }
+
   private toTaskView(task: StoredTask): OrchestratorTaskView {
     const ready = task.status === 'pending' && task.blockedBy.every((blockerId) => {
       const blocker = this.tasks.get(blockerId)
@@ -656,14 +735,14 @@ export class OrchestratorWorkerManager {
 
   private notifyWake(workerId: string): void {
     for (const listener of this.wakeListeners) {
-      try { listener(workerId) } catch { /* isolated */ }
+      try { listener(workerId) } catch (error) { void error /* isolated */ }
     }
     this.notifyChange()
   }
 
   private notifyChange(): void {
     for (const listener of this.changeListeners) {
-      try { listener() } catch { /* isolated */ }
+      try { listener() } catch (error) { void error /* isolated */ }
     }
   }
 }

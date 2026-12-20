@@ -10,6 +10,7 @@
     "src/types.ts",
     "src/model-proxy.ts",
     "src/python-runtime.ts",
+    "src/settings-store.ts",
     "src/ws-engine.ts",
     "src/utterance-router.ts",
     "src/jarvis-tools.ts"
@@ -19,9 +20,11 @@
     { "path": "../../../vendor/schemastery" },
     { "path": "../../core/agent-default-model" },
     { "path": "../../attachment/attachment" },
+    { "path": "../../credentials/credentials" },
     { "path": "../../util/brand" },
     { "path": "../../experimental/speech-to-text" },
     { "path": "../../llm/llm" },
+    { "path": "../account/tsconfig.host.json" },
     { "path": "../../core/system-prompt" },
     { "path": "../../core/tools" },
     { "path": "../../typert/protocol" }

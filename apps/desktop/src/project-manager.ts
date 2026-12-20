@@ -26,6 +26,7 @@ import { initProfile, readProfileManifest, writeProfileBundles, removeLinkProjec
 import { PROFILE_TEMPLATES, type ProfileTemplate } from '@deepseek-ai/dsh-official-bundles'
 import { activeDesktopBrand } from './jarvis-brand.ts'
 import { offerBrandBundles } from './jarvis-profile-bundles.ts'
+import { migrateDesktopProfile } from './jarvis-profile-migration.ts'
 
 const PROJECT_NAME = '@deepseek-ai/dsh-desktop-runtime'
 const DSH_PACKAGE = '@deepseek-ai/dsh'
@@ -93,6 +94,8 @@ export class DesktopProjectManager {
       readDesktopRuntime(this.runtime.dsh)
       migrateProfileSettings(this.paths.profile)
       createPluginProfile(this.paths.profile)
+      // Self-heal broken link: plugins, retired bundles, and corrupt patch files before offering brand bundles.
+      migrateDesktopProfile(this.paths.profile)
       // Brand bundles a later release added reach existing profiles once (src/jarvis-profile-bundles.ts).
       offerBrandBundles(this.paths.profile, activeDesktopBrand().bundles)
       removeLinkProjections(this.paths.profile)

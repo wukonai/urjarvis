@@ -40,7 +40,11 @@ function splitCsv(value: string | boolean | undefined): string[] | undefined {
   return value.split(',').map(s => s.trim()).filter(s => s.length > 0)
 }
 
-/** Translate CLI subcommand & flags into an orchestrator bridge tool invocation. */
+/**
+ * Translate CLI subcommand & flags into an orchestrator bridge tool invocation.
+ * @param args - CLI arguments after the script name.
+ * @returns tool name and arguments for the orchestrator HTTP API.
+ */
 export function parseCliCommand(args: readonly string[]): CliInvocation {
   const [command, ...rest] = args
   const flags = parseFlags(rest)
@@ -120,7 +124,12 @@ export function parseCliCommand(args: readonly string[]): CliInvocation {
   }
 }
 
-/** Execute one CLI bridge call against the local orchestrator HTTP endpoint. */
+/**
+ * Execute one CLI bridge call against the local orchestrator HTTP endpoint.
+ * @param cliArgs - CLI arguments describing the subcommand and flags.
+ * @param envMap - environment holding the orchestrator URL and bearer token.
+ * @returns decoded JSON response from the orchestrator endpoint.
+ */
 export async function runOrchestratorCli(cliArgs: readonly string[], envMap: NodeJS.ProcessEnv = env): Promise<unknown> {
   const baseUrl = envMap.URJARVIS_ORCHESTRATOR_URL
   const token = envMap.URJARVIS_ORCHESTRATOR_TOKEN

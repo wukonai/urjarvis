@@ -96,7 +96,34 @@ public final class CGEventPoster: EventPoster {
         return CGEvent(source: nil)?.location ?? .zero
     }
 
-    private var downStrokes: [String: KeyStroke] = [:]
+    /// Key strokes held down, so a key goes up with the code and layer flags
+    /// it went down with even if the layout changed while it was held (same
+    /// rule as Python `quartz.py`). A failed or unmatched keyUp still clears
+    /// the entry.
+    struct DownStrokes {
+        private var strokes: [String: KeyStroke] = [:]
+
+        mutating func stroke(for key: String, isDown: Bool, resolve: (String) -> KeyStroke?) -> KeyStroke? {
+            if !isDown { return strokes.removeValue(forKey: key) ?? resolve(key) }
+            let s = strokes[key] ?? resolve(key)
+            if let s { strokes[key] = s }
+            return s
+        }
+
+        var isEmpty: Bool { strokes.isEmpty }
+    }
+
+    private var downStrokes = DownStrokes()
+
+    /// A Unicode keyboard event for `text`; both key down and key up carry the
+    /// same string (Python `quartz.py` sets it on both).
+    func unicodeEvent(_ text: String, down: Bool, flags: UInt64) -> CGEvent? {
+        guard let ev = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down) else { return nil }
+        let units = Array(text.utf16)
+        units.withUnsafeBufferPointer { ev.keyboardSetUnicodeString(stringLength: units.count, unicodeString: $0.baseAddress) }
+        tag(ev, flags: flags)
+        return ev
+    }
 
     public func post(_ e: OSEvent, to target: PostTarget) throws {
         let point = (e.x != nil && e.y != nil) ? CGPoint(x: e.x!, y: e.y!) : currentPoint(target)
@@ -129,22 +156,21 @@ public final class CGEventPoster: EventPoster {
             lastPoint[target] = point
         case .keyDown, .keyUp:
             // Character keys follow the user's layout (AZERTY code 0 is "q").
-            guard let key = e.key, let stroke = downStrokes[key] ?? KeyboardLayout.shared.resolveStroke(key),
+            guard let key = e.key,
+                let stroke = downStrokes.stroke(for: key, isDown: e.kind == .keyDown,
+                                                resolve: { KeyboardLayout.shared.resolveStroke($0) }),
                 let ev = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(stroke.code), keyDown: e.kind == .keyDown)
             else { throw PostError.createFailed(e.kind.rawValue) }
             tag(ev, flags: e.flags | stroke.flags)
             deliver(ev, target)
-            downStrokes[key] = e.kind == .keyDown ? stroke : nil
         case .unicode:
-            let units = Array((e.text ?? "").utf16)
             for down in [true, false] {
-                guard let ev = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down) else {
+                guard let ev = unicodeEvent(e.text ?? "", down: down, flags: e.flags) else {
                     throw PostError.createFailed("unicode")
                 }
-                units.withUnsafeBufferPointer { ev.keyboardSetUnicodeString(stringLength: units.count, unicodeString: $0.baseAddress) }
-                tag(ev, flags: e.flags)
                 deliver(ev, target)
             }
+            usleep(3000)
         case .scroll:
             guard let ev = CGEvent(scrollWheelEvent2Source: source, units: .line, wheelCount: 2, wheel1: Int32(e.dy), wheel2: Int32(e.dx), wheel3: 0) else {
                 throw PostError.createFailed("scroll")

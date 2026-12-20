@@ -33,11 +33,11 @@ function packageRootDir(): string {
   const currentDir = dirname(fileURLToPath(import.meta.url))
   const direct = join(currentDir, '..', 'engine', 'src', 'freefall', 'friday_server.py')
   if (existsSync(resolveUnpacked(direct))) {
-    return resolve(dirname(resolveUnpacked(direct)), '..', '..')
+    return resolve(dirname(resolveUnpacked(direct)), '..', '..', '..')
   }
   const nested = join(currentDir, '..', '..', 'engine', 'src', 'freefall', 'friday_server.py')
   if (existsSync(resolveUnpacked(nested))) {
-    return resolve(dirname(resolveUnpacked(nested)), '..', '..')
+    return resolve(dirname(resolveUnpacked(nested)), '..', '..', '..')
   }
   return resolve(currentDir, '..')
 }

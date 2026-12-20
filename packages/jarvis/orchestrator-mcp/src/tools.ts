@@ -44,7 +44,12 @@ function toParameterProperty(prop: Record<string, unknown>, isRequired: boolean)
   }
 }
 
-/** Register every coordinator-role orchestrator tool on `ctx.tools`. */
+/**
+ * Register every coordinator-role orchestrator tool on `ctx.tools`.
+ * @param ctx - Cordis host context providing the tools service.
+ * @param specs - tool specifications shared with MCP.
+ * @param getDefaultCwd - fallback working directory for tool calls.
+ */
 export function registerBuiltinOrchestratorTools(
   ctx: Context,
   specs: readonly OrchestratorToolSpec[],

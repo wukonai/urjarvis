@@ -14,6 +14,7 @@ import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/c
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { ConsoleAgentCategory, ConsoleAgentView } from '../types.ts'
 import type { AgentConsoleKey, NS } from './locales.ts'
+import { protocolLabelKey } from './protocol-label.ts'
 import type { AgentConsoleOperations, AgentConsoleSnapshot } from './store.ts'
 import css from './AgentConsolePage.module.css'
 
@@ -205,11 +206,17 @@ export function AgentConsolePage({ useAgentConsole, operations, t }: AgentConsol
                       <input
                         type="text"
                         className={clsx(css.input)}
+                        aria-label={t('question.replyAria', { title: q.workerTitle })}
                         value={replyDrafts[q.id] ?? ''}
                         placeholder={t('question.replyPlaceholder')}
                         onChange={(e) => {
                           const val = e.target.value
                           setReplyDrafts(prev => ({ ...prev, [q.id]: val }))
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+                          e.preventDefault()
+                          void handleAnswer(q.workerId, q.id, replyDrafts[q.id] ?? '')
                         }}
                       />
                       <button
@@ -245,8 +252,8 @@ export function AgentConsolePage({ useAgentConsole, operations, t }: AgentConsol
                           <div className={clsx(css.itemMain)}>
                             <strong>{agent.name}</strong>
                             <span className={clsx(css.meta)}>
-                              {agent.id} · {agent.protocol.toUpperCase()}
-                              {agent.version ? ` · v${agent.version}` : ''}
+                              {t('meta.protocol', { id: agent.id, protocol: t(protocolLabelKey(agent.protocol)) })}
+                              {agent.version ? t('meta.version', { version: agent.version }) : ''}
                             </span>
                           </div>
                           <div className={clsx(css.itemRight)}>
@@ -329,9 +336,9 @@ export function AgentConsolePage({ useAgentConsole, operations, t }: AgentConsol
                     value={customProtocol}
                     onChange={(e) => { setCustomProtocol(e.target.value as 'acp' | 'stream-json' | 'pty') }}
                   >
-                    <option value="acp">ACP</option>
-                    <option value="stream-json">stream-json</option>
-                    <option value="pty">PTY</option>
+                    <option value="acp">{t('protocol.acp')}</option>
+                    <option value="stream-json">{t('protocol.stream-json')}</option>
+                    <option value="pty">{t('protocol.pty')}</option>
                   </select>
                 </label>
               </div>

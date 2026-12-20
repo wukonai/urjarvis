@@ -251,12 +251,19 @@ export class RemoteWorkersService extends TypertRemoteService {
     await this.coordinatorApprovals.decide(id, decision, signal)
   }
 
-  /** Current pending remote approvals for aggregation services such as Agent Console. */
+  /**
+   * Current pending remote approvals for aggregation services such as Agent Console.
+   * @returns pending remote approval views.
+   */
   pendingApprovals(): readonly RemoteApprovalView[] {
     return this.coordinatorApprovals.list()
   }
 
-  /** Subscribe to pending remote approval changes on this computer. */
+  /**
+   * Subscribe to pending remote approval changes on this computer.
+   * @param listener - callback invoked after each change.
+   * @returns disposer that unsubscribes the listener.
+   */
   watchApprovals(listener: () => void): () => void {
     return this.coordinatorApprovals.watch(listener)
   }
@@ -345,6 +352,9 @@ export class RemoteWorkersService extends TypertRemoteService {
 
   /**
    * Protocol v2: list native external agents installed on a paired remote computer.
+   * @param id - paired computer id.
+   * @param signal - request cancellation signal.
+   * @returns remote agent descriptors reported by the paired computer.
    */
   async listRemoteAgents(id: MachineId, signal: AbortSignal): Promise<V2RemoteAgent[]> {
     const res = await this.senderSide.request(id, '/v2/agents', {}, signal)
@@ -357,6 +367,10 @@ export class RemoteWorkersService extends TypertRemoteService {
   /**
    * Protocol v2: start a remote task directly on a native external agent installed on the paired computer
    * (no borrowed model required), supporting both Git repositories and plain non-Git directories.
+   * @param id - paired computer id.
+   * @param request - task prompt, agent id, workspace target, and options.
+   * @param signal - request cancellation signal.
+   * @returns started task metadata from the paired computer.
    */
   async startRemoteV2Task(id: MachineId, request: V2StartRequest, signal: AbortSignal): Promise<V2StartedReply> {
     const res = await this.senderSide.request(id, '/v2/tasks/start', request, signal)
@@ -368,6 +382,10 @@ export class RemoteWorkersService extends TypertRemoteService {
 
   /**
    * Protocol v2: send a follow-up prompt to an existing remote v2 task (resuming its native session).
+   * @param id - paired computer id.
+   * @param request - task id, follow-up prompt, and options.
+   * @param signal - request cancellation signal.
+   * @returns started task metadata from the paired computer.
    */
   async sendRemoteV2Task(id: MachineId, request: V2SendRequest, signal: AbortSignal): Promise<V2StartedReply> {
     const res = await this.senderSide.request(id, '/v2/tasks/send', request, signal)
@@ -379,6 +397,10 @@ export class RemoteWorkersService extends TypertRemoteService {
 
   /**
    * Protocol v2: wait for a remote v2 task to finish and collect its answer and SHA-256 artifact manifest.
+   * @param id - paired computer id.
+   * @param request - task id and maximum wait duration.
+   * @param signal - request cancellation signal.
+   * @returns task snapshot with status, answer, and artifacts.
    */
   async waitRemoteV2Task(id: MachineId, request: V2WaitRequest, signal: AbortSignal): Promise<V2TaskSnapshot> {
     const res = await this.senderSide.request(id, '/v2/tasks/wait', request, signal, { timeoutMs: request.waitMs + 30_000 })
@@ -390,6 +412,10 @@ export class RemoteWorkersService extends TypertRemoteService {
 
   /**
    * Protocol v2: cancel a running remote v2 task.
+   * @param id - paired computer id.
+   * @param taskId - remote task id to cancel.
+   * @param signal - request cancellation signal.
+   * @returns task snapshot after cancellation.
    */
   async cancelRemoteV2Task(id: MachineId, taskId: string, signal: AbortSignal): Promise<V2TaskSnapshot> {
     const res = await this.senderSide.request(id, '/v2/tasks/cancel', { taskId }, signal)
@@ -401,6 +427,9 @@ export class RemoteWorkersService extends TypertRemoteService {
 
   /**
    * Protocol v2: list persisted remote v2 tasks (including tasks recovered after a host restart).
+   * @param id - paired computer id.
+   * @param signal - request cancellation signal.
+   * @returns task snapshots stored on the paired computer.
    */
   async listRemoteV2Tasks(id: MachineId, signal: AbortSignal): Promise<V2TaskSnapshot[]> {
     const res = await this.senderSide.request(id, '/v2/tasks/list', {}, signal)

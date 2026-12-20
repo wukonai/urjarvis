@@ -117,7 +117,11 @@ class TestSessions extends Service {
     return Promise.resolve()
   }
 
-  async wait(request: { readonly sessionId: SessionId; readonly afterSeq: number; readonly timeoutMs: number }) {
+  async wait(request: { readonly sessionId: SessionId; readonly afterSeq: number; readonly timeoutMs: number }): Promise<{
+    readonly reason: 'idle' | 'input-required' | 'timeout'
+    readonly state: { readonly cursor: number }
+    readonly output: { readonly records: readonly unknown[]; readonly truncated: false }
+  }> {
     const agent = this.agent(request.sessionId)
     const reason = this.inputRequired ? 'input-required' as const : await Promise.race([
       agent.whenIdle().then(() => 'idle' as const),

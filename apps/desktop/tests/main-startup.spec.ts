@@ -1709,9 +1709,14 @@ describe('desktop main startup', () => {
     await import('../src/main.ts')
     await harness.preparing.promise
     const handler = harness.handlers.get(DESKTOP_IPC.boot)!
+    const window = harness.windows[0]!
+    const frame = window.webContents.mainFrame
     await expect(handler({ senderFrame: { url: 'https://other.example/' } })).rejects.toThrow('unowned renderer')
+    await expect(handler({ sender: {}, senderFrame: frame })).rejects.toThrow('non-owned application frame')
+    await expect(handler({ sender: window.webContents, senderFrame: { url: 'dsh-app://app/' } })).rejects.toThrow('non-primary frame')
     let settled = false
-    const boot = Promise.resolve(handler({ senderFrame: { url: 'dsh-app://app/' } })).then((value) => { settled = true; return value })
+    const boot = Promise.resolve(handler({ sender: window.webContents, senderFrame: frame }))
+      .then((value) => { settled = true; return value })
     await Promise.resolve()
     expect(settled).toBe(false)
     expect(harness.windows[0]!.urls).toEqual(['dsh-app://app/'])

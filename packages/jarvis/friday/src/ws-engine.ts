@@ -2,12 +2,129 @@
 
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHmac, randomBytes } from 'node:crypto'
+import { appendFile, mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import WebSocket from 'ws'
 import type { FridayActResult, FridayExecutionMode, FridayObserveResult } from './types.ts'
 
+/** Optional per-phase engine request timeouts forwarded from `FridayService` config. */
+export interface FridayEngineTimeouts {
+  readonly requestTimeoutMs?: number | undefined
+  readonly startTimeoutMs?: number | undefined
+  readonly nativeStartTimeoutMs?: number | undefined
+  readonly readyTimeoutMs?: number | undefined
+  readonly stopTimeoutMs?: number | undefined
+  readonly actTimeoutMs?: number | undefined
+}
+
+const DEFAULT_REQUEST_TIMEOUT_MS = 20_000
+const DEFAULT_NATIVE_START_TIMEOUT_MS = 25_000
+const DEFAULT_READY_TIMEOUT_MS = 15_000
+const DEFAULT_STOP_TIMEOUT_MS = 5_000
+const DEFAULT_ACT_TIMEOUT_MS = 90_000
+const ENGINE_LOG_MODE = 0o600
+
+// Environment variables safe to inherit from the host while withholding provider keys and tokens.
+const SAFE_INHERITED_ENV_KEYS = new Set([
+  'PATH',
+  'HOME',
+  'USER',
+  'LOGNAME',
+  'SHELL',
+  'LANG',
+  'LC_ALL',
+  'LC_CTYPE',
+  'TMPDIR',
+  'TMP',
+  'TEMP',
+  'SYSTEMROOT',
+  'WINDIR',
+  'COMSPEC',
+  'PATHEXT',
+  'TERM',
+  'TZ',
+  'PYTHONPATH',
+])
+
+function redactLogLine(line: string): string {
+  return line
+    .replaceAll(/\b(Authorization\s*[:=]\s*)(?:Bearer\s+)?\S+/gi, '$1[redacted]')
+    .replaceAll(/\b(Bearer\s+)\S+/gi, '$1[redacted]')
+    .replaceAll(/([?&](?:api[_-]?key|key|token|access_token|authorization)=)[^&\s]+/gi, '$1[redacted]')
+    .replaceAll(/\b(sk-[A-Za-z0-9_-]{8,})\b/g, '[redacted]')
+}
+
+function minimalInheritedEnv(baseEnv: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = {}
+  for (const [key, value] of Object.entries(baseEnv)) {
+    if (value === undefined) continue
+    if (!SAFE_INHERITED_ENV_KEYS.has(key)) continue
+    out[key] = value
+  }
+  return out
+}
+
+function isLoopbackWsUrl(raw: string): boolean {
+  let parsed: URL
+  try {
+    parsed = new URL(raw)
+  } catch {
+    return false
+  }
+  if (parsed.protocol !== 'ws:') return false
+  const host = parsed.hostname.toLowerCase()
+  if (host !== '127.0.0.1' && host !== '[::1]' && host !== '::1' && host !== 'localhost') return false
+  if (parsed.username.length > 0 || parsed.password.length > 0) return false
+  const port = Number(parsed.port)
+  return Number.isInteger(port) && port > 0 && port <= 65535
+}
+
+function sameEndpointPort(a: URL, b: URL): boolean {
+  return a.host === b.host
+}
+
+/**
+ * Validate that the engine-advertised readiness endpoints use loopback `ws://` hosts on a
+ * consistent port; non-loopback or malformed endpoints are rejected.
+ * @param wsUrl - advertised `/v1/session` URL.
+ * @param controlUrl - advertised or derived `/v1/control` URL.
+ * @returns validated endpoint pair.
+ */
+export function validateReadyEndpoints(wsUrl: string, controlUrl: string): ReadyEndpoints {
+  if (!isLoopbackWsUrl(wsUrl)) {
+    throw new Error('Friday engine advertised a non-loopback or invalid ws_url')
+  }
+  if (!isLoopbackWsUrl(controlUrl)) {
+    throw new Error('Friday engine advertised a non-loopback or invalid control_url')
+  }
+  const parsedWs = new URL(wsUrl)
+  const parsedControl = new URL(controlUrl)
+  if (!sameEndpointPort(parsedWs, parsedControl)) {
+    throw new Error('Friday engine control_url host does not match ws_url')
+  }
+  return { wsUrl: parsedWs.toString(), controlUrl: parsedControl.toString() }
+}
+
 /** Normalized platform token expected by Freefall's `session.create.platform` field. */
 export type FridayEnginePlatform = 'macos' | 'windows' | 'linux'
+
+/** Coordinate grammar accepted by Freefall's planner (`0-1000` normalized grid vs raw frame pixels). */
+export type FridayCoordinateSpace = 'auto' | 'pixels' | 'norm1000'
+
+/**
+ * Resolve the planner coordinate space expected by a specific VLM identifier.
+ * @param modelId - model or `provider/model` identifier.
+ * @returns `'norm1000'` for Qwen3-VL, DeepSeek, and Gemini models; `'pixels'` otherwise.
+ */
+export function resolveCoordinateSpaceForModel(modelId: string): 'pixels' | 'norm1000' {
+  const lower = modelId.trim().toLowerCase()
+  const name = lower.split('/').pop() ?? lower
+  if (/^qwen3-vl(?:$|[:-])/.test(name) || name.includes('deepseek') || lower.includes('gemini')) {
+    return 'norm1000'
+  }
+  return 'pixels'
+}
 
 /** Launch specification for spawning the embedded `freefall.friday_server` subprocess. */
 export interface FridayEngineLaunchConfig {
@@ -22,6 +139,10 @@ export interface FridayEngineLaunchConfig {
   readonly dataDir: string
   readonly runsDir: string
   readonly platform: FridayEnginePlatform
+  /** Optional custom instructions forwarded to Freefall's planner system prompt. */
+  readonly customInstructions?: string | undefined
+  /** Optional planner coordinate space (`auto` | `pixels` | `norm1000`). */
+  readonly coordinateSpace?: FridayCoordinateSpace | undefined
   /** Optional compiled native Freefall desktop client binary (`freefall-client` on macOS). */
   readonly nativeClientBin?: string | undefined
 }
@@ -53,6 +174,7 @@ export interface FridayConfirmRequest {
 /** Real-time event hooks pushed by {@link FridayEngineClient}. */
 export interface FridayEngineCallbacks {
   readonly onTaskUpdated?: (update: FridayTaskUpdate) => void
+  readonly onActionOk?: (taskId: number | undefined, verb: string) => void
   readonly onConfirmRequest?: (req: FridayConfirmRequest) => void
   readonly onSay?: (text: string) => void
   readonly onAnswer?: (text: string) => void
@@ -71,6 +193,18 @@ export interface FridayEngineClient {
   replyConfirm(confirmId: string, approved: boolean): Promise<void>
   observe(): Promise<FridayObserveResult>
   act(lines: readonly string[], observe?: boolean, settleMs?: number): Promise<FridayActResult>
+  /** Display persistent floating text on the native screen overlay, if supported by this client. */
+  showOverlayText?(text: string): Promise<void>
+  /** Clear floating drawings and answer cards from the native screen overlay, if supported by this client. */
+  clearOverlay?(): Promise<void>
+  /** Push updated custom instructions into a running engine session. */
+  setCustomInstructions?(text: string): Promise<void>
+  /** Push updated SafetyGate confirmation requirement into a running engine session. */
+  setConfirmations?(enabled: boolean): Promise<void>
+  /** Push updated planner coordinate space into a running engine session. */
+  setCoordinateSpace?(space: FridayCoordinateSpace): Promise<void>
+  /** Clear accumulated in-session Freefall memory and task follow-up history. */
+  clearMemory?(): Promise<void>
   close(): Promise<void>
 }
 
@@ -78,6 +212,8 @@ interface PendingWaiter<T> {
   readonly resolve: (value: T) => void
   readonly reject: (reason: Error) => void
   readonly timer: ReturnType<typeof setTimeout>
+  /** Optional requested target (e.g. mode) used to match correlated protocol acknowledgements. */
+  target?: FridayExecutionMode
 }
 
 const VALID_MODES = new Set<FridayExecutionMode>(['drive', 'guide', 'dry-run'])
@@ -146,12 +282,13 @@ export function buildEngineSpawnEnv(
   baseEnv: NodeJS.ProcessEnv = process.env,
 ): NodeJS.ProcessEnv {
   const sep = process.platform === 'win32' ? ';' : ':'
-  const existingPyPath = baseEnv.PYTHONPATH?.trim()
+  const inherited = minimalInheritedEnv(baseEnv)
+  const existingPyPath = inherited.PYTHONPATH?.trim()
   const pythonPath = existingPyPath
     ? `${launch.engineSrcDir}${sep}${existingPyPath}`
     : launch.engineSrcDir
   return {
-    ...baseEnv,
+    ...inherited,
     PYTHONUNBUFFERED: '1',
     PYTHONPATH: pythonPath,
     FREEFALL_OWNER_TOKEN: ownerToken,
@@ -162,6 +299,9 @@ export function buildEngineSpawnEnv(
     FREEFALL_JPEG_QUALITY: String(launch.jpegQuality),
     FREEFALL_REASONING_EFFORT: launch.reasoningEffort,
     FREEFALL_CONFIRMATIONS: launch.confirmations ? '1' : '0',
+    FREEFALL_LOG_SESSIONS: '1',
+    ...launch.coordinateSpace ? { FREEFALL_COORDINATE_SPACE: launch.coordinateSpace } : {},
+    ...launch.customInstructions?.trim() ? { FREEFALL_CUSTOM_INSTRUCTIONS: launch.customInstructions.trim() } : {},
     ...launch.dataDir ? { FREEFALL_DATA_DIR: launch.dataDir } : {},
     ...launch.runsDir ? { FREEFALL_RUNS_DIR: launch.runsDir } : {},
   }
@@ -189,6 +329,10 @@ export function buildNativeClientArgs(
     '--drive-consent',
     '--confirmations',
     confirmations ? 'on' : 'off',
+    '--pointer-tolerance',
+    'assistive',
+    '--no-interrupt-planning',
+    '--frontmost-elements',
     '--overlay',
   ]
 }
@@ -233,12 +377,52 @@ export class EmbeddedFreefallWsClient implements FridayEngineClient {
   private stopWaiters: PendingWaiter<void>[] = []
   private readonly observeWaiters = new Map<string, PendingWaiter<FridayObserveResult>>()
   private readonly actWaiters = new Map<string, PendingWaiter<FridayActResult>>()
+  private engineLogChain: Promise<void> = Promise.resolve()
+  private readonly requestTimeoutMs: number
+  private readonly startTimeoutMs: number
+  private readonly nativeStartTimeoutMs: number
+  private readonly readyTimeoutMs: number
+  private readonly stopTimeoutMs: number
+  private readonly actTimeoutMs: number
+
+  private initEngineLog(): string | undefined {
+    const runsDir = this.launch.runsDir.trim()
+    if (!runsDir) return undefined
+    const logPath = join(runsDir, 'friday-engine.log')
+    const header = `=== Friday session ${new Date().toISOString()} ===\n`
+    this.engineLogChain = mkdir(runsDir, { recursive: true })
+      .then(() => writeFile(logPath, redactLogLine(header), { encoding: 'utf8', mode: ENGINE_LOG_MODE }))
+      .catch((_logErr: unknown) => {
+        // Best-effort diagnostics only; never fail engine startup on log file creation.
+      })
+    return logPath
+  }
+
+  private appendEngineLog(logPath: string | undefined, tag: string, line: string): void {
+    if (logPath === undefined) return
+    const cleaned = redactLogLine(line.trimEnd())
+    if (!cleaned) return
+    this.engineLogChain = this.engineLogChain
+      .then(() => appendFile(logPath, `[${tag}] ${cleaned}\n`, { encoding: 'utf8', mode: ENGINE_LOG_MODE }))
+      .catch((_logErr: unknown) => {
+        // Best-effort diagnostics only; ignore transient file append failures.
+      })
+  }
 
   constructor(
     private readonly launch: FridayEngineLaunchConfig,
     private readonly callbacks: FridayEngineCallbacks = {},
-    private readonly requestTimeoutMs = 20_000,
-  ) {}
+    timeouts: FridayEngineTimeouts | number = {},
+  ) {
+    const resolved: FridayEngineTimeouts = typeof timeouts === 'number' ? { requestTimeoutMs: timeouts } : timeouts
+    this.requestTimeoutMs = resolved.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
+    this.startTimeoutMs = resolved.startTimeoutMs ?? this.requestTimeoutMs
+    this.nativeStartTimeoutMs = resolved.nativeStartTimeoutMs
+      ?? Math.max(this.startTimeoutMs, DEFAULT_NATIVE_START_TIMEOUT_MS)
+    this.readyTimeoutMs = resolved.readyTimeoutMs ?? DEFAULT_READY_TIMEOUT_MS
+    this.stopTimeoutMs = resolved.stopTimeoutMs ?? DEFAULT_STOP_TIMEOUT_MS
+    this.actTimeoutMs = resolved.actTimeoutMs ?? DEFAULT_ACT_TIMEOUT_MS
+  }
 
   /** Spawn the Python engine (and native `freefall-client` when available), verify HMAC owner proof, and attach. */
   async start(initialMode: FridayExecutionMode): Promise<FridaySessionCapabilities> {
@@ -248,6 +432,7 @@ export class EmbeddedFreefallWsClient implements FridayEngineClient {
     this.closed = false
     this.currentMode = initialMode
     const ownerToken = randomBytes(32).toString('hex')
+    const engineLogPath = this.initEngineLog()
 
     try {
       const child = spawn(
@@ -265,6 +450,7 @@ export class EmbeddedFreefallWsClient implements FridayEngineClient {
       errRl.on('line', (line) => {
         if (stderrLines.length >= 24) stderrLines.shift()
         stderrLines.push(line)
+        this.appendEngineLog(engineLogPath, 'brain', line)
       })
 
       const ready = await this.waitForReadyEndpoints(child, stderrLines)
@@ -284,7 +470,7 @@ export class EmbeddedFreefallWsClient implements FridayEngineClient {
           {
             stdio: ['ignore', 'pipe', 'pipe'],
             env: {
-              ...process.env,
+              ...minimalInheritedEnv(process.env),
               FREEFALL_OWNER_TOKEN: ownerToken,
             },
           },
@@ -295,6 +481,7 @@ export class EmbeddedFreefallWsClient implements FridayEngineClient {
         const pushNativeLine = (line: string): void => {
           if (nativeLogLines.length >= 24) nativeLogLines.shift()
           nativeLogLines.push(line)
+          this.appendEngineLog(engineLogPath, 'native', line)
         }
         createInterface({ input: nativeChild.stdout }).on('line', pushNativeLine)
         createInterface({ input: nativeChild.stderr }).on('line', pushNativeLine)
@@ -349,7 +536,7 @@ export class EmbeddedFreefallWsClient implements FridayEngineClient {
       this.expectedBrainProof = computeOwnerProof(ownerToken, 'freefall owner brain\n', nonce)
 
       const waiter = createWaiter<FridaySessionCapabilities>(
-        useNativeClient ? Math.max(this.requestTimeoutMs, 25_000) : this.requestTimeoutMs,
+        useNativeClient ? this.nativeStartTimeoutMs : this.startTimeoutMs,
         useNativeClient ? 'control.attach' : 'session.create',
         () => { this.startWaiter = undefined },
       )
@@ -406,6 +593,7 @@ export class EmbeddedFreefallWsClient implements FridayEngineClient {
       resolve: waiter.resolve,
       reject: waiter.reject,
       timer: setTimeout(() => {}, 0),
+      target: mode,
     }
     clearTimeout(entry.timer)
     this.modeWaiters.push(entry)
@@ -417,7 +605,7 @@ export class EmbeddedFreefallWsClient implements FridayEngineClient {
   async stopTask(): Promise<void> {
     if (this.ws === undefined || this.ws.readyState !== WebSocket.OPEN) return
     const waiter = createWaiter<void>(
-      5000,
+      this.stopTimeoutMs,
       'task.stop',
       () => {
         this.stopWaiters = this.stopWaiters.filter(item => item.resolve !== waiter.resolve)
@@ -445,6 +633,48 @@ export class EmbeddedFreefallWsClient implements FridayEngineClient {
     return Promise.resolve()
   }
 
+  /** Display persistent floating text on the native screen overlay (`overlay.text`). */
+  showOverlayText(text: string): Promise<void> {
+    if (!text.trim() || this.ws === undefined || this.ws.readyState !== WebSocket.OPEN) return Promise.resolve()
+    this.sendEvent('overlay.text', { text })
+    return Promise.resolve()
+  }
+
+  /** Clear floating drawings and answer cards from the native screen overlay (`overlay.clear`). */
+  clearOverlay(): Promise<void> {
+    if (this.ws === undefined || this.ws.readyState !== WebSocket.OPEN) return Promise.resolve()
+    this.sendEvent('overlay.clear', {})
+    return Promise.resolve()
+  }
+
+  /** Push updated custom instructions (`instructions.set`) to the active engine session. */
+  setCustomInstructions(text: string): Promise<void> {
+    if (this.ws === undefined || this.ws.readyState !== WebSocket.OPEN) return Promise.resolve()
+    this.sendEvent('instructions.set', { text })
+    return Promise.resolve()
+  }
+
+  /** Toggle interactive SafetyGate confirmations (`confirmations.set`) on the active engine session. */
+  setConfirmations(enabled: boolean): Promise<void> {
+    if (this.ws === undefined || this.ws.readyState !== WebSocket.OPEN) return Promise.resolve()
+    this.sendEvent('confirmations.set', { enabled })
+    return Promise.resolve()
+  }
+
+  /** Push updated planner coordinate space (`coordinate_space.set`) to the active engine session. */
+  setCoordinateSpace(space: FridayCoordinateSpace): Promise<void> {
+    if (this.ws === undefined || this.ws.readyState !== WebSocket.OPEN) return Promise.resolve()
+    this.sendEvent('coordinate_space.set', { space })
+    return Promise.resolve()
+  }
+
+  /** Clear Freefall session memory and follow-up task history (`memory.set` empty). */
+  clearMemory(): Promise<void> {
+    if (this.ws === undefined || this.ws.readyState !== WebSocket.OPEN) return Promise.resolve()
+    this.sendEvent('memory.set', { text: '' })
+    return Promise.resolve()
+  }
+
   /** Capture a fresh screen observation frame for Jarvis native `friday_observe`. */
   async observe(): Promise<FridayObserveResult> {
     const requestId = randomBytes(12).toString('hex')
@@ -468,7 +698,7 @@ export class EmbeddedFreefallWsClient implements FridayEngineClient {
   async act(lines: readonly string[], observe = false, settleMs = 300): Promise<FridayActResult> {
     const requestId = randomBytes(12).toString('hex')
     const waiter = createWaiter<FridayActResult>(
-      90_000,
+      this.actTimeoutMs,
       'local.act',
       () => { this.actWaiters.delete(requestId) },
     )
@@ -520,7 +750,7 @@ export class EmbeddedFreefallWsClient implements FridayEngineClient {
         settled = true
         const tail = stderrLines.slice(-4).join(' | ')
         reject(new Error(`Friday engine startup timed out${tail ? `: ${tail}` : ''}`))
-      }, 15_000)
+      }, this.readyTimeoutMs)
 
       const finish = (fn: () => void): void => {
         if (settled) return
@@ -533,19 +763,28 @@ export class EmbeddedFreefallWsClient implements FridayEngineClient {
       rl.on('line', (line) => {
         const trimmed = line.trim()
         if (!trimmed.startsWith('{')) return
+        let parsed: unknown
         try {
-          const parsed = JSON.parse(trimmed) as { ready?: unknown; ws_url?: unknown; control_url?: unknown }
-          if (parsed.ready === true && typeof parsed.ws_url === 'string' && parsed.ws_url.startsWith('ws://')) {
-            const wsUrl = parsed.ws_url
-            const controlUrl = typeof parsed.control_url === 'string' && parsed.control_url.startsWith('ws://')
-              ? parsed.control_url
-              : wsUrl.replace(/\/v1\/session$/, '/v1/control')
-            rl.close()
-            finish(() => { resolve({ wsUrl, controlUrl }) })
-          }
+          parsed = JSON.parse(trimmed)
         } catch (error) {
           // Ignore non-JSON log lines printed before readiness.
           void error
+          return
+        }
+        if (typeof parsed !== 'object' || parsed === null) return
+        const readyField: unknown = Reflect.get(parsed, 'ready')
+        const wsUrlField: unknown = Reflect.get(parsed, 'ws_url')
+        if (readyField !== true || typeof wsUrlField !== 'string') return
+        const controlUrlField: unknown = Reflect.get(parsed, 'control_url')
+        const derivedControl = wsUrlField.replace(/\/v1\/session$/, '/v1/control')
+        const controlCandidate = typeof controlUrlField === 'string' ? controlUrlField : derivedControl
+        try {
+          const endpoints = validateReadyEndpoints(wsUrlField, controlCandidate)
+          rl.close()
+          finish(() => { resolve(endpoints) })
+        } catch (error) {
+          rl.close()
+          finish(() => { reject(error instanceof Error ? error : new Error(String(error))) })
         }
       })
 
@@ -629,8 +868,11 @@ export class EmbeddedFreefallWsClient implements FridayEngineClient {
           killswitch: typeof d.killswitch === 'string' ? d.killswitch : null,
         }
         this.currentMode = caps.mode
-        const first = this.modeWaiters.shift()
-        first?.resolve(caps)
+        const matchedIndex = this.modeWaiters.findIndex(item => item.target === undefined || item.target === caps.mode)
+        if (matchedIndex >= 0) {
+          const [matched] = this.modeWaiters.splice(matchedIndex, 1)
+          matched?.resolve(caps)
+        }
         this.callbacks.onModeChanged?.(caps)
         break
       }
@@ -659,6 +901,12 @@ export class EmbeddedFreefallWsClient implements FridayEngineClient {
           summary,
           countdownSeconds,
         })
+        break
+      }
+      case 'action.ok': {
+        const taskId = typeof d.task_id === 'number' ? d.task_id : undefined
+        const verb = typeof d.verb === 'string' ? d.verb : ''
+        this.callbacks.onActionOk?.(taskId, verb)
         break
       }
       case 'say': {

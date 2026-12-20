@@ -10,10 +10,10 @@
   zh: 28ee12dc71e271c6
 /urjarvis-dsh-speech-to-text-urjarvis/summary:
   en: 6a7190691cc43005
-  zh: 6edc1fdeb231056f
+  zh: 5e73c464cb89827e
 /urjarvis-dsh-speech-to-text-urjarvis/table-of-contents:
-  en: 70ff71aad9565c21
-  zh: 43c1b92034186f64
+  en: 76368b6b1da79c80
+  zh: b4f5a249816d99cd
 /urjarvis-dsh-speech-to-text-urjarvis/use-this-package:
   en: 62adc3008085ffe5
   zh: 20b0b6967176f117
@@ -21,5 +21,23 @@
   en: 58b8827bc883253b
   zh: 892da9065a7bad82
 /urjarvis-dsh-speech-to-text-urjarvis/model-experience:
-  en: 76091a48421b2465
-  zh: 34cef274ba115d52
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/urjarvis-dsh-speech-to-text-urjarvis/model-experience/transcription-provider-contributions:
+  en: c9b5f81c3eaa4dfb
+  zh: 2fca8a4f87bc509f
+/urjarvis-dsh-speech-to-text-urjarvis/model-experience/transcription-provider-contributions/what-the-model-sees:
+  en: 0e9b3c859707c584
+  zh: 433062910f1ea43b
+/urjarvis-dsh-speech-to-text-urjarvis/model-experience/transcription-provider-contributions/token-effect:
+  en: 5e4cae8a9ab03911
+  zh: ef8477a8b922e4c8
+/urjarvis-dsh-speech-to-text-urjarvis/model-experience/transcription-provider-contributions/kv-cache-effect:
+  en: f7e5d11e6377e7b4
+  zh: 11dada0a8547785a
+/urjarvis-dsh-speech-to-text-urjarvis/known-limitations-and-deferred-work:
+  en: 2dace2edb199d663
+  zh: 7624d96a47c6db72
+/urjarvis-dsh-speech-to-text-urjarvis/known-limitations-and-deferred-work/dev-note:
+  en: a032ab601a894a8a
+  zh: c3f8291431475f0c

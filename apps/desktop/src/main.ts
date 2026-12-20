@@ -36,7 +36,7 @@ import { createDesktopSharedTextures } from './shared-texture/main.ts'
 import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError } from './host-process.ts'
 import { DesktopPlatformView, PLATFORM_IPC, platformBounds } from './platform-view.ts'
 import { installDesktopFileDrag } from './file-drag.ts'
-import { installDesktopDirectoryPicker } from './directory-picker.ts'
+import { installDesktopDirectoryPicker, installDesktopFilePicker } from './directory-picker.ts'
 import { createFridayWindowController } from './friday-window.ts'
 import { installMicrophonePermissions } from './microphone-permissions.ts'
 import { DesktopBackendController } from './backend-controller.ts'
@@ -505,8 +505,6 @@ async function main(): Promise<void> {
   const fridayWindow = createFridayWindowController({
     appPreload,
     applicationUrl,
-    getMainWindow: () => mainWindow,
-    hideMainWindow: (win) => { hideMainWindow(win) },
     isQuitting: () => quitting,
   })
   let hostUrl: string | undefined
@@ -881,6 +879,7 @@ async function main(): Promise<void> {
   })
 
   installDesktopDirectoryPicker(() => mainWindow)
+  installDesktopFilePicker(() => mainWindow)
   installMicrophonePermissions(session.defaultSession, () => mainWindow?.webContents, () => fridayWindow.webContents())
   const shortcuts = installDesktopShortcuts(() => mainWindow, app.getPath('userData'),
     process.platform === 'darwin' ? 'macos' : process.platform === 'win32' ? 'windows' : 'linux', () => { refreshApplicationMenu() }, window => updateOverlays.input(window))
@@ -889,13 +888,16 @@ async function main(): Promise<void> {
   const assertOwnedApplicationFrame = (event: IpcMainInvokeEvent): void => {
     assertDesktopSender(event, ['app'])
     const ownedContents = event.sender === mainWindow?.webContents || event.sender === fridayWindow.webContents()
-    if (!ownedContents || event.senderFrame === null || event.senderFrame !== event.sender.mainFrame) {
+    if (!ownedContents) {
       throw new Error('dsh desktop: rejected IPC from a non-owned application frame')
+    }
+    if (event.senderFrame === null || event.senderFrame !== event.sender.mainFrame) {
+      throw new Error('dsh desktop: rejected IPC from a non-primary frame')
     }
   }
 
   ipcMain.handle(DESKTOP_IPC.boot, async (event) => {
-    assertDesktopSender(event, ['app'])
+    assertOwnedApplicationFrame(event)
     await startup
     if (backend.host === undefined || hostUrl === undefined) throw new Error('Desktop Host is unavailable')
     return { injections, streamBaseUrl: new URL(hostUrl).origin }
@@ -904,6 +906,11 @@ async function main(): Promise<void> {
   ipcMain.handle(DESKTOP_IPC.bootFailed, (event, message: unknown) => {
     assertOwnedApplicationFrame(event)
     if (typeof message !== 'string') throw new Error('dsh desktop: startup failure must be text')
+    if (event.sender === fridayWindow.webContents()) {
+      console.error('dsh desktop: Friday floating window boot failed:', message)
+      void fridayWindow.exit()
+      return
+    }
     reportFatal(new Error(message), 'web-boot')
   })
 
@@ -917,10 +924,16 @@ async function main(): Promise<void> {
     await fridayWindow.exit()
   })
 
-  ipcMain.handle(DESKTOP_IPC.fridayResize, (event, height: unknown) => {
+  ipcMain.handle(DESKTOP_IPC.fridayResize, (event, height: unknown, width: unknown) => {
     assertOwnedApplicationFrame(event)
     if (typeof height !== 'number') throw new Error('dsh desktop: friday height must be a number')
-    fridayWindow.resize(height)
+    if (width !== undefined && typeof width !== 'number') throw new Error('dsh desktop: friday width must be a number')
+    fridayWindow.resize(height, width)
+  })
+
+  ipcMain.handle(DESKTOP_IPC.fridayYieldFocus, (event) => {
+    assertOwnedApplicationFrame(event)
+    fridayWindow.yieldFocus()
   })
 
   ipcMain.handle(DESKTOP_IPC.browserAcquire, (event, workspace: unknown) => {

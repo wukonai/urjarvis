@@ -62,7 +62,9 @@ export class OrchestratorMcpService extends TypertRemoteService {
     registerBuiltinTools: z.boolean().default(true),
   })
 
+  /** Worker manager owning background workers, questions, and tasks. */
   readonly manager: OrchestratorWorkerManager
+  /** Loopback HTTP server exposing MCP and CLI bridge endpoints. */
   readonly httpServer: LocalOrchestratorHttpServer
   private readonly toolSpecs: readonly OrchestratorToolSpec[]
   private readonly autoInjectMcp: boolean
@@ -129,25 +131,39 @@ export class OrchestratorMcpService extends TypertRemoteService {
     }, 'urjarvis-orchestrator: lifecycle')
   }
 
-  /** List all local orchestrated workers. */
+  /**
+   * List all local orchestrated workers.
+   * @returns worker views ordered by update time.
+   */
   @Remote
   listWorkers(): OrchestratorWorkerView[] {
     return this.manager.listWorkers()
   }
 
-  /** Inspect one worker by id. */
+  /**
+   * Inspect one worker by id.
+   * @param workerId - worker identifier.
+   * @returns matching worker view, or `undefined` when absent.
+   */
   @Remote
   getWorker(workerId: string): OrchestratorWorkerView | undefined {
     return this.manager.getWorker(workerId)
   }
 
-  /** List all pending worker questions and permission escalations. */
+  /**
+   * List all pending worker questions and permission escalations.
+   * @returns pending question views ordered by creation time.
+   */
   @Remote
   listPendingQuestions(): WorkerQuestionView[] {
     return this.manager.listPendingQuestions()
   }
 
-  /** Spawn a new local external-agent worker. */
+  /**
+   * Spawn a new local external-agent worker.
+   * @param request - agent id, prompt, cwd, and optional isolation/task options.
+   * @returns view of the spawned worker.
+   */
   @Remote
   async spawnWorker(request: SpawnWorkerRequest): Promise<OrchestratorWorkerView> {
     return await this.manager.spawnWorker({
@@ -156,42 +172,74 @@ export class OrchestratorMcpService extends TypertRemoteService {
     })
   }
 
-  /** Send a follow-up message to an existing worker, resuming its native session. */
+  /**
+   * Send a follow-up message to an existing worker, resuming its native session.
+   * @param workerId - target worker identifier.
+   * @param prompt - follow-up prompt text.
+   * @returns worker view after the turn starts.
+   */
   @Remote
   async sendToWorker(workerId: string, prompt: string): Promise<OrchestratorWorkerView> {
     return await this.manager.sendToWorker(workerId, prompt)
   }
 
-  /** Cancel a running or waiting worker. */
+  /**
+   * Cancel a running or waiting worker.
+   * @param workerId - target worker identifier.
+   * @returns worker view after cancellation.
+   */
   @Remote
   cancelWorker(workerId: string): OrchestratorWorkerView {
     return this.manager.cancelWorker(workerId)
   }
 
-  /** Answer a worker's pending question or permission escalation. */
+  /**
+   * Answer a worker's pending question or permission escalation.
+   * @param workerId - worker holding the pending question.
+   * @param answer - reply text or permission decision.
+   * @param questionId - optional question id that must match the active one.
+   * @returns worker view after resuming.
+   */
   @Remote
   answerWorkerQuestion(workerId: string, answer: string, questionId?: string): OrchestratorWorkerView {
     return this.manager.answerWorkerQuestion(workerId, answer, questionId)
   }
 
-  /** Event-driven async wait for workers. */
+  /**
+   * Event-driven async wait for workers.
+   * @param workerIds - optional worker ids to watch; all workers when omitted.
+   * @param timeoutMs - maximum wait duration in milliseconds.
+   * @param signal - optional abort signal cancelling the wait.
+   * @returns terminal worker views, pending questions, and whether the wait timed out.
+   */
   async waitWorkers(workerIds?: readonly string[], timeoutMs?: number, signal?: AbortSignal): Promise<WaitWorkersResult> {
     return await this.manager.waitWorkers(workerIds, timeoutMs, signal)
   }
 
-  /** List all tasks on the shared DAG board. */
+  /**
+   * List all tasks on the shared DAG board.
+   * @returns task views ordered by creation time.
+   */
   @Remote
   async listTasks(): Promise<OrchestratorTaskView[]> {
     return await this.manager.listTasks()
   }
 
-  /** Create a task on the shared DAG board. */
+  /**
+   * Create a task on the shared DAG board.
+   * @param request - title, optional description, blockers, assignee, and write scopes.
+   * @returns created task view.
+   */
   @Remote
   async createTask(request: CreateOrchestratorTaskRequest): Promise<OrchestratorTaskView> {
     return await this.manager.createTask(request)
   }
 
-  /** Update a task on the shared DAG board. */
+  /**
+   * Update a task on the shared DAG board.
+   * @param request - task id plus fields to change.
+   * @returns updated task view.
+   */
   @Remote
   async updateTask(request: UpdateOrchestratorTaskRequest): Promise<OrchestratorTaskView> {
     return await this.manager.updateTask(request)

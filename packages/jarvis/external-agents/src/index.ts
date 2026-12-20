@@ -82,6 +82,7 @@ export class ExternalAgentsService extends TypertRemoteService {
     checkAuthStatus: z.boolean().default(true),
   })
 
+  /** Persistent store for custom CLI agents and session mappings. */
   readonly store: ExternalAgentsStore
   private readonly providerRoute: string
   private readonly subagentProvider: string
@@ -130,7 +131,11 @@ export class ExternalAgentsService extends TypertRemoteService {
       })
   }
 
-  /** Register an orchestrator MCP/CLI injection provider; returns a disposer. */
+  /**
+   * Register an orchestrator MCP/CLI injection provider; returns a disposer.
+   * @param provider - provider supplying MCP servers and CLI env overlays.
+   * @returns disposer that unregisters the provider.
+   */
   registerMcpProvider(provider: ExternalMcpProvider): () => void {
     this.mcpProviders.add(provider)
     return () => {
@@ -140,6 +145,8 @@ export class ExternalAgentsService extends TypertRemoteService {
 
   /**
    * Discover (or return cached) built-in and custom external agents on this machine.
+   * @param options - set `force` to bypass the probe cache.
+   * @returns descriptors for available and configured external agents.
    */
   @Remote
   async listAgents(options?: { readonly force?: boolean }): Promise<readonly ExternalAgentDescriptor[]> {
@@ -177,7 +184,10 @@ export class ExternalAgentsService extends TypertRemoteService {
     }
   }
 
-  /** Force a fresh local probe and notify LLM model selectors. */
+  /**
+   * Force a fresh local probe and notify LLM model selectors.
+   * @returns freshly discovered external agent descriptors.
+   */
   @Remote
   async refreshAgents(): Promise<readonly ExternalAgentDescriptor[]> {
     const agents = await this.listAgents({ force: true })
@@ -185,19 +195,30 @@ export class ExternalAgentsService extends TypertRemoteService {
     return agents
   }
 
-  /** Look up one discovered agent by id. */
+  /**
+   * Look up one discovered agent by id.
+   * @param id - agent identifier.
+   * @returns matching descriptor, or `undefined` when absent.
+   */
   async getAgent(id: string): Promise<ExternalAgentDescriptor | undefined> {
     const agents = await this.listAgents()
     return agents.find(entry => entry.id === id)
   }
 
-  /** List user-registered custom CLI agents. */
+  /**
+   * List user-registered custom CLI agents.
+   * @returns stored custom agent definitions.
+   */
   @Remote
   async listCustomAgents(): Promise<readonly CustomExternalAgentConfig[]> {
     return await this.store.listCustomAgents()
   }
 
-  /** Register or update a custom CLI agent and refresh discovery. */
+  /**
+   * Register or update a custom CLI agent and refresh discovery.
+   * @param input - custom agent definition to store.
+   * @returns normalized saved custom agent definition.
+   */
   @Remote
   async upsertCustomAgent(input: CustomExternalAgentConfig): Promise<CustomExternalAgentConfig> {
     const saved = await this.store.upsertCustomAgent(input)
@@ -208,7 +229,11 @@ export class ExternalAgentsService extends TypertRemoteService {
     return saved
   }
 
-  /** Remove a custom CLI agent by id and refresh discovery. */
+  /**
+   * Remove a custom CLI agent by id and refresh discovery.
+   * @param id - custom agent identifier to remove.
+   * @returns whether a matching entry existed and was removed.
+   */
   @Remote
   async removeCustomAgent(id: string): Promise<boolean> {
     const removed = await this.store.removeCustomAgent(id)
@@ -221,23 +246,38 @@ export class ExternalAgentsService extends TypertRemoteService {
     return removed
   }
 
-  /** List persisted lightweight session/worker mappings. */
+  /**
+   * List persisted lightweight session/worker mappings.
+   * @returns stored session mappings ordered by update time.
+   */
   @Remote
   async listSessions(): Promise<readonly ExternalSessionMapping[]> {
     return await this.store.listSessions()
   }
 
-  /** Read one persisted session mapping by id. */
+  /**
+   * Read one persisted session mapping by id.
+   * @param id - internal session mapping identifier.
+   * @returns matching mapping, or `undefined` when absent.
+   */
   async getSession(id: string): Promise<ExternalSessionMapping | undefined> {
     return await this.store.getSession(id)
   }
 
-  /** Save or update one persisted session mapping. */
+  /**
+   * Save or update one persisted session mapping.
+   * @param mapping - session mapping to store.
+   * @returns normalized stored mapping.
+   */
   async saveSession(mapping: ExternalSessionMapping): Promise<ExternalSessionMapping> {
     return await this.store.saveSession(mapping)
   }
 
-  /** Delete one persisted session mapping. */
+  /**
+   * Delete one persisted session mapping.
+   * @param id - internal session mapping identifier.
+   * @returns whether a matching mapping was removed.
+   */
   async deleteSession(id: string): Promise<boolean> {
     return await this.store.deleteSession(id)
   }
@@ -245,6 +285,8 @@ export class ExternalAgentsService extends TypertRemoteService {
   /**
    * Execute one turn on an external agent using its optimal protocol (`oar` / `acp` / `stream-json` / `pty`),
    * automatically injecting orchestrator MCP servers & CLI environment variables when providers are registered.
+   * @param request - agent id, prompt, working directory, and cancellation signal.
+   * @returns run result with answer text, stop reason, and session id.
    */
   async run(request: ExternalAgentRunRequest): Promise<ExternalAgentRunResult> {
     const descriptor = await this.getAgent(request.agentId)

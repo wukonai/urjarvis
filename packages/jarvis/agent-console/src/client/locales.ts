@@ -40,6 +40,7 @@ export const zh = {
   'question.allow': '允许执行',
   'question.deny': '拒绝',
   'question.replyPlaceholder': '输入回复给 Worker 的指令…',
+  'question.replyAria': '回复 Worker {title} 的提问',
   'question.send': '发送回复',
   'section.workers': '运行中与历史 Worker',
   'section.workers.empty': '暂无已派发的本地 Worker。',
@@ -63,11 +64,19 @@ export const zh = {
   'switcher.switched': '已切换主控引擎为 {name}',
   'switcher.switchFailed': '切换主控引擎失败，请重试',
   'error.actionFailed': '操作失败，请重试',
+  'meta.protocol': '{id} · {protocol}',
+  'meta.version': ' · v{version}',
+  'protocol.acp': 'ACP',
+  'protocol.oar': 'OAR',
+  'protocol.stream-json': 'stream-json',
+  'protocol.pty': 'PTY',
 } as const
 
+/** Copy key in the Agent Console locale dictionary. */
 export type AgentConsoleKey = keyof typeof zh
 type Dictionary = Readonly<Record<AgentConsoleKey, string>>
 
+/** English copy. */
 export const en: Dictionary = {
   'panel': 'Agent Console',
   'panel.subtitle': 'Orchestrate local coding agents, office agents, custom CLIs, and paired computers in parallel with zero sign-in.',
@@ -104,6 +113,7 @@ export const en: Dictionary = {
   'question.allow': 'Allow',
   'question.deny': 'Deny',
   'question.replyPlaceholder': 'Type an answer for the worker…',
+  'question.replyAria': 'Reply to {title}',
   'question.send': 'Send',
   'section.workers': 'Local Workers',
   'section.workers.empty': 'No local workers have been spawned yet.',
@@ -127,11 +137,23 @@ export const en: Dictionary = {
   'switcher.switched': 'Switched engine to {name}',
   'switcher.switchFailed': 'Could not switch engine, please try again',
   'error.actionFailed': 'Action failed, please try again',
+  'meta.protocol': '{id} · {protocol}',
+  'meta.version': ' · v{version}',
+  'protocol.acp': 'ACP',
+  'protocol.oar': 'OAR',
+  'protocol.stream-json': 'stream-json',
+  'protocol.pty': 'PTY',
 }
 
+/** ja copy (falls back to English for untranslated keys). */
 export const ja: Dictionary = { ...en, 'panel': 'Agent コンソール', 'refresh': '再スキャン', 'switcher.label': 'エンジン切替', 'category.coding': 'コーディング Agent', 'category.office': 'オフィス Agent', 'category.custom': 'カスタム CLI' }
+/** de copy (falls back to English for untranslated keys). */
 export const de: Dictionary = { ...en, 'panel': 'Agent-Konsole', 'refresh': 'Neu scannen', 'switcher.label': 'Engine', 'category.coding': 'Coding-Agents', 'category.office': 'Office-Agents', 'category.custom': 'Eigene CLIs' }
+/** es copy (falls back to English for untranslated keys). */
 export const es: Dictionary = { ...en, 'panel': 'Consola de Agentes', 'refresh': 'Volver a escanear', 'switcher.label': 'Motor', 'category.coding': 'Agentes de código', 'category.office': 'Agentes de oficina', 'category.custom': 'CLIs personalizados' }
+/** fr copy (falls back to English for untranslated keys). */
 export const fr: Dictionary = { ...en, 'panel': 'Console Agent', 'refresh': 'Rescanner', 'switcher.label': 'Moteur', 'category.coding': 'Agents de code', 'category.office': 'Agents bureautiques', 'category.custom': 'CLIs personnalisés' }
+/** pt copy (falls back to English for untranslated keys). */
 export const pt: Dictionary = { ...en, 'panel': 'Console de Agentes', 'refresh': 'Reescanear', 'switcher.label': 'Motor', 'category.coding': 'Agentes de Código', 'category.office': 'Agentes de Escritório', 'category.custom': 'CLIs Personalizados' }
+/** ru copy (falls back to English for untranslated keys). */
 export const ru: Dictionary = { ...en, 'panel': 'Консоль агентов', 'refresh': 'Пересканировать', 'switcher.label': 'Движок', 'category.coding': 'Агенты кода', 'category.office': 'Офисные агенты', 'category.custom': 'Свои CLI' }

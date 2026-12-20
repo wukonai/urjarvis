@@ -7,22 +7,27 @@
  * - Host restart recovery persisted in `ctx.credentials` (`/v2/tasks/list`)
  */
 
+import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { Context } from '@deepseek-ai/cordis'
 import LocalCredentialProvider from '@deepseek-ai/dsh-credentials-local'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session'
+import type { WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { ExternalAgentsService } from '@urjarvis/dsh-external-agents'
 import type { ExternalAgentRunRequest, ExternalAgentRunResult } from '@urjarvis/dsh-external-agents/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
-import RemoteWorkersService, { V2_TASKS_KEY } from '../src/index.ts'
+import RemoteWorkersService, { V2_TASKS_KEY, WorkerTasksV2 } from '../src/index.ts'
+import type { CoordinatorId } from '../src/types.ts'
+import type { TaskHost } from '../src/session-host.ts'
 import { composeTasks } from './tasks-composition.ts'
 
 const cleanups: Array<() => Promise<void>> = []
@@ -326,5 +331,64 @@ describe('@urjarvis/dsh-remote-workers Protocol v2', () => {
     expect(seen[1]).toMatchObject({
       agentId: 'workbuddy', cwd: targetDir, prompt: 'Confirm flash log', resumeSessionId: 'wb-v2-dispatch-1', permissionMode: 'auto',
     })
+  })
+
+  it('refuses a git workspace when the worktree cannot be created instead of running in the shared checkout', async () => {
+    const repoRoot = await mkdtemp(join(tmpdir(), 'urjarvis-v2-git-'))
+    cleanups.push(() => rm(repoRoot, { recursive: true, force: true }))
+    const git = promisify(execFile)
+    const runGit = async (...args: string[]): Promise<void> => {
+      await git('git', args, { cwd: repoRoot })
+    }
+    await runGit('init', '-b', 'main')
+    await writeFile(join(repoRoot, 'file.txt'), 'base\n', 'utf8')
+    await runGit('add', 'file.txt')
+    await runGit('-c', 'user.name=Fixture', '-c', 'user.email=f@example.invalid', '-c', 'commit.gpgSign=false', 'commit', '-m', 'init')
+    await runGit('remote', 'add', 'origin', 'https://example.invalid/base/repo.git')
+
+    const ctx = new Context()
+    cleanups.push(async () => { await ctx.fiber.dispose() })
+    const host: TaskHost = {
+      projects: () => [{ id: brandString<WorkspaceId>('p1'), path: repoRoot, title: 'repo' }],
+      start: async () => { throw new Error('unused') },
+      startDirect: async () => { throw new Error('unused') },
+      setPermission: async () => {},
+      selectModel: async () => {},
+      cursor: async () => 0,
+      prompt: async () => {},
+      wait: async () => ({ kind: 'idle', answer: '' }),
+      cancel: () => {},
+    }
+    class MockAgents extends ExternalAgentsService {
+      constructor(serviceCtx: Context) {
+        super(serviceCtx, {}, {
+          discoveryOptions: {
+            oarRuntimes: [],
+            pathExists: () => false,
+            resolveCommand: async cmd => (cmd === 'wb-cli' ? '/usr/local/bin/wb-cli' : undefined),
+            customAgents: [{ id: 'workbuddy', name: 'WorkBuddy', command: 'wb-cli', protocol: 'acp', category: 'office' }],
+          },
+          runAcp: async () => ({ answer: 'unused', nativeSessionId: 'n', stopReason: 'completed' }),
+        })
+      }
+    }
+    await ctx.plugin(MockAgents)
+    const v2 = new WorkerTasksV2(ctx, host, 5_000)
+    const requester = { id: brandString<CoordinatorId>('coord-1'), name: 'lead' }
+    const signal = new AbortController().signal
+
+    // Pre-create a branch with the requested name so `git worktree add -b` fails.
+    await runGit('branch', 'taken-branch')
+    const taskId = randomUUID()
+    const reply = v2.handle('/v2/tasks/start', requester, {
+      taskId,
+      title: 'T',
+      prompt: 'do work',
+      agentId: 'workbuddy',
+      workspace: { kind: 'git', remotes: ['https://example.invalid/base/repo.git'], branch: 'taken-branch' },
+    }, signal)
+    await expect(reply).rejects.toThrow(/could not create an isolated worktree/)
+    const list = await v2.handle('/v2/tasks/list', requester, {}, signal)
+    expect((list as { tasks: Array<{ taskId: string }> }).tasks.some(t => t.taskId === taskId)).toBe(false)
   })
 })

@@ -7,19 +7,16 @@ import SwiftUI
 enum DrawMetrics {
     static let labelFont = NSFont.systemFont(ofSize: 12.5, weight: .semibold)
     static let textFont = NSFont.systemFont(ofSize: 15, weight: .semibold)
-    static let cardFont = NSFont.systemFont(ofSize: 12.5, weight: .regular)
+    static let cardFont = NSFont.systemFont(ofSize: 15.5, weight: .regular)
     static let badge: CGFloat = 26
     static let close: CGFloat = 18
-    static let cardWidth: CGFloat = 260
-    static let answerWidth: CGFloat = 380
+    static let cardWidth: CGFloat = 320
+    static let answerWidth: CGFloat = 420
     static let answerMaxHeight: CGFloat = 420
-    /// The Freefall mark (an "F" disc) that starts every label, pill and text,
-    /// so no drawn word passes for the system's or another app's. Its width
-    /// with the gap after it.
-    static let mark: CGFloat = 14
-    static let markSpan: CGFloat = 18
-    /// The "Freefall" header line on note and answer cards.
-    static let cardHeader: CGFloat = 20
+    /// Reserved horizontal offset before drawn pill/text labels (0 when no emblem precedes labels).
+    static let mark: CGFloat = 0
+    static let markSpan: CGFloat = 0
+    static let cardHeader: CGFloat = 0
 
     static func textSize(_ s: String, font: NSFont, width: CGFloat = 1000) -> CGSize {
         let r = (s as NSString).boundingRect(with: CGSize(width: width, height: 2000),
@@ -61,32 +58,70 @@ enum DrawMetrics {
         }
     }
 
-    static func cardSize(_ text: String, icon: String?) -> CGSize {
-        // Padding 14 + 14 and a little slack (SwiftUI wraps a few points
-        // earlier than NSString measures); the icon sits in the header.
-        let extra: CGFloat = 28 + 8
-        let t = textSize(text, font: cardFont, width: cardWidth - extra)
-        return CGSize(width: min(cardWidth + 20, max(120, t.width + extra)), height: t.height + 22 + cardHeader)
+    struct CardStyle {
+        let fontSize: CGFloat
+        let maxWidth: CGFloat
+        let padH: CGFloat
+        let padV: CGFloat
+        let cornerRadius: CGFloat
     }
 
-    static func answerEstimate(_ text: String) -> CGSize {
-        let t = textSize(text, font: NSFont.systemFont(ofSize: 13), width: answerWidth - 28)
-        return CGSize(width: answerWidth, height: min(answerMaxHeight, t.height + 60 + 8 * CGFloat(text.filter { $0 == "\n" }.count)))
+    static func resolvedCardStyle(text: String, spec: DrawSpec) -> CardStyle {
+        let plain = AnswerBlock.plain(text)
+        let body = plain.isEmpty ? text : plain
+        let hasStructure = text.contains("##") || text.contains("```") || text.contains("\n- ") || text.contains("\n1.")
+        let autoFont: CGFloat
+        let autoMaxW: CGFloat
+        if body.count <= 40 && !hasStructure {
+            autoFont = 24; autoMaxW = 560
+        } else if body.count <= 120 && !hasStructure {
+            autoFont = 19; autoMaxW = 520
+        } else {
+            autoFont = 15.5; autoMaxW = 480
+        }
+        let fs = spec.fontSize.map { CGFloat($0) } ?? autoFont
+        let defaultW: CGFloat = spec.fontSize != nil ? (fs >= 22 ? 560 : 500) : autoMaxW
+        let maxW = spec.cardWidth.map { CGFloat($0) } ?? defaultW
+        let padH = max(14, min(26, round(fs * 1.05)))
+        let padV = max(11, min(20, round(fs * 0.78)))
+        let radius = max(16, min(24, round(fs * 0.92)))
+        return CardStyle(fontSize: fs, maxWidth: maxW, padH: padH, padV: padV, cornerRadius: radius)
+    }
+
+    static func cardSize(_ text: String, spec: DrawSpec) -> CGSize {
+        let style = resolvedCardStyle(text: text, spec: spec)
+        let font = NSFont.systemFont(ofSize: style.fontSize, weight: .regular)
+        let t = textSize(text, font: font, width: style.maxWidth - style.padH * 2)
+        return CGSize(
+            width: min(style.maxWidth, max(160, t.width + style.padH * 2 + 8)),
+            height: max(46, t.height + style.padV * 2 + 4)
+        )
+    }
+
+    static func answerEstimate(_ text: String, spec: DrawSpec) -> CGSize {
+        let style = resolvedCardStyle(text: text, spec: spec)
+        let plain = AnswerBlock.plain(text)
+        let font = NSFont.systemFont(ofSize: style.fontSize, weight: .regular)
+        let t = textSize(plain.isEmpty ? text : plain, font: font, width: style.maxWidth - style.padH * 2)
+        return CGSize(
+            width: min(style.maxWidth, max(180, t.width + style.padH * 2 + 12)),
+            height: min(answerMaxHeight, max(48, t.height + style.padV * 2 + 6 + 8 * CGFloat(text.filter { $0 == "\n" }.count)))
+        )
     }
 
     /// Where a card or the answer sits, in global points.
     static func cardRect(for item: DrawItem, bounds: CGRect, pointer: CGPoint) -> CGRect {
         let text = item.spec.text ?? ""
         if item.spec.shape == .answer {
-            let size = answerEstimate(text)
+            let size = answerEstimate(text, spec: item.spec)
             let target: CGRect? = item.spec.nums.isEmpty && item.spec.element == nil ? nil
                 : (item.onElement ? item.place.rect : CGRect(origin: item.place.anchor, size: .zero))
             return OverlayGeometry.placeCard(size: size, near: target, pointer: pointer, in: bounds)
         }
-        let size = cardSize(text, icon: item.spec.icon)
+        let size = cardSize(text, spec: item.spec)
         let a = item.place.anchor
-        return OverlayGeometry.placeCard(size: size, near: CGRect(origin: a, size: .zero).insetBy(dx: -1, dy: -1),
-                                         pointer: pointer, in: bounds, margin: 8, topInset: 8)
+        return OverlayGeometry.placeCard(size: size, near: CGRect(origin: a, size: .zero),
+                                         pointer: pointer, in: bounds, margin: 12, topInset: 48)
     }
 
     /// The close button of a drawing: its top-right corner.
@@ -194,14 +229,17 @@ struct DrawLayerContent: View {
             }
             .allowsHitTesting(false)
             ForEach(items.filter(\.isCard)) { item in
+                let text = item.spec.text ?? ""
+                let style = DrawMetrics.resolvedCardStyle(text: text, spec: item.spec)
                 let r = DrawMetrics.cardRect(for: item, bounds: bounds, pointer: pointer)
                 let k = item.progress(at: time, reduceMotion: reduceMotion)
                 Group {
                     if item.spec.shape == .answer {
-                        AnswerCard(text: item.spec.text ?? "", icon: item.spec.icon, accent: item.color,
-                                   onClose: { onDismiss(item.id) })
+                        AnswerCard(text: text, icon: item.spec.icon, accent: item.color,
+                                   width: r.width, style: style, onClose: { onDismiss(item.id) })
                     } else {
-                        NoteCard(text: item.spec.text ?? "", icon: item.spec.icon, accent: item.color)
+                        NoteCard(text: text, icon: item.spec.icon, accent: item.color,
+                                 style: style, onClose: { onDismiss(item.id) })
                             .frame(width: r.width, alignment: .leading)
                     }
                 }
@@ -235,7 +273,8 @@ enum DrawRenderer {
         case .label:
             pill(item.spec.text ?? "", icon: item.spec.icon, at: item.place.anchor, color: color, in: &c)
         case .text:
-            text(item.spec.text ?? "", at: item.place.anchor, color: color, in: &c)
+            text(item.spec.text ?? "", at: item.place.anchor, color: color,
+                 fontSize: item.spec.fontSize.map { CGFloat($0) }, in: &c)
         default:
             guard let full = item.path else { break }
             let path = k < 1 ? full.trimmedPath(from: 0, to: k) : full
@@ -290,9 +329,7 @@ enum DrawRenderer {
             l.fill(shape, with: .color(color))
         }
         c.stroke(shape, with: .color(.white.opacity(0.85)), lineWidth: 1)
-        var x = r.minX + 8
-        mark(at: CGPoint(x: x + DrawMetrics.mark / 2, y: r.midY), disc: .white, ink: color, in: &c)
-        x += DrawMetrics.markSpan + 2
+        var x = r.minX + 10
         if let icon {
             let img = c.resolve(Image(systemName: icon))
             c.draw(img, in: CGRect(x: x, y: r.midY - 7, width: 14, height: 14))
@@ -302,12 +339,12 @@ enum DrawRenderer {
         c.draw(t, at: CGPoint(x: x, y: r.midY), anchor: .leading)
     }
 
-    static func text(_ s: String, at p: CGPoint, color: Color, in c: inout GraphicsContext) {
-        mark(at: CGPoint(x: p.x + DrawMetrics.mark / 2, y: p.y), disc: color, ink: .white, in: &c)
+    static func text(_ s: String, at p: CGPoint, color: Color, fontSize: CGFloat? = nil, in c: inout GraphicsContext) {
+        let font = NSFont.systemFont(ofSize: fontSize ?? 18, weight: .semibold)
         var l = c
-        l.addFilter(.shadow(color: .black.opacity(0.55), radius: 2))
-        l.draw(l.resolve(Text(s).font(Font(DrawMetrics.textFont)).foregroundColor(color)),
-               at: CGPoint(x: p.x + DrawMetrics.markSpan, y: p.y), anchor: .leading)
+        l.addFilter(.shadow(color: .black.opacity(0.65), radius: 3, y: 1))
+        l.draw(l.resolve(Text(s).font(Font(font)).foregroundColor(color)),
+               at: CGPoint(x: p.x, y: p.y), anchor: .leading)
     }
 
     /// The Freefall mark: a small disc with an "F", the same on every drawn word.
@@ -400,82 +437,71 @@ struct CardButton: View {
     }
 }
 
-/// A short glass note (`card`), headed "Freefall" like the answer card so it
-/// never passes for a system alert or another app's.
+/// A short dark semi-transparent note (`card`) floating over the screen;
+/// clicking the card dismisses it.
 struct NoteCard: View {
     let text: String
     let icon: String?
     let accent: Color
+    let style: DrawMetrics.CardStyle
+    var onClose: () -> Void = {}
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 5) {
-                Image(systemName: icon ?? "text.bubble.fill").foregroundStyle(accent).font(.system(size: 11, weight: .semibold))
-                Text("Freefall").font(Theme.Typography.caption).foregroundStyle(Theme.Palette.ink2)
-            }
-            .frame(height: DrawMetrics.cardHeader - 4)
-            Text(text).font(Font(DrawMetrics.cardFont)).foregroundStyle(Theme.Palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Freefall note: \(text)")
-        .padding(.horizontal, 14)
-        .padding(.vertical, 11)
-        .overlay(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 2).fill(accent).frame(width: 3).padding(.vertical, 8).padding(.leading, 4)
-        }
-        .floatingSurface(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        let shape = RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous)
+        Text(text)
+            .font(.system(size: style.fontSize, weight: .regular))
+            .foregroundStyle(Color.white.opacity(0.96))
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, style.padH)
+            .padding(.vertical, style.padV)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(shape.fill(Color.black.opacity(0.84)))
+            .overlay(shape.stroke(Color.white.opacity(0.18), lineWidth: 1))
+            .shadow(color: Color.black.opacity(0.28), radius: 12, y: 6)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onClose)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Friday note: \(text)")
+            .accessibilityHint("Click or press Escape to dismiss")
     }
 }
 
-/// The written answer: headings, steps, lists and code; scrolls when long;
-/// Copy and close at the top. A click on the card dismisses it.
+/// Floating reply overlay card (`answer`): dark translucent glass with
+/// crisp white typography; scrolls when long; clicking the card dismisses it.
 struct AnswerCard: View {
     let text: String
     let icon: String?
     let accent: Color
+    var width: CGFloat = DrawMetrics.answerWidth
+    let style: DrawMetrics.CardStyle
     var onClose: () -> Void = {}
-    @ViewState private var copied = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 6) {
-                Image(systemName: icon ?? "text.bubble.fill").foregroundStyle(accent).font(.system(size: 12, weight: .semibold))
-                Text("Freefall").font(Theme.Typography.caption).foregroundStyle(Theme.Palette.ink2)
-                Spacer()
-                // Plain SwiftUI taps (no AppKit buttons): the same in the panel and in offscreen renders.
-                CardButton(title: copied ? "Copied" : "Copy", symbol: copied ? "checkmark" : "doc.on.doc", help: "Copy the answer") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(AnswerBlock.plain(text), forType: .string)
-                    copied = true
-                }
-                CardButton(title: nil, symbol: "xmark", help: "Dismiss the answer (Esc)", action: onClose)
-            }
-            .padding(.horizontal, 14)
-            .padding(.top, 10)
-            .padding(.bottom, 4)
-            ViewThatFits(in: .vertical) {
-                blocks
-                ScrollView(.vertical) { blocks }
-            }
-            .frame(maxHeight: DrawMetrics.answerMaxHeight - 40)
+        let shape = RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous)
+        ViewThatFits(in: .vertical) {
+            blocks
+            ScrollView(.vertical) { blocks }
         }
-        .frame(width: DrawMetrics.answerWidth, alignment: .leading)
-        .floatingSurface(RoundedRectangle(cornerRadius: Theme.Radius.bubble, style: .continuous))
+        .frame(maxHeight: DrawMetrics.answerMaxHeight)
+        .frame(width: width, alignment: .leading)
+        .background(shape.fill(Color.black.opacity(0.84)))
+        .overlay(shape.stroke(Color.white.opacity(0.18), lineWidth: 1))
+        .shadow(color: Color.black.opacity(0.32), radius: 14, y: 6)
         .contentShape(Rectangle())
         .onTapGesture(perform: onClose)
         // Belt and braces with attributed(): no URL ever opens from the card.
         .environment(\.openURL, OpenURLAction { _ in .discarded })
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Freefall's answer")
+        .accessibilityLabel("Friday reply")
+        .accessibilityHint("Click or press Escape to dismiss")
     }
 
     var blocks: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(AnswerBlock.parse(text).enumerated()), id: \.offset) { _, b in block(b) }
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 4)
-        .padding(.bottom, 14)
+        .padding(.horizontal, style.padH)
+        .padding(.vertical, style.padV)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -495,28 +521,29 @@ struct AnswerCard: View {
     @ViewBuilder func block(_ b: AnswerBlock) -> some View {
         switch b {
         case .heading(let level, let t):
-            inline(t).font(.system(size: level == 1 ? 15 : 13.5, weight: .semibold)).foregroundStyle(Theme.Palette.ink)
+            inline(t).font(.system(size: style.fontSize + (level == 1 ? 2 : 1), weight: .semibold)).foregroundStyle(Color.white.opacity(0.98))
                 .padding(.top, 2)
         case .paragraph(let t):
-            inline(t).font(.system(size: 13)).foregroundStyle(Theme.Palette.ink).fixedSize(horizontal: false, vertical: true)
+            inline(t).font(.system(size: style.fontSize)).foregroundStyle(Color.white.opacity(0.96)).fixedSize(horizontal: false, vertical: true)
         case .bullet(let t):
-            HStack(alignment: .firstTextBaseline, spacing: 7) {
-                Circle().fill(accent).frame(width: 5, height: 5).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
-                inline(t).font(.system(size: 13)).foregroundStyle(Theme.Palette.ink).fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Circle().fill(Color.white.opacity(0.75)).frame(width: 5, height: 5).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+                inline(t).font(.system(size: style.fontSize)).foregroundStyle(Color.white.opacity(0.96)).fixedSize(horizontal: false, vertical: true)
             }
         case .numbered(let n, let t):
-            HStack(alignment: .firstTextBaseline, spacing: 7) {
-                Text("\(n)").font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(.white)
-                    .frame(width: 18, height: 18).background(Circle().fill(accent))
-                inline(t).font(.system(size: 13)).foregroundStyle(Theme.Palette.ink).fixedSize(horizontal: false, vertical: true)
+            let badgeSize = max(18, round(style.fontSize * 1.15))
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("\(n)").font(.system(size: max(11, round(style.fontSize * 0.72)), weight: .bold, design: .rounded)).foregroundStyle(.black)
+                    .frame(width: badgeSize, height: badgeSize).background(Circle().fill(Color.white.opacity(0.9)))
+                inline(t).font(.system(size: style.fontSize)).foregroundStyle(Color.white.opacity(0.96)).fixedSize(horizontal: false, vertical: true)
             }
         case .code(let t):
-            Text(t).font(Theme.Typography.mono).foregroundStyle(Theme.Palette.ink)
+            Text(t).font(.system(size: max(12, style.fontSize - 2), design: .monospaced)).foregroundStyle(Color.white.opacity(0.94))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(8)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Theme.Palette.surfaceSunken))
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.12)))
         case .rule:
-            Divider()
+            Divider().overlay(Color.white.opacity(0.16))
         }
     }
 }

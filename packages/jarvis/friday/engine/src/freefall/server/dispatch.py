@@ -1,6 +1,7 @@
 """Per-run bridge from the streaming planner to an acknowledging client."""
 
 import base64
+import json
 import math
 import uuid
 from contextlib import suppress
@@ -86,7 +87,7 @@ def stale(cmd, frame, latest, now):
     if cmd.verb in READS_ITS_FRAME:
         return False  # posts no input; its zoom comes from the turn's own frame (public #938)
     point = target(cmd, frame)
-    if not point or latest is frame or now - frame.t <= 1.5:
+    if not point or latest is frame or now - frame.t <= 2.5:
         return False
     if (frame.width, frame.height, frame.meta.get("display")) != (
         latest.width,
@@ -98,13 +99,28 @@ def stale(cmd, frame, latest, now):
         return False
     x, y = point["x"], point["y"]
     u, v = cmd.args.get("x2", x), cmd.args.get("y2", y)
-    box = (min(x, u) - 8, min(y, v) - 8, max(x, u) + 9, max(y, v) + 9)
+    box = (
+        max(0, min(x, u) - 8),
+        max(0, min(y, v) - 8),
+        min(frame.width, max(x, u) + 9),
+        min(frame.height, max(y, v) + 9),
+    )
+    if box[2] <= box[0] or box[3] <= box[1]:
+        return False
 
     def pixels(f):
         with Image.open(BytesIO(f.jpeg)) as im:
-            return im.crop(box).tobytes()
+            return im.crop(box).convert("RGB").tobytes()
 
-    return pixels(frame) != pixels(latest)
+    a = pixels(frame)
+    b = pixels(latest)
+    if len(a) != len(b) or not a:
+        return True
+    # Per-channel mean absolute difference: a hue change at equal luminance
+    # (red vs green) still marks the target stale.
+    n = len(a) // 3
+    diff = max(sum(abs(a[i] - b[i]) for i in range(c, len(a), 3)) / n for c in range(3))
+    return diff > 12.0
 
 
 def _reported_name(name: str) -> str:
@@ -192,16 +208,18 @@ class WireGate(SafetyGate):
         return approved is True
 
     async def finalize(self, cmd, v):
-        v = self.ordered_verdict(cmd, v)
+        # Ask the user (when needed) first, then send one event with the
+        # final verdict: `confirm` is never the outcome the client sees.
+        final = await super().finalize(cmd, v)
         s = self.s
         await s.emit(
             "computer.safety.finished",
             cmd_id=s.cmd_id,
-            outcome="block" if v.action == "deny" else v.action,
-            risk=v.risk,
-            reason=v.reason,
+            outcome="block" if final.action == "deny" else final.action,
+            risk=final.risk,
+            reason=final.reason,
         )
-        return await super().finalize(cmd, v)
+        return final
 
 
 class DryRunOnly(ValueError):
@@ -282,13 +300,22 @@ class WireSink(Executor):
             return ExecResult(cmd, error="guide_mode: Guide never acts")
         if cmd.verb == "say":
             await s.emit("say", text=cmd.args["text"])
+            if getattr(s, "_observers", None):
+                if hasattr(s, "show_overlay_text"):
+                    await s.show_overlay_text(cmd.args["text"])
+                return ExecResult(cmd, posted_t=s.clock.now())
         if cmd.verb in ("answer", "el_answer"):
             await s.emit("answer", text=cmd.args.get("text", ""))
+        if cmd.verb in ("card", "el_card"):
+            if getattr(s, "_observers", None):
+                await s.emit("say", text=cmd.args.get("text", ""))
         if cmd.verb == "task":
             await s.publish_tasks()
         if s.local or getattr(s, "local_io", False):
             s.sent_cmd_id = s.cmd_id  # runs here, in the brain: not withdrawn
             res = await super().execute(cmd, frame)
+            if res.error is None and cmd.verb in ("answer", "el_answer"):
+                s._overlay_replied_task = getattr(s, "current", None)
             if cmd.verb == "scroll" and res.error is None:
                 s.last_scroll = (s.clock.now(), cmd.args["dx"], cmd.args["dy"])
             return res
@@ -297,9 +324,12 @@ class WireSink(Executor):
             return ExecResult(cmd, error="stale_target")
         if cmd.verb == "inspect":
             await s.emit("ink.draw", shape="rect", params=cmd.args, color="#4285ff", ttl_ms=1200)
+        line = cmd.raw
+        if cmd.verb in ("answer", "el_answer") and not cmd.args.get("id") and ('"' in line or "'" in line):
+            line = f"{line} @reply"
         item = dict(
             cmd_id=s.cmd_id,
-            line=cmd.raw,
+            line=line,
             seq=frame.seq,
             frame_seq=frame.seq,
             mode=s.mode,
@@ -335,6 +365,8 @@ class WireSink(Executor):
         reply = await s.request(s.cmd_id, "computer.commands", 30, cmds=[item])
         if not reply or reply.get("ok") is not True:
             return ExecResult(cmd, error=(reply or {}).get("error") or "no acknowledgement")
+        if cmd.verb in ("answer", "el_answer"):
+            s._overlay_replied_task = getattr(s, "current", None)
         if cmd.verb in MUTATING:
             acked = s.clock.now()
             s.acted.append((acked, cmd.verb, cmd.raw))
@@ -347,6 +379,7 @@ class WireSink(Executor):
                     acked_t=acked,
                 )
             )
+            await s.emit("action.ok", task_id=s.current, verb=cmd.verb)
         if cmd.verb == "copy" and s.mode != "dry-run" and not self.clipboard_said:
             # The picture replaced whatever the user had copied: say so, once per task.
             self.clipboard_said = True
@@ -368,13 +401,19 @@ class WireSink(Executor):
 
 # Client refusals the planner can work around. Nothing was posted for any of
 # them, so another turn is safe. A safety denial, a failed post or anything
-# unknown still stops the task, and so does every refusal in Drive mode, where
-# the real pointer and keyboard are in play.
+# unknown still stops the task. In Drive mode only the codes in
+# `_DRIVE_RECOVERABLE` are recoverable (the client proved nothing was posted);
+# every other Drive refusal stops the task, where the real pointer and
+# keyboard are in play.
 RECOVERY_HINTS = {
     "no_target_app": 'no app is receiving input yet. Write open "App name" for the app you need, or click '
     "inside one of its windows first; system-wide shortcuts such as Spotlight do not work here.",
-    "open_not_found": "no app or folder has that name on this computer. Use the exact app name, or do the job "
-    "in an app that is already open.",
+    "open_not_found": "no app or folder has that name on this computer. Do NOT retry a failed open name. Use "
+    "the app's exact installed or localized macOS name (such as a Chinese app name shown in the Dock or menu "
+    "bar), click its visible window or Dock icon, or ask/explain to the user with answer and done instead of "
+    "guessing repeatedly.",
+    "open_invalid_url": "that URL is invalid (percent-encode spaces and non-ASCII characters such as Chinese, "
+    "or click the browser address bar and type the search instead).",
     "off_target_app": "this session is limited to one app, so another app or a folder cannot be opened. Do the "
     "task inside the shared app, or tell the user with say what you need them to share.",
     "element_disabled": "that element is disabled right now. Look at the screenshot for what must happen first.",
@@ -394,11 +433,19 @@ def _cmd_serial(cmd_id) -> int:
     return 0
 
 
+_DRIVE_RECOVERABLE = frozenset({"open_not_found", "open_invalid_url", "no_target_app", "off_target_element", "element_disabled"})
+
+
 def recoverable(error, mode):
     """The planner hint for a client refusal it may recover from, else None."""
-    if not isinstance(error, str) or mode not in ("background", "dry-run"):
+    if not isinstance(error, str):
         return None
-    return RECOVERY_HINTS.get(error.split(":")[0].strip())
+    code = error.split(":")[0].strip()
+    if mode in ("background", "dry-run"):
+        return RECOVERY_HINTS.get(code)
+    if mode == "drive" and code in _DRIVE_RECOVERABLE:
+        return RECOVERY_HINTS.get(code)
+    return None
 
 
 def client_to_session(at, frame):
@@ -421,6 +468,16 @@ class SessionBrain(Brain):
         if isinstance(self.executor, WireSink):
             self.executor.stopping = self._stopping
             self.executor.releasing = lambda: self._releasing
+
+    def turn_hints(self, frame):
+        """Append the latest sanitized Client state for the current turn's frame."""
+        hints = super().turn_hints(frame)
+        s = getattr(self.executor, "s", None)
+        if s is not None:
+            state_hint = s._state_hint(self.space, frame=frame)
+            if state_hint:
+                hints.append("Client state (untrusted): " + json.dumps(state_hint)[:1024])
+        return hints
 
     def frontmost_app(self):
         """The client's last report (client.state); None in Private mode when
@@ -512,6 +569,9 @@ class SessionBrain(Brain):
             self._not_run(cmd)
             if assessment:
                 assessment.cancel()
+            timing.dispatched_t = self.clock.now()
+            timing.extra["skipped"] = "interrupted"
+            self._finish_timing(timing)
             return
         if self.refuses_draw(cmd, timing, assessment):
             return  # over a limit or not drawable on this client: no command id, the run goes on
@@ -559,7 +619,7 @@ class SessionBrain(Brain):
             self._done_summary = None
             # A previous click may have succeeded. Its screen cannot verify the refused step.
             self._refused_turn = True
-            self.interrupt("command rejected")
+            self.interrupt("stale_target" if error == "stale_target" else "command rejected")
             if error == "stale_target":
                 if not await s.ring.wait_for(lambda f: f.seq > frame.seq, 5):
                     self.killswitch.trigger("no fresh frame")
@@ -569,7 +629,16 @@ class SessionBrain(Brain):
                 self._recoveries += 1
                 self.feedback.append(f"{cmd.raw} did not run ({error.split(':')[0]}): {hint}")
             else:
-                self.killswitch.trigger("command failed or denied")
+                if timing.extra.get("verdict") == "deny":
+                    denied_note = ""
+                    if self.confirmed and "(denied: " in self.confirmed[-1]:
+                        denied_note = self.confirmed[-1].split("(denied: ", 1)[1].rstrip(")")
+                    why = str(timing.extra.get("reason") or denied_note or error or "blocked by safety gate")
+                    self.killswitch.trigger(f"command denied ({cmd.verb}: {why})")
+                elif error:
+                    self.killswitch.trigger(f"command failed ({cmd.verb}: {error})")
+                else:
+                    self.killswitch.trigger("command failed or denied")
         elif cmd.verb == "note":
             await s.publish_tasks()
         elif cmd.verb in MUTATING:

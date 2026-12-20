@@ -33,7 +33,11 @@ export interface PtyDriverOptions {
 // CSI and OSC ANSI escape sequence matcher for clean terminal text extraction.
 const ANSI_ESCAPE_RE = /\u001B(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001B]*(?:\u0007|\u001B\\)|[@-Z\\-_])/g
 
-/** Remove ANSI color/cursor escape sequences and normalize CRLF line endings. */
+/**
+ * Remove ANSI color/cursor escape sequences and normalize CRLF line endings.
+ * @param text - raw terminal output text.
+ * @returns cleaned text without ANSI escapes and with LF line endings.
+ */
 export function stripAnsi(text: string): string {
   return text.replace(ANSI_ESCAPE_RE, '').replace(/\r\n/g, '\n')
 }
@@ -150,6 +154,11 @@ function parseStreamJsonLine(line: string): ParsedStreamJsonLine | undefined {
 
 /**
  * Execute one turn against a `stream-json` or `pty` CLI agent via `ctx.subprocess`.
+ * @param subprocess - subprocess runtime used to spawn the CLI agent.
+ * @param descriptor - discovered agent descriptor including spawn command.
+ * @param request - prompt, working directory, and cancellation signal.
+ * @param options - optional driver tuning such as timeouts and MCP servers.
+ * @returns run result with answer text, stop reason, and session id.
  */
 export async function runPtyOrStreamJsonAgent(
   subprocess: SubprocessRuntime,

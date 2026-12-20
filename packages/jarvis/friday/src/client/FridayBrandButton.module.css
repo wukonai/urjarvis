@@ -1,14 +1,14 @@
 .brandPill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 24px;
+  gap: 6px;
+  height: 32px;
   padding: 0 8px 0 4px;
-  border-radius: 999px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  border-radius: var(--dsw-radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
   font-weight: 500;
   line-height: 1;
   cursor: pointer;
@@ -18,11 +18,12 @@
 }
 
 .brandPill:hover {
-  background: var(--dsw-alias-bg-overlay);
+  background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
 }
 
 .brandPillActive {
-  border-color: color-mix(in srgb, #FF9E00 72%, var(--dsw-alias-border-l2));
+  border-color: color-mix(in srgb, #FF9E00 58%, var(--dsw-alias-border-l3));
+  background: color-mix(in srgb, #FF9E00 10%, transparent);
   color: var(--dsw-alias-label-primary);
 }

@@ -41,6 +41,10 @@ function promptTextOf(blocks: readonly ContentBlock[]): string {
 /**
  * Create a {@link SubagentProvider} that dispatches to the first ready external agent
  * (or a preferred agent id when configured).
+ * @param providerName - backend name registered on `ctx.subagents`.
+ * @param host - external-agents service supplying discovery and runs.
+ * @param preferredAgentId - optional agent id to prefer over the first ready one.
+ * @returns subagent provider dispatching to external CLI agents.
  */
 export function createExternalSubagentProvider(
   providerName: string,

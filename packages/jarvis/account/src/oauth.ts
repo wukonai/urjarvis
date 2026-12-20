@@ -110,9 +110,8 @@ export async function startOAuthLoopback(options: StartOAuthLoopbackOptions): Pr
     }
     const incomingState = parsed.searchParams.get('state') ?? ''
     if (!statesMatch(incomingState, pkce.state)) {
-      settled = true
-      cancel()
-      options.onError('oauth_state_mismatch')
+      // A mismatched state rejects only this callback request; another local process can send
+      // stray callbacks to the loopback port, so the listener keeps waiting for the valid one.
       writeHtml(response, 400, 'Sign-in verification failed', 'The authorization state did not match. Return to URJARVIS and try again.')
       return
     }

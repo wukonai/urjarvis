@@ -81,6 +81,10 @@ public final class Executor {
     /// app's window. Sessions set this from the capture mode: on in Private
     /// mode, off when the whole screen is shared (the agent may act on any window).
     public var restrictClicksToTarget = true
+    /// Full-screen sessions with explicit `--frontmost-elements` allow `press #N`
+    /// and friends against the currently frontmost non-self app instead of requiring
+    /// a fixed `targetApp`.
+    public var allowFrontmostElements = false
     /// Drive mode with a target app: every on-screen window that can take the
     /// click now, front to back, marked when the target owns it; nil when the
     /// target is not running. Replaceable in tests.
@@ -871,7 +875,16 @@ public final class Executor {
             ExecOutcome(ok: false, error: why, via: "none", observed: detail.map { ["detail": $0] } ?? [:])
         }
         if mode == .guide && !cmd.isGuideSafe { return fail(Self.guideRefusal) }
-        guard let name = targetApp, let pid = Apps.find(name)?.processIdentifier else { return fail("no_target_app") }
+        let pid: pid_t
+        if let name = targetApp {
+            guard let resolved = Apps.find(name)?.processIdentifier else { return fail("no_target_app") }
+            pid = resolved
+        } else if allowFrontmostElements {
+            guard let front = frontmostPID(), front != ownPID else { return fail("no_target_app") }
+            pid = front
+        } else {
+            return fail("no_target_app")
+        }
         guard expected.pid == pid, node.pid == pid else { return fail("off_target_element") }
         let now = ElementReader.snapshot(node)
         if let why = ElementCheck.changed(expected, now) { return fail("stale_target", why) }

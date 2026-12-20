@@ -8,6 +8,61 @@ export type FridayExecutionMode = 'drive' | 'guide' | 'dry-run'
 /** Listening gate strategy (`natural` filters bystander chatter intelligently, `wakeword` requires calling Friday/Jarvis first). */
 export type FridayListeningMode = 'natural' | 'wakeword'
 
+/** Where Friday resolves its vision and text routing model (`follow` mirrors Jarvis's active model). */
+export type FridayModelSource = 'follow' | 'provider' | 'custom'
+
+/** Friday thinking/speed preset controlling model reasoning budget. */
+export type FridaySpeedPreset = 'fast' | 'balanced' | 'deep'
+
+/** Selectable provider/model option exposed in the Friday settings panel. */
+export interface FridayModelChoice {
+  readonly provider: string
+  readonly providerName: string
+  readonly model: string
+  readonly label: string
+  readonly supportsVision: boolean
+}
+
+/** Persisted and effective Friday settings snapshot (secrets redacted to boolean flags). */
+export interface FridaySettingsSnapshot {
+  readonly modelSource: FridayModelSource
+  readonly provider: string
+  readonly model: string
+  readonly customBaseUrl: string
+  readonly customModel: string
+  readonly customApiKeyConfigured: boolean
+  readonly effectiveModelLabel: string
+  readonly speed: FridaySpeedPreset
+  readonly customInstructions: string
+  readonly listeningMode: FridayListeningMode
+  readonly confirmations: boolean
+}
+
+/** Partial update accepted by `FridayService.updateSettings` and `testModelConnection`. */
+export interface FridaySettingsUpdate {
+  readonly modelSource?: FridayModelSource
+  readonly provider?: string
+  readonly model?: string
+  readonly customBaseUrl?: string
+  readonly customModel?: string
+  /** Non-empty string stores a new key, `""` clears the stored key, `undefined` keeps the existing key. */
+  readonly customApiKey?: string
+  readonly speed?: FridaySpeedPreset
+  readonly customInstructions?: string
+  readonly listeningMode?: FridayListeningMode
+  readonly confirmations?: boolean
+}
+
+/** Live single-turn vision probe result returned by `FridayService.testModelConnection`. */
+export interface FridayModelTestResult {
+  readonly ok: boolean
+  readonly latencyMs: number
+  readonly resolvedModel: string
+  readonly reply?: string
+  readonly visionSupported?: boolean
+  readonly error?: string
+}
+
 /** Execution path chosen for one user request. */
 export type FridayRoute = 'instant' | 'chat' | 'vision' | 'guide'
 
@@ -64,6 +119,7 @@ export interface FridayView {
   readonly wakeActiveUntil?: number
   readonly pendingFragment?: string
   readonly lastError?: string
+  readonly settings?: FridaySettingsSnapshot
   readonly entries: readonly FridayEntry[]
 }
 

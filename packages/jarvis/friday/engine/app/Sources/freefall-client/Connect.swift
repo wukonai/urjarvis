@@ -36,6 +36,8 @@ enum Connect {
         if let c = args.options["confirm"] { cfg.autoConfirm = (c == "yes") }
         cfg.flyToTargets = args.flags.contains("overlay")
         if let i = args.options["interrupt-on-input"] { cfg.interruptOnUserInput = (i == "yes") }
+        if args.flags.contains("no-interrupt-planning") { cfg.interruptDuringPlanning = false }
+        if args.flags.contains("frontmost-elements") { cfg.frontmostElements = true }
         if let t = args.options["pointer-tolerance"] {
             guard let tol = PointerTolerance(rawValue: t) else { fail("--pointer-tolerance takes sensitive, standard or assistive") }
             cfg.pointerTolerance = tol

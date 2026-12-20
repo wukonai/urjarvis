@@ -13,13 +13,15 @@ import type { MicSnapshot, VadListener } from './vad-listener.ts'
 export interface DesktopFridayApi {
   enter(): Promise<void>
   exit(): Promise<void>
-  resize(height: number): Promise<void>
+  resize(height: number, width?: number): Promise<void>
+  yieldFocus?(): Promise<void>
 }
 
 /** Combined Host Friday view and local browser microphone capture state. */
 export interface FridayClientState {
   readonly view: FridayView | undefined
   readonly mic: MicSnapshot
+  readonly rpcError?: string | undefined
   readonly isFloatingSurface: boolean
   readonly hasDesktopShell: boolean
 }
@@ -71,6 +73,16 @@ export class FridayStore implements ObservableSnapshot<FridayClientState> {
     this.snapshot = { ...this.snapshot, mic }
     for (const listener of this.listeners) listener()
   }
+
+  /**
+   * Publish or clear a client-side RPC failure message so transport/service errors remain visible.
+   * @param rpcError - latest RPC error text, or `undefined` to clear.
+   */
+  publishRpcError(rpcError: string | undefined): void {
+    if (this.snapshot.rpcError === rpcError) return
+    this.snapshot = { ...this.snapshot, rpcError }
+    for (const listener of this.listeners) listener()
+  }
 }
 
 /** UI action handlers bound by React components (`FridayBrandButton` and `FridayFloatingSurface`). */
@@ -87,7 +99,8 @@ export interface FridayOperations {
   clearHistory(): Promise<void>
   toggleMute(): void
   selectDevice(deviceId: string): Promise<void>
-  reportFloatingHeight(height: number): void
+  reportFloatingSize(width: number, height: number): void
+  yieldFloatingFocus(): void
 }
 
 /**
@@ -123,8 +136,14 @@ export function detectFloatingSurface(): boolean {
   }
 }
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
 /**
  * Build typed UI actions calling `urjarvisFriday` Typert RPCs, `VadListener`, and Desktop window IPC.
+ * Every remote RPC clears a stale client error on entry, publishes the resulting view on success,
+ * and records a failed result or thrown transport error on the store so the surface can report it.
  * @param remote - mounted Friday Typert client remote.
  * @param store - client store holding UI and microphone state.
  * @param vad - optional local VAD microphone listener.
@@ -139,62 +158,89 @@ export function createFridayOperations(
   desktopBridge: DesktopFridayApi | undefined,
   isFloatingSurface: boolean,
 ): FridayOperations {
+  let activeWidth = 0
   let activeHeight = 0
+
+  /**
+   * Run one remote view-returning RPC and settle the shared store state.
+   * @param call - RPC invocation returning the latest host view.
+   * @returns `true` when the remote reported a successful view.
+   */
+  const runViewOperation = async (call: () => Promise<Awaited<ReturnType<MountedFridayRemote['start']>>>): Promise<boolean> => {
+    store.publishRpcError(undefined)
+    try {
+      const res = await call()
+      if (res.ok) {
+        store.publishView(res.value)
+        return true
+      }
+      store.publishRpcError(res.error.message)
+      return false
+    } catch (error) {
+      store.publishRpcError(errorMessage(error))
+      return false
+    }
+  }
+
   return {
     async enter() {
-      if (desktopBridge !== undefined && !isFloatingSurface) {
-        await desktopBridge.enter()
-        return
-      }
-      const res = await remote.start()
-      if (res.ok) store.publishView(res.value)
-      if (vad !== undefined) {
-        await vad.start()
+      const started = await runViewOperation(() => remote.start())
+      if (!started) return
+      try {
+        if (desktopBridge !== undefined && !isFloatingSurface) {
+          await desktopBridge.enter()
+          return
+        }
+        if (vad !== undefined) {
+          await vad.start()
+        }
+      } catch (error) {
+        store.publishRpcError(errorMessage(error))
+        throw error
       }
     },
     async exit() {
-      if (vad !== undefined) {
-        await vad.stop()
-      }
-      const res = await remote.stop()
-      if (res.ok) store.publishView(res.value)
-      if (desktopBridge !== undefined && isFloatingSurface) {
-        await desktopBridge.exit()
+      store.publishRpcError(undefined)
+      try {
+        if (vad !== undefined) {
+          await vad.stop()
+        }
+        const res = await remote.stop()
+        if (res.ok) store.publishView(res.value)
+        else store.publishRpcError(res.error.message)
+        if (desktopBridge !== undefined) {
+          await desktopBridge.exit()
+        }
+      } catch (error) {
+        store.publishRpcError(errorMessage(error))
+        throw error
       }
     },
     async setMode(mode) {
-      const res = await remote.setMode(mode)
-      if (res.ok) store.publishView(res.value)
+      await runViewOperation(() => remote.setMode(mode))
     },
     async setListeningMode(mode) {
-      const res = await remote.setListeningMode(mode)
-      if (res.ok) store.publishView(res.value)
+      await runViewOperation(() => remote.setListeningMode(mode))
     },
     async stopTask() {
-      const res = await remote.stopTask()
-      if (res.ok) store.publishView(res.value)
+      await runViewOperation(() => remote.stopTask())
     },
     async replyConfirm(confirmId, approved) {
-      const res = await remote.replyConfirm(confirmId, approved)
-      if (res.ok) store.publishView(res.value)
+      await runViewOperation(() => remote.replyConfirm(confirmId, approved))
     },
     async submitText(text) {
       const trimmed = text.trim()
       if (!trimmed) return
-      const res = await remote.submitText(trimmed)
-      if (res.ok) store.publishView(res.value)
+      await runViewOperation(() => remote.submitText(trimmed))
     },
     async confirmEntry(entryId) {
-      const res = await remote.confirmEntry(entryId)
-      if (res.ok) store.publishView(res.value)
+      await runViewOperation(() => remote.confirmEntry(entryId))
     },
     async dismissEntry(entryId) {
-      const res = await remote.dismissEntry(entryId)
-      if (res.ok) store.publishView(res.value)
+      await runViewOperation(() => remote.dismissEntry(entryId))
     },
     async clearHistory() {
-      const res = await remote.clearHistory()
-      if (res.ok) store.publishView(res.value)
+      await runViewOperation(() => remote.clearHistory())
     },
     toggleMute() {
       if (vad === undefined) return
@@ -204,12 +250,23 @@ export function createFridayOperations(
       if (vad === undefined) return
       await vad.selectDevice(deviceId)
     },
-    reportFloatingHeight(height) {
+    reportFloatingSize(width, height) {
       if (desktopBridge === undefined || !isFloatingSurface) return
-      const rounded = Math.ceil(height)
-      if (rounded <= 0 || Math.abs(rounded - activeHeight) < 2) return
-      activeHeight = rounded
-      void desktopBridge.resize(rounded)
+      const roundedWidth = Math.ceil(width)
+      const roundedHeight = Math.ceil(height)
+      if (roundedWidth <= 0 || roundedHeight <= 0) return
+      if (Math.abs(roundedWidth - activeWidth) < 2 && Math.abs(roundedHeight - activeHeight) < 2) return
+      activeWidth = roundedWidth
+      activeHeight = roundedHeight
+      desktopBridge.resize(roundedHeight, roundedWidth).catch((error: unknown) => {
+        store.publishRpcError(errorMessage(error))
+      })
+    },
+    yieldFloatingFocus() {
+      if (desktopBridge === undefined || !isFloatingSurface) return
+      void desktopBridge.yieldFocus?.().catch((error: unknown) => {
+        store.publishRpcError(errorMessage(error))
+      })
     },
   }
 }

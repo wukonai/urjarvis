@@ -25,8 +25,11 @@ kind: "package-reference"
 
 - 它用 URJARVIS 标志和 贾维斯 / URJARVIS 名称填充侧边栏品牌插槽（`sidebar.brand.mark`、`sidebar.brand.name`）。
 - 它填充 `conversation.hero.brand.mark`，使首页标题以 URJARVIS 标志开头，标题写出产品名称，而不是 DeepSeek 的标语。
-- 它在所有界面文本中写出产品名称：它注册一个 `ctx.locale.transformText` 改写，因此无论文本由哪个插件、在何时注册，“DeepSeek Harness”和“Harness”在中文中都变为贾维斯，在其他语言中变为 URJARVIS。单独的“DeepSeek”指 DeepSeek 本身，保持不变。
+- 它在所有界面文本中写出产品名称：它注册一个 `ctx.locale.transformText` 改写，因此无论文本由哪个插件、在何时注册，“DeepSeek Harness”和“Harness”在中文中都变为贾维斯，在其他语言中变为 URJARVIS；`DSH 本地构建` / `DSH Local Build` 兜底标题和页面初始标题也会同步替换。单独的“DeepSeek”指 DeepSeek 本身，保持不变。
 - 它不显示首页鲸鱼，聊天的运行状态只显示文本，不带 DeepSeek 的鲸鱼。
+- 它提供「设置 → 模型」一键快填与秒切面板（顶部本地隐私保障声明、已配置模型秒切栏、按国内/国际发行版排序的原厂直连预设及 Coding 专线、智能剪贴板导入、`llm-pi-ai` 统一写入与测速拉取模型）。
+- 它提供「设置 → 外观皮肤」（3 套精选皮肤：`obsidian` 曜石工坊默认、`editorial-ivory` 象牙画廊、`classic` 极简原生，以及首页微网格和输入框聚焦高光精修）。
+- 它提供「设置 → 用户协议与免责声明」（按国内版/国际版隔离双轨协议正文、MIT 开源声明与本地密钥隐私承诺）。
 
 -----
 

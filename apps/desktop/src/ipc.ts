@@ -28,6 +28,7 @@ export const DESKTOP_IPC = {
   browserRelease: 'dsh-desktop:browser-release',
   browserOpenRequested: 'dsh-desktop:browser-open-requested',
   directoryPick: 'dsh-desktop:directory-pick',
+  filePick: 'dsh-desktop:file-pick',
   fileDragPrepare: 'dsh-desktop:file-drag-prepare',
   fileDragCancel: 'dsh-desktop:file-drag-cancel',
   fileDragStart: 'dsh-desktop:file-drag-start',
@@ -52,6 +53,7 @@ export const DESKTOP_IPC = {
   fridayEnter: 'dsh-desktop:friday-enter',
   fridayExit: 'dsh-desktop:friday-exit',
   fridayResize: 'dsh-desktop:friday-resize',
+  fridayYieldFocus: 'dsh-desktop:friday-yield-focus',
 } as const
 
 /** Desktop release update state rendered by desktop-owned UI. */
@@ -101,7 +103,8 @@ export interface DesktopUpdatePresentation {
 export interface DesktopFridayBridge {
   enter(): Promise<void>
   exit(): Promise<void>
-  resize(height: number): Promise<void>
+  resize(height: number, width?: number): Promise<void>
+  yieldFocus(): Promise<void>
 }
 
 /** Product documents cannot supply update versions, package URLs, or installation authorization. */
@@ -129,6 +132,19 @@ export interface DshDesktopProductApi {
     open(): Promise<void>
     subscribe(listener: (state: DesktopUpdatePresentation) => void): () => void
   }
+}
+
+/** Extension filter accepted by the generic native file picker IPC. */
+export interface DesktopFilePickFilter {
+  readonly name: string
+  readonly extensions: readonly string[]
+}
+
+/** Options accepted by `window.__DSH_FILE_PICKER__.pick(options)`. */
+export interface DesktopFilePickOptions {
+  readonly title?: string
+  readonly multiple?: boolean
+  readonly filters?: readonly DesktopFilePickFilter[]
 }
 
 /** Scheme of Desktop-owned application documents. */

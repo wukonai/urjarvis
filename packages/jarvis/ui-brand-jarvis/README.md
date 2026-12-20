@@ -25,8 +25,11 @@ This plugin gives the browser interface the URJARVIS (贾维斯) brand in place 
 
 - It fills the sidebar brand slots (`sidebar.brand.mark`, `sidebar.brand.name`) with the URJARVIS mark and the 贾维斯 / URJARVIS name.
 - It fills `conversation.hero.brand.mark`, so the home headline leads with the URJARVIS mark, and the headline names the product instead of DeepSeek's slogan.
-- It names the product in every interface text: it registers a `ctx.locale.transformText` rewrite, so "DeepSeek Harness" and "Harness" become 贾维斯 in Chinese and URJARVIS in other languages, whichever plugin registered the text and whenever. "DeepSeek" alone names DeepSeek itself and stays.
+- It names the product in every interface text: it registers a `ctx.locale.transformText` rewrite, so "DeepSeek Harness" and "Harness" become 贾维斯 in Chinese and URJARVIS in other languages, whichever plugin registered the text and whenever. Local-build fallback titles (`DSH 本地构建`, `DSH Local Build`) and the initial page title are rewritten as well. "DeepSeek" alone names DeepSeek itself and stays.
 - It shows no home whale, and the chat's running status shows its text without DeepSeek's whale.
+- It provides **Settings → Models Quick-Fill & Switcher** (local key privacy note, active provider/model switcher, edition-ordered official presets with Coding Plan endpoints, smart clipboard import, and endpoint model probing via `llm-pi-ai`).
+- It provides **Settings → Appearance Skin** (3 curated themes: `obsidian` default, `editorial-ivory`, and `classic`, plus hero/composer craft polish).
+- It provides **Settings → Terms & Privacy** (edition-matched CN/Global Terms of Use, MIT notice, local key privacy guarantee, and AI disclaimer).
 
 -----
 

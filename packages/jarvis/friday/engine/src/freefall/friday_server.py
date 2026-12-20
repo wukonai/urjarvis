@@ -31,6 +31,9 @@ MIRRORED_EVENTS = frozenset(
         "task.updated",
         "task.stopped",
         "confirm.request",
+        "action.ok",
+        "say",
+        "answer",
         "computer.say",
         "computer.answer",
         "computer.label.updated",
@@ -45,6 +48,11 @@ CONTROL_FORWARDED_EVENTS = frozenset(
         "task.stop",
         "confirm.reply",
         "memory.set",
+        "instructions.set",
+        "confirmations.set",
+        "coordinate_space.set",
+        "overlay.text",
+        "overlay.clear",
     }
 )
 
@@ -64,11 +72,15 @@ async def _send_control(ws, session_id: str, ts: float, kind: str, **data) -> No
     )
 
 
-async def _wait_for_session(hub: Hub, timeout_s: float = 20.0):
+async def _wait_for_session(hub: Hub, timeout_s: float = 20.0, session_id: str | None = None):
     loop = asyncio.get_running_loop()
     deadline = loop.time() + timeout_s
     while loop.time() < deadline:
-        if hub.sessions:
+        if session_id:
+            for session in list(hub.sessions):
+                if session.id == session_id:
+                    return session
+        elif hub.sessions:
             return next(iter(hub.sessions))
         await asyncio.sleep(0.05)
     return None
@@ -91,13 +103,18 @@ async def handle_control(hub: Hub, ws) -> None:
         if proof is None:
             await ws.close(1008, "unauthorized control.attach")
             return
+        requested_session = data.get("session_id")
+        if requested_session is not None and (not isinstance(requested_session, str) or not requested_session):
+            raise ValueError("invalid session_id")
+        if not isinstance(requested_session, str):
+            requested_session = None
     except (ValueError, TypeError, KeyError, TimeoutError):
         await ws.close(1008, "invalid control.attach")
         return
     except ConnectionClosed:
         return
 
-    session = await _wait_for_session(hub, timeout_s=20.0)
+    session = await _wait_for_session(hub, timeout_s=20.0, session_id=requested_session)
     if session is None:
         await ws.close(1011, "native freefall client did not connect in time")
         return
@@ -168,7 +185,19 @@ async def handle_control(hub: Hub, ws) -> None:
                     )
                     continue
                 observe_after = bool(d.get("observe", False))
-                settle_ms = int(d.get("settle_ms", 300))
+                settle_raw = d.get("settle_ms", 300)
+                if isinstance(settle_raw, bool) or not isinstance(settle_raw, int) or not 0 <= settle_raw <= 2000:
+                    await _send_control(
+                        ws,
+                        session.id,
+                        session.clock.now(),
+                        "local.act.result",
+                        request_id=req_id,
+                        ok=False,
+                        error="settle_ms must be an integer between 0 and 2000",
+                    )
+                    continue
+                settle_ms = settle_raw
 
                 async def _do_act(
                     rid: str = req_id,
@@ -201,6 +230,8 @@ async def handle_control(hub: Hub, ws) -> None:
             session._observers.remove(observer)
         for task in list(pending_tasks):
             task.cancel()
+        if pending_tasks:
+            await asyncio.gather(*list(pending_tasks), return_exceptions=True)
 
 
 def make_router(hub: Hub):

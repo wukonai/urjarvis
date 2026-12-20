@@ -101,4 +101,29 @@ describe('energy-vad', () => {
     }
     expect(emitted).toEqual(['start'])
   })
+
+  it('splits two spoken clauses separated by 800ms silence under the 750ms default hangover', () => {
+    const vad = new EnergyVad({ sampleRate: 16000 })
+    const silenceChunk = new Float32Array(1600) // 100ms silence
+    const speechChunk = toneSamples(1600, 0.3) // 100ms speech
+    const events: string[] = []
+
+    for (let i = 0; i < 3; i++) {
+      for (const ev of vad.feed(silenceChunk)) events.push(ev.kind)
+    }
+    for (let i = 0; i < 4; i++) {
+      for (const ev of vad.feed(speechChunk)) events.push(ev.kind)
+    }
+    // 800ms gap between speaking to GPT and addressing Friday -> splits first utterance
+    for (let i = 0; i < 8; i++) {
+      for (const ev of vad.feed(silenceChunk)) events.push(ev.kind)
+    }
+    for (let i = 0; i < 4; i++) {
+      for (const ev of vad.feed(speechChunk)) events.push(ev.kind)
+    }
+    for (let i = 0; i < 9; i++) {
+      for (const ev of vad.feed(silenceChunk)) events.push(ev.kind)
+    }
+    expect(events).toEqual(['start', 'end', 'start', 'end'])
+  })
 })

@@ -23,7 +23,9 @@ names a drawing so a later line with the same id replaces it and `erase @id`
 removes it; `color=red` or `color=#RRGGBB[AA]` (a bare colour name works
 too); `keep` (stays until erased or cleared instead of fading after a few
 seconds); `icon=star.fill` (an SF Symbol on labels, cards and steps);
-`width=N` (1-24 pt, lines and ink); `speed=N|slow|normal|fast` (ink pace in
+`width=N` (1-24 pt, lines and ink); `size=sm|md|lg` or 12-42 (text size on
+text, cards and answers); `maxw=N` (180-760 pt card width on cards and
+answers); `speed=N|slow|normal|fast` (ink pace in
 points per second); `straight` (an arrow without its curve).
 
 Coordinates are screenshot pixels like every other line (or the 0-1000 grid,
@@ -91,6 +93,9 @@ MAX_STEP = 99
 MAX_WIDTH = 24
 SPEED_PRESETS = {"slow": 300, "normal": 700, "fast": 1600}
 MIN_SPEED, MAX_SPEED = 50, 4000
+MIN_FONT_SIZE, MAX_FONT_SIZE = 12, 42
+FONT_SIZE_PRESETS = {"sm": 15, "small": 15, "md": 20, "medium": 20, "lg": 26, "large": 26}
+MIN_CARD_WIDTH, MAX_CARD_WIDTH = 180, 760
 COLORS = (
     "red",
     "orange",
@@ -173,6 +178,8 @@ LABELED = {"box", "highlight", "circle", "ellipse", "arrow", "step"}
 NEEDS_TEXT = {"label", "card", "text", "answer"}
 WIDTHS = {"line", "arrow", "stroke", "pen", "marker", "box", "highlight", "circle", "ellipse"}
 ICONS = {"label", "card", "step", "answer"}
+FONT_SIZES = {"answer", "card", "text"}
+CARD_WIDTHS = {"answer", "card"}
 PACED = {"stroke", "pen", "marker"}
 
 
@@ -279,6 +286,16 @@ def _options(verb: str, opts: list[str]) -> dict[str, Any] | Bad:
             if s is None or not MIN_SPEED <= s <= MAX_SPEED:
                 return Bad(f"speed must be slow, normal, fast or {MIN_SPEED}-{MAX_SPEED}")
             out["speed"] = s
+        elif key in ("size", "font") and eq and verb in FONT_SIZES:
+            fs = FONT_SIZE_PRESETS.get(value.lower(), _number(value))
+            if fs is None or not MIN_FONT_SIZE <= fs <= MAX_FONT_SIZE:
+                return Bad(f"size must be sm, md, lg or {MIN_FONT_SIZE}-{MAX_FONT_SIZE}")
+            out["size"] = fs
+        elif key in ("maxw", "cardw") and eq and verb in CARD_WIDTHS:
+            cw = _number(value)
+            if cw is None or not MIN_CARD_WIDTH <= cw <= MAX_CARD_WIDTH:
+                return Bad(f"maxw must be {MIN_CARD_WIDTH}-{MAX_CARD_WIDTH}")
+            out["maxw"] = cw
         else:
             return Bad(f"unknown {verb} option {o!r}")
     return out
@@ -483,6 +500,10 @@ def format_line(cmd) -> str:
         parts.append(f"icon={a['icon']}")
     if "width" in a:
         parts.append(f"width={a['width']}")
+    if "size" in a:
+        parts.append(f"size={a['size']}")
+    if "maxw" in a:
+        parts.append(f"maxw={a['maxw']}")
     if "speed" in a:
         parts.append(f"speed={a['speed']}")
     if a.get("straight"):

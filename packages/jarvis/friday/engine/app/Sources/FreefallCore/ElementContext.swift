@@ -67,6 +67,38 @@ public enum ElementContext {
         pressable && !(help.isEmpty && ancestor.isEmpty)
     }
 
+    /// Canonical fallback label for unnamed macOS window control buttons so
+    /// close/minimize/fullscreen controls are distinct in element tables.
+    /// Stable names by subrole, not the button's current window state
+    /// (`AXFullScreenButton` is the full-screen (green) control whether the
+    /// window enters or leaves full screen).
+    public static func subroleLabel(_ subrole: String) -> String? {
+        switch subrole {
+        case "AXCloseButton": return "Close Window"
+        case "AXMinimizeButton": return "Minimize Window"
+        case "AXFullScreenButton": return "Full Screen"
+        case "AXZoomButton": return "Zoom Window"
+        default: return nil
+        }
+    }
+
+    /// The label reported for an element and kept in its `ElementSnapshot`:
+    /// its own description when it has one (or a title that already names
+    /// it), else the canonical label of its subrole for an unnamed window
+    /// control button, else empty.
+    public static func label(title: String, label: String, subrole: String) -> String {
+        if !title.isEmpty || !label.isEmpty { return label }
+        return subroleLabel(subrole) ?? ""
+    }
+
+    /// The identity `ElementReader.snapshot` keeps for the stale check:
+    /// title, reported label, placeholder and identifier separated by U+001F.
+    public static func elementName(title: String, label: String, placeholder: String, identifier: String,
+                                   subrole: String) -> String {
+        [title, Self.label(title: title, label: label, subrole: subrole), placeholder, identifier]
+            .joined(separator: "\u{1F}")
+    }
+
     /// A password field: never read, and nothing under it either.
     public static func isSecure(role: String, subrole: String) -> Bool {
         role == "AXSecureTextField" || subrole == "AXSecureTextField"

@@ -212,6 +212,7 @@ class BrainConfig:
     # the system, reach another app or copy the whole screen. Refused here
     # like Background's, with the rest of that turn.
     private_drive: bool = False
+    custom_instructions: str = ""
 
 
 # macOS chords loginwindow handles even when posted to one app's process
@@ -463,6 +464,7 @@ class Brain:
         self.timings: list[ActionTiming] = []
         self.extra_images: list[Frame] = []
         self.interrupted = asyncio.Event()
+        self._interrupt_reason: str = ""
         # A terminal confirmation is open, and when the last one opened and
         # closed (time.monotonic): see ANSWER_KEY and _answers_prompt.
         self._answering = False
@@ -505,6 +507,7 @@ class Brain:
         self._turn_actions: list[str] = []
         self._prev_actions: list[str] = []
         self._repeat_streak = 0
+        self._identical_streak = 0
         self.replans_skipped = 0  # stale-plan checks the element table answered without a frame upload
         # Areas (changed_rect) that changed on their own during this task, not
         # right after an action: a video, a ticker, an animated ad.
@@ -553,6 +556,7 @@ class Brain:
                 self._target_pending = False
                 self._refocus_target = None
                 self._log("refocus", line="", result="pending_cleared", reason=reason)
+        self._interrupt_reason = reason
         self.interrupted.set()
         self._log("interrupt", reason=reason)
 
@@ -1282,6 +1286,9 @@ class Brain:
             self.confirmed.append(f"{cmd.as_written} (skipped: interrupted)")
             if assessment is not None:
                 assessment.cancel()
+            timing.dispatched_t = self.clock.now()
+            timing.extra["skipped"] = "interrupted"
+            self._finish_timing(timing)
             return
         self._turn_verbs.add(cmd.verb)
         if self.refuses(cmd):
@@ -1514,7 +1521,12 @@ class Brain:
                     self.killswitch.trigger(f"{line} inside {cmd.raw} failed with an error")
                 raise
             last = self.timings[-1] if self.timings else None
-            ok = last is t and t.extra.get("verdict") != "deny" and not t.extra.get("error")
+            ok = (
+                last is t
+                and t.extra.get("verdict") != "deny"
+                and not t.extra.get("error")
+                and not t.extra.get("skipped")
+            )
             if not ok and self.stops_on_refused_line:
                 self.killswitch.trigger(f"{line} inside {cmd.raw} was denied or failed")
             return ok
@@ -1671,6 +1683,10 @@ class Brain:
             or (self.frame_ready and frame is not None and not self.frame_ready(frame))
         )
 
+    def turn_hints(self, frame: Frame) -> list[str]:
+        """Return hints for one planner turn; subclasses may append live state."""
+        return list(self.hints)
+
     async def _turn(self, turn: int) -> tuple[int, bool]:
         """Run one planner turn. Returns (#commands, stopped_early)."""
         frames = self.ring.latest(self.cfg.frames_per_turn)
@@ -1706,6 +1722,7 @@ class Brain:
                 f"Zooms from the previous turn use pixel bounds (left, top, right, bottom). {zooms}."
             )
         cursor_px = self._cursor_px(frame)
+        hints = self.turn_hints(frame)
         a = self.tasks.get(self.note_task_id) if self.note_task_id is not None else self.tasks.active()
         parts = dict(
             task=self.task,
@@ -1719,7 +1736,7 @@ class Brain:
             notes=self.tasks.notes(a.id) if a and a.status != "done" else [],  # notes(None) includes every task
             transcript=self.transcript,
             cursor_px=cursor_px,
-            hints=self.hints,
+            hints=hints,
             dry_run=self.cfg.dry_run,
             space=self.space,
             elements=table.lines(self.space) if table else None,
@@ -1730,7 +1747,7 @@ class Brain:
         context = build_context(**parts)
         # Private hints (the user's memory) and per-app notes reach the model but never the run log.
         logged = build_context(
-            **{**parts, "hints": [h for h in self.hints if h not in self.private_hints], "app_notes": None}
+            **{**parts, "hints": [h for h in hints if h not in self.private_hints], "app_notes": None}
         )
         self.feedback = []
         images = list(frames) + self.extra_images
@@ -1745,6 +1762,7 @@ class Brain:
             app_client=self.cfg.app_client,
             draw=self.cfg.draw,
             draw_visible=self.cfg.draw_visible,
+            custom_instructions=self.cfg.custom_instructions,
         )
         messages = [Message("system", prompt), Message("user", context)]
         self.print(
@@ -1919,7 +1937,10 @@ class Brain:
             restarts=guard.restarts,
         )
         if n_cmds == 0:
-            self.feedback.append("Your last reply had no valid command lines. Reply with commands only.")
+            self.feedback.append(
+                "Your last reply had no valid command lines. Reply with plain command lines only "
+                "(no prose, no <tool_call> XML tags)."
+            )
             if parser.prose:
                 self.print(f"model prose (ignored): {parser.prose[-1][:160]!r}")
         # App-response watchers keep running into the next turn: they only
@@ -1931,6 +1952,10 @@ class Brain:
         """This turn said something and did nothing else: no action, no wait,
         no pointing or inspecting, no done."""
         return "say" in self._turn_verbs and self._turn_verbs <= {"say", "note", "task"}
+
+    def _answered(self) -> bool:
+        """This turn wrote an on-screen answer card and did nothing else."""
+        return bool({"answer", "el_answer"} & self._turn_verbs) and self._turn_verbs <= {"answer", "el_answer", "note", "task"}
 
     def _repeats(self, cmd: Command) -> bool:
         """Record an action line; True when it should not run: the last two
@@ -1952,20 +1977,26 @@ class Brain:
         # Counted, not timed: a changed frame pushed during the turn can carry
         # the same clock reading as the turn's start where the clock is coarse.
         moved = changes0 is not None and getattr(self.ring, "changes", changes0) > changes0
+        scroll_only = all(a.startswith("scroll ") for a in acts)
         if acts == self._prev_actions and not moved:
+            self._identical_streak += 1
             self._repeat_streak += 1
         else:
             self._repeat_streak = 0
+            self._identical_streak = 0
         self._prev_actions = list(acts)
-        if len(self._repeat_blocked) == len(acts):
+        identical_limit = 5 if scroll_only else 3
+        warn_at = 3 if scroll_only else 1
+        if self._repeat_streak >= 2 or self._identical_streak >= identical_limit or len(self._repeat_blocked) == len(acts):
             result.status = "stuck"
-            result.error = ("skipped a third attempt at the same actions: " + "; ".join(self._repeat_blocked))[:300]
+            blocked = self._repeat_blocked or acts
+            result.error = ("skipped repeated identical actions without finishing: " + "; ".join(blocked))[:300]
             return True
-        if self._repeat_streak == 1:
+        if self._repeat_streak == 1 or self._identical_streak == warn_at:
             self.feedback.append(
                 "You wrote exactly the same actions as last turn: " + "; ".join(acts) + ". They did not finish "
-                "the task. Do something different, or say what is blocking you. The same actions again will be "
-                "skipped."
+                "the task. Do something different (different coordinates, shortcut, approach, or explain the blocker with answer/done). "
+                "The same actions again will be skipped."
             )
         return False
 
@@ -2081,6 +2112,20 @@ class Brain:
                         f"No visible screen change after {cmd.as_written}. "
                         "In web browsers or background mode, Return may not submit the form: "
                         "try clicking the Search or Submit button or focusing the field first."
+                    )
+                elif cmd.verb == "press" and {k.lower() for k in cmd.args.get("keys", [])} == {"cmd", "m"}:
+                    no_change = True
+                    self.feedback.append(
+                        f"No visible screen change after {cmd.as_written}. "
+                        "If the window is in macOS native fullscreen, cmd+m is ignored: "
+                        "exit fullscreen with control+cmd+f first, or press #N on Minimize Window."
+                    )
+                elif cmd.verb == "press":
+                    no_change = True
+                    self.feedback.append(
+                        f"No visible screen change after {cmd.as_written}. "
+                        "Verify the target window is focused or try the right macOS shortcut "
+                        "(e.g. control+left / control+right for Spaces, cmd+f in a focused browser)."
                     )
                 elif cmd.verb in ("click", "double", "el_press"):
                     no_change = True
@@ -2268,15 +2313,27 @@ class Brain:
                 result.status = "timeout"
                 break
             if self.interrupted.is_set():
+                reason = self._interrupt_reason
+                self._interrupt_reason = ""
+                self.interrupted.clear()
                 await self._let_go_before_exit("interrupted")
                 released = self.executor.release_all()
                 if released:
                     self.print(f"released held input: {' '.join(e.describe() for e in released)}")
-                self.print("interrupted: waiting for the user to be idle for 1.5 s")
-                while self.user_idle and self.user_idle() < 1.5 and not self.killswitch.stopped:
-                    await asyncio.sleep(0.1)
-                self.interrupted.clear()
-                self.feedback.append("The user interrupted; re-check the screen before acting.")
+                if reason.startswith("user") or not reason:
+                    self.print("interrupted: waiting for the user to be idle for 1.5 s")
+                    while self.user_idle and self.user_idle() < 1.5 and not self.killswitch.stopped:
+                        await asyncio.sleep(0.1)
+                    self.feedback.append("The user interrupted; re-check the screen before acting.")
+                elif reason == "stale_target":
+                    self.feedback.append(
+                        "A command was rejected because the screen changed around its target; "
+                        "check the fresh screenshot and emit only the remaining step (do not repeat completed clicks)."
+                    )
+                elif reason == "command rejected":
+                    pass
+                else:
+                    self.feedback.append(f"Action stream interrupted ({reason}); re-check the screen before acting.")
             if (why := await self._wait_frames()) is not None:
                 result.status, result.error = "error", f"the app stopped sending the screen: {why}"
                 self.print(f"stopped: {result.error}")
@@ -2369,6 +2426,12 @@ class Brain:
                 # answers with a new request.
                 result.status, result.summary = "asked", self.said[-1]
                 self._log("asked", turn=turn, said=self.said[-1])
+                break
+            if self._done_summary is None and self._answered():
+                # The model placed an answer card and acted on nothing else.
+                result.status = "done"
+                result.summary = self.said[-1] if self.said else "answered"
+                self._log("answered", turn=turn, said=result.summary)
                 break
             if self._done_summary is not None:
                 summary = self._done_summary

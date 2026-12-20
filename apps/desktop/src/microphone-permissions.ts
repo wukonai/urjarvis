@@ -9,8 +9,9 @@ function applicationFrame(url: string): boolean {
 }
 
 /**
- * Handle microphone requests from owned application windows (main window or floating Friday window);
- * other permissions retain Electron's defaults.
+ * Handle permission requests from owned application windows (main window or floating Friday window).
+ * Only audio microphone access from the owned main application frame is considered; every other
+ * permission is explicitly denied.
  * @param session - application's browser session.
  * @param primary - current primary window contents, absent while no window is open.
  * @param secondary - optional secondary owned window contents (e.g. Friday floating HUD).
@@ -24,13 +25,13 @@ export function installMicrophonePermissions(
     contents != null && (contents === primary() || contents === secondary?.())
 
   session.setPermissionCheckHandler((contents, permission, origin, details) => {
-    if (permission !== 'media') return true
+    if (permission !== 'media') return false
     return ownsContents(contents) && details.isMainFrame
       && applicationFrame(origin) && details.mediaType === 'audio'
       && (process.platform !== 'darwin' || systemPreferences.getMediaAccessStatus('microphone') === 'granted')
   })
   session.setPermissionRequestHandler((contents, permission, callback, details) => {
-    if (permission !== 'media') { callback(true); return }
+    if (permission !== 'media') { callback(false); return }
     const allowed = ownsContents(contents) && details.isMainFrame && applicationFrame(details.requestingUrl)
       && 'mediaTypes' in details && details.mediaTypes.length === 1 && details.mediaTypes[0] === 'audio'
     if (!allowed) { callback(false); return }

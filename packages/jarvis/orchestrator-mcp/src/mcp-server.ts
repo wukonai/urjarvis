@@ -64,8 +64,13 @@ function asOptionalNumber(value: unknown): number | undefined {
 function asOptionalBoolean(value: unknown): boolean | undefined {
   return typeof value === 'boolean' ? value : undefined
 }
-
-/** Build the unified tool table shared by MCP, CLI bridge, and built-in `ctx.tools`. */
+/**
+ * Build the unified tool table shared by MCP, CLI bridge, and built-in `ctx.tools`.
+ * @param externalAgents - external-agents service for agent discovery.
+ * @param manager - worker manager executing spawn and task operations.
+ * @param defaultWaitTimeoutMs - default wait timeout used by `wait_workers`.
+ * @returns tool specifications for coordinator and worker roles.
+ */
 export function buildOrchestratorToolSpecs(
   externalAgents: ExternalAgentsService,
   manager: OrchestratorWorkerManager,
@@ -382,19 +387,26 @@ export class LocalOrchestratorHttpServer {
     private readonly getDefaultCwd: () => string,
   ) {}
 
+  /** Bound loopback TCP port, or `0` before start. */
   get port(): number {
     return this.boundPort
   }
 
+  /** Loopback base URL of the running HTTP server. */
   get baseUrl(): string {
     return `http://127.0.0.1:${this.boundPort}`
   }
 
+  /** Per-instance bearer token authorizing orchestrator requests. */
   get bearerToken(): string {
     return this.token
   }
 
-  /** Build the MCP server attachment config for a coordinator or worker session. */
+  /**
+   * Build the MCP server attachment config for a coordinator or worker session.
+   * @param options - session role, optional worker id, and optional working directory.
+   * @returns MCP server descriptor with URL and authorization header.
+   */
   mcpServerFor(options: { readonly role: 'coordinator' | 'worker'; readonly workerId?: string; readonly cwd?: string }): ExternalMcpServer {
     const query = new URLSearchParams({ role: options.role })
     if (options.workerId !== undefined) query.set('workerId', options.workerId)
@@ -409,6 +421,7 @@ export class LocalOrchestratorHttpServer {
     }
   }
 
+  /** Bind the loopback HTTP listener and start accepting MCP and CLI requests. */
   async start(): Promise<void> {
     if (this.server !== undefined) return
     const server = createServer((req, res) => {
@@ -430,6 +443,7 @@ export class LocalOrchestratorHttpServer {
     })
   }
 
+  /** Close the HTTP listener and reset the bound port. */
   async close(): Promise<void> {
     const server = this.server
     if (server === undefined) return

@@ -54,12 +54,19 @@ export class WorkerApprovalRelay {
 
   constructor(private readonly maxWaitMs: number) {}
 
-  /** Track a Session as belonging to a remote task from `owner.coordinator`. */
+  /**
+   * Track a Session as belonging to a remote task from `owner.coordinator`.
+   * @param sessionId - worker Session id.
+   * @param owner - coordinator and task metadata owning the Session.
+   */
   registerSession(sessionId: SessionId, owner: RemoteSessionOwner): void {
     this.owners.set(sessionId, owner)
   }
 
-  /** Stop tracking a Session and cancel any of its still-pending remote approvals. */
+  /**
+   * Stop tracking a Session and cancel any of its still-pending remote approvals.
+   * @param sessionId - worker Session id to forget.
+   */
   unregisterSession(sessionId: SessionId): void {
     const owner = this.owners.get(sessionId)
     this.owners.delete(sessionId)
@@ -71,7 +78,10 @@ export class WorkerApprovalRelay {
     }
   }
 
-  /** Cancel every pending approval queued for an unpaired coordinator. */
+  /**
+   * Cancel every pending approval queued for an unpaired coordinator.
+   * @param coordinatorId - coordinator whose sessions and prompts are dropped.
+   */
   forget(coordinatorId: CoordinatorId): void {
     for (const [sessionId, owner] of this.owners) {
       if (owner.coordinator === coordinatorId) this.owners.delete(sessionId)
@@ -93,14 +103,25 @@ export class WorkerApprovalRelay {
     }
   }
 
-  /** Hook into the Host's `approval/request` waterfall while this plugin is active. */
+  /**
+   * Hook into the Host's `approval/request` waterfall while this plugin is active.
+   * @param ctx - Cordis host context carrying the approval event.
+   * @returns disposer that detaches the waterfall listener.
+   */
   attach(ctx: Context): () => void {
     return ctx.on('approval/request', (request: ApprovalRequestEvent, next: () => Promise<ApprovalOutcome>) => {
       return this.onApprovalRequest(request, next)
     }, { prepend: true })
   }
 
-  /** Serve `/v1/approvals/next` and `/v1/approvals/decide`. Returns undefined for other paths. */
+  /**
+   * Serve `/v1/approvals/next` and `/v1/approvals/decide`.
+   * @param path - request path.
+   * @param requester - authenticated coordinator requester.
+   * @param body - parsed JSON request body.
+   * @param signal - request cancellation signal.
+   * @returns handler promise for approval routes, or `undefined` for other paths.
+   */
   handle(path: string, requester: Requester, body: unknown, signal: AbortSignal): Promise<unknown> | undefined {
     switch (path) {
       case '/v1/approvals/next': {
@@ -245,6 +266,7 @@ export class WorkerApprovalRelay {
   }
 }
 
+/** Polling and retry timings for the coordinator approval relay. */
 export interface CoordinatorApprovalOptions {
   readonly pollWaitMs: number
   readonly requestTimeoutMs: number
@@ -270,18 +292,29 @@ export class CoordinatorApprovalRelay {
     private readonly options: CoordinatorApprovalOptions,
   ) {}
 
-  /** Subscribe to changes in the pending approval list. */
+  /**
+   * Subscribe to changes in the pending approval list.
+   * @param listener - callback invoked after each change.
+   * @returns disposer that unsubscribes the listener.
+   */
   watch(listener: () => void): () => void {
     this.listeners.add(listener)
     return () => { this.listeners.delete(listener) }
   }
 
-  /** Return all currently pending approvals sorted oldest first. */
+  /**
+   * Return all currently pending approvals sorted oldest first.
+   * @returns snapshot array of pending remote approvals.
+   */
   list(): RemoteApprovalView[] {
     return [...this.pending.values()].sort((a, b) => a.createdAt - b.createdAt)
   }
 
-  /** Begin polling a paired machine for approvals while a dispatched task runs on it. */
+  /**
+   * Begin polling a paired machine for approvals while a dispatched task runs on it.
+   * @param machine - paired machine to watch.
+   * @returns disposer that stops watching when the last task ends.
+   */
   watchMachine(machine: MachineView): () => void {
     let watcher = this.watchers.get(machine.id)
     if (watcher === undefined) {
@@ -302,7 +335,10 @@ export class CoordinatorApprovalRelay {
     }
   }
 
-  /** Drop any pending approvals associated with a removed or idle machine. */
+  /**
+   * Drop any pending approvals associated with a removed or idle machine.
+   * @param machineId - machine whose pending approvals are removed.
+   */
   clearMachine(machineId: MachineId): void {
     let removed = false
     for (const [id, item] of this.pending) {
@@ -314,7 +350,12 @@ export class CoordinatorApprovalRelay {
     if (removed) this.emitChanged()
   }
 
-  /** Send the user's allow/reject decision back to the worker holding the approval prompt. */
+  /**
+   * Send the user's allow/reject decision back to the worker holding the approval prompt.
+   * @param id - pending approval prompt id.
+   * @param decision - allow or reject decision.
+   * @param signal - request cancellation signal.
+   */
   async decide(id: string, decision: RemoteApprovalDecision, signal: AbortSignal): Promise<void> {
     const item = this.pending.get(id)
     if (item === undefined) {

@@ -90,7 +90,10 @@ export class ExternalAgentsStore {
 
   constructor(private readonly ctx: Context) {}
 
-  /** Read all user-registered custom CLI agents. */
+  /**
+   * Read all user-registered custom CLI agents.
+   * @returns stored custom agent definitions.
+   */
   async listCustomAgents(): Promise<readonly CustomExternalAgentConfig[]> {
     const credentials = this.ctx.get('credentials')
     if (credentials === undefined) return [...this.memoryCustom]
@@ -100,7 +103,11 @@ export class ExternalAgentsStore {
     return parsed.success ? parsed.data.agents.map(normalizeCustomAgent) : []
   }
 
-  /** Insert or update one custom CLI agent by id. */
+  /**
+   * Insert or update one custom CLI agent by id.
+   * @param input - custom agent definition to validate and store.
+   * @returns normalized stored custom agent definition.
+   */
   upsertCustomAgent(input: CustomExternalAgentConfig): Promise<CustomExternalAgentConfig> {
     const validated = normalizeCustomAgent(customAgentSchema.parse(input))
     return this.customSerial.run(async () => {
@@ -113,7 +120,11 @@ export class ExternalAgentsStore {
     })
   }
 
-  /** Remove a custom CLI agent by id; returns true when an entry was deleted. */
+  /**
+   * Remove a custom CLI agent by id; returns true when an entry was deleted.
+   * @param id - custom agent identifier to remove.
+   * @returns whether a matching entry existed and was removed.
+   */
   removeCustomAgent(id: string): Promise<boolean> {
     return this.customSerial.run(async () => {
       const current = [...await this.listCustomAgents()]
@@ -124,7 +135,10 @@ export class ExternalAgentsStore {
     })
   }
 
-  /** List all persisted lightweight session mappings, newest first. */
+  /**
+   * List all persisted lightweight session mappings, newest first.
+   * @returns stored session mappings ordered by update time.
+   */
   async listSessions(): Promise<readonly ExternalSessionMapping[]> {
     const credentials = this.ctx.get('credentials')
     if (credentials === undefined) {
@@ -137,13 +151,21 @@ export class ExternalAgentsStore {
     return parsed.data.sessions.map(normalizeSessionMapping).sort((a, b) => b.updatedAt - a.updatedAt)
   }
 
-  /** Read one persisted session mapping by id. */
+  /**
+   * Read one persisted session mapping by id.
+   * @param id - internal session mapping identifier.
+   * @returns matching mapping, or `undefined` when absent.
+   */
   async getSession(id: string): Promise<ExternalSessionMapping | undefined> {
     const sessions = await this.listSessions()
     return sessions.find(entry => entry.id === id)
   }
 
-  /** Insert or update one session mapping, pruning the oldest entries beyond MAX_SESSIONS. */
+  /**
+   * Insert or update one session mapping, pruning the oldest entries beyond MAX_SESSIONS.
+   * @param mapping - session mapping to validate and store.
+   * @returns normalized stored mapping.
+   */
   saveSession(mapping: ExternalSessionMapping): Promise<ExternalSessionMapping> {
     const validated = normalizeSessionMapping(sessionMappingSchema.parse(mapping))
     return this.sessionSerial.run(async () => {
@@ -156,7 +178,11 @@ export class ExternalAgentsStore {
     })
   }
 
-  /** Delete one session mapping by id; returns true when removed. */
+  /**
+   * Delete one session mapping by id; returns true when removed.
+   * @param id - internal session mapping identifier.
+   * @returns whether a matching mapping was removed.
+   */
   deleteSession(id: string): Promise<boolean> {
     return this.sessionSerial.run(async () => {
       const current = await this.listSessions()

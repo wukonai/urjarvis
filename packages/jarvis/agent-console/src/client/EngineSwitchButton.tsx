@@ -18,6 +18,7 @@ import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/c
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { ConsoleAgentView } from '../types.ts'
 import type { NS } from './locales.ts'
+import { protocolLabelKey } from './protocol-label.ts'
 import type { AgentConsoleSnapshot } from './store.ts'
 import css from './EngineSwitchButton.module.css'
 
@@ -54,7 +55,7 @@ export function EngineSwitchButton({
         label: (
           <span className={clsx(css.agentItem)}>
             <span className={clsx(css.agentName)}>{agent.name}</span>
-            <span className={clsx(css.agentMeta)}>{agent.protocol.toUpperCase()}</span>
+            <span className={clsx(css.agentMeta)}>{t(protocolLabelKey(agent.protocol))}</span>
           </span>
         ),
       })),

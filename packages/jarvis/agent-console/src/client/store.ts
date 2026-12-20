@@ -5,10 +5,12 @@ import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { AgentConsoleView, ConsoleCustomAgentInput, ConsoleTaskStatus } from '../types.ts'
 import type { AgentConsoleKey } from './locales.ts'
 
+/** Snapshot published to subscribers of the Agent Console client store. */
 export interface AgentConsoleSnapshot {
   readonly view: AgentConsoleView | undefined
 }
 
+/** Observable snapshot store for the Agent Console client. */
 export class AgentConsoleStore implements ObservableSnapshot<AgentConsoleSnapshot> {
   private snapshot: AgentConsoleSnapshot = { view: undefined }
   private readonly listeners = new Set<() => void>()
@@ -17,19 +19,30 @@ export class AgentConsoleStore implements ObservableSnapshot<AgentConsoleSnapsho
     return this.snapshot
   }
 
+  /**
+   * Subscribe to snapshot changes.
+   * @param listener - callback invoked after each publish.
+   * @returns disposer that removes the listener.
+   */
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener)
     return () => { this.listeners.delete(listener) }
   }
 
+  /**
+   * Publish a new snapshot and notify listeners.
+   * @param view - latest console view, or `undefined` while unavailable.
+   */
   publish(view: AgentConsoleView | undefined): void {
     this.snapshot = { view }
     for (const listener of this.listeners) listener()
   }
 }
 
+/** Result of one Agent Console RPC operation with a localized error key on failure. */
 export type ConsoleOutcome<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: AgentConsoleKey }
 
+/** Typert remote methods used by the Agent Console client. */
 export interface AgentConsoleRemote {
   refreshAgents(): Promise<RemoteResult<AgentConsoleView>>
   upsertCustomAgent(input: ConsoleCustomAgentInput): Promise<RemoteResult<AgentConsoleView>>
@@ -39,6 +52,7 @@ export interface AgentConsoleRemote {
   updateTaskStatus(taskId: string, status: ConsoleTaskStatus): Promise<RemoteResult<AgentConsoleView>>
 }
 
+/** Client-side operations wrapping remote calls and updating the store. */
 export interface AgentConsoleOperations {
   refreshAgents: () => Promise<ConsoleOutcome<AgentConsoleView>>
   upsertCustomAgent: (input: ConsoleCustomAgentInput) => Promise<ConsoleOutcome<AgentConsoleView>>
@@ -48,6 +62,12 @@ export interface AgentConsoleOperations {
   updateTaskStatus: (taskId: string, status: ConsoleTaskStatus) => Promise<ConsoleOutcome<AgentConsoleView>>
 }
 
+/**
+ * Create client operations bound to a remote and snapshot store.
+ * @param remote - mounted `urjarvisAgentConsole` remote methods.
+ * @param store - snapshot store updated after successful calls.
+ * @returns typed operations for the Agent Console UI.
+ */
 export function agentConsoleOperations(remote: AgentConsoleRemote, store: AgentConsoleStore): AgentConsoleOperations {
   const run = async (call: () => Promise<RemoteResult<AgentConsoleView>>): Promise<ConsoleOutcome<AgentConsoleView>> => {
     try {

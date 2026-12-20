@@ -161,6 +161,58 @@ describe('@urjarvis/dsh-agent-console client UI', () => {
     })
   })
 
+  it('labels replies with an accessible name, submits on Enter, and renders protocol labels for all protocols', async () => {
+    const store = new AgentConsoleStore()
+    const viewWithReply: AgentConsoleView = {
+      ...SAMPLE_VIEW,
+      agents: [
+        ...SAMPLE_VIEW.agents,
+        {
+          id: 'oar-bridge',
+          name: 'OAR Bridge',
+          category: 'coding',
+          protocol: 'oar',
+          available: true,
+          authState: 'unknown',
+          supportsMcp: false,
+          supportsResume: false,
+        },
+      ],
+      questions: [
+        {
+          id: 'q-2',
+          workerId: 'w-1',
+          workerTitle: 'Fix auth test',
+          question: 'Which branch should I target?',
+          kind: 'question',
+          createdAt: 1000,
+        },
+      ],
+    }
+    store.publish(viewWithReply)
+    const answerQuestion = vi.fn(async () => ({ ok: true as const, value: viewWithReply }))
+    const remote: AgentConsoleRemote = {
+      refreshAgents: vi.fn(async () => ({ ok: true as const, value: viewWithReply })),
+      upsertCustomAgent: vi.fn(async () => ({ ok: true as const, value: viewWithReply })),
+      removeCustomAgent: vi.fn(async () => ({ ok: true as const, value: viewWithReply })),
+      cancelWorker: vi.fn(async () => ({ ok: true as const, value: viewWithReply })),
+      answerQuestion,
+      updateTaskStatus: vi.fn(async () => ({ ok: true as const, value: viewWithReply })),
+    }
+    const operations = agentConsoleOperations(remote, store)
+    const useAgentConsole = makeHook(store)
+
+    render(<AgentConsolePage operations={operations} t={t as never} useAgentConsole={useAgentConsole} />)
+
+    const input = screen.getByLabelText('Reply to Fix auth test')
+    fireEvent.change(input, { target: { value: 'release/4.8' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => {
+      expect(answerQuestion).toHaveBeenCalledWith('w-1', 'release/4.8', 'q-2')
+    })
+    expect(screen.getByText('oar-bridge · OAR')).toBeTruthy()
+  })
+
   it('switches session engine via EngineSwitchButton and registers sidebar & composer slots on mount', async () => {
     const store = new AgentConsoleStore()
     store.publish(SAMPLE_VIEW)

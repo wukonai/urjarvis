@@ -8,7 +8,10 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { LocalOrchestratorHttpServer } from './mcp-server.ts'
 
-/** Resolve the runnable path of the bundled orchestrator CLI script (`cli.js` or `cli.ts`). */
+/**
+ * Resolve the runnable path of the bundled orchestrator CLI script (`cli.js` or `cli.ts`).
+ * @returns absolute path of the CLI entry point.
+ */
 export function resolveOrchestratorCliPath(): string {
   const here = dirname(fileURLToPath(import.meta.url))
   const jsCandidate = join(here, 'cli.js')
@@ -16,7 +19,12 @@ export function resolveOrchestratorCliPath(): string {
   return join(here, 'cli.ts')
 }
 
-/** Build the environment variables injected into external agent processes for CLI bridge calls. */
+/**
+ * Build the environment variables injected into external agent processes for CLI bridge calls.
+ * @param server - running local orchestrator HTTP server supplying URL and token.
+ * @param options - caller role, optional worker id, and working directory.
+ * @returns environment variable map for the CLI bridge.
+ */
 export function buildCliBridgeEnv(
   server: LocalOrchestratorHttpServer,
   options: { readonly role: 'coordinator' | 'worker'; readonly workerId?: string; readonly cwd: string },
@@ -31,7 +39,11 @@ export function buildCliBridgeEnv(
   }
 }
 
-/** Concise orchestration prompt injected for PTY / non-MCP agents. */
+/**
+ * Concise orchestration prompt injected for PTY / non-MCP agents.
+ * @param role - whether the agent acts as coordinator or worker.
+ * @returns instruction text appended to the agent prompt.
+ */
 export function buildCliSkillInstruction(role: 'coordinator' | 'worker'): string {
   if (role === 'worker') {
     return [

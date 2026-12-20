@@ -1,7 +1,7 @@
 /** Compact `星期五` / `Friday` Skydive launcher mounted beside `贾维斯` in `sidebar.brand.action`. */
 
 import clsx from 'clsx'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { StateDot, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
@@ -25,27 +25,25 @@ export type FridayBrandButtonProps = PropsRuntime<'sidebar.brand.action'>
 
 /**
  * Render the `星期五` (`Friday`) pill beside `贾维斯` in the expanded sidebar header.
- * Clicking activates Skydive companion mode (hiding the main Desktop window into the floating bar).
+ * Clicking toggles Friday's independent always-on-top Skydive HUD without disrupting Jarvis.
  */
 export function FridayBrandButton({ wide, useFriday, operations, t }: FridayBrandButtonProps) {
   const clientState = useFriday(state => state)
   const [launching, setLaunching] = useState(false)
   const active = clientState.view?.active === true
 
-  useEffect(() => {
-    if (!launching) return
-    const timer = window.setTimeout(() => { setLaunching(false) }, 1200)
-    return () => { window.clearTimeout(timer) }
-  }, [launching])
-
   const handleClick = useCallback(() => {
+    if (launching) return
     setLaunching(true)
-    if (active && !clientState.hasDesktopShell) {
-      void operations.exit()
-      return
-    }
-    void operations.enter()
-  }, [active, clientState.hasDesktopShell, operations])
+    const pending = active ? operations.exit() : operations.enter()
+    void pending
+      .catch((error: unknown) => {
+        // Store operations record RPC/transport failures through publishRpcError; catch here only
+        // to keep the launch state from leaving an unhandled rejection.
+        void error
+      })
+      .finally(() => { setLaunching(false) })
+  }, [active, launching, operations])
 
   if (!wide) return null
 
@@ -59,7 +57,7 @@ export function FridayBrandButton({ wide, useFriday, operations, t }: FridayBran
         disabled={launching}
         onClick={handleClick}
       >
-        <FridayLogo size={16} />
+        <FridayLogo size={24} />
         <span>{t(FRIDAY_KEYS.brandButton)}</span>
         {active && <StateDot state="done" size={6} />}
       </button>

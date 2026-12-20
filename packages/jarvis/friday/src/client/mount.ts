@@ -13,11 +13,22 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type { FridayView } from '../types.ts'
 import { FridayBrandButton, type FridayBrandButtonInjected } from './FridayBrandButton.tsx'
-import { FridayFloatingSurface, type FridayFloatingSurfaceInjected } from './FridayFloatingSurface.tsx'
-import { de, en, es, fr, ja, NS, pt, ru, zh } from './locales.ts'
+import {
+  FridayFloatingRoot,
+  FridayFloatingSurface,
+  type FridayFloatingSurfaceInjected,
+} from './FridayFloatingSurface.tsx'
+import {
+  FridaySettingsIcon,
+  FridaySettingsSection,
+  type FridaySettingsOperations,
+  type FridaySettingsSectionInjected,
+} from './FridaySettingsSection.tsx'
+import { de, en, es, fr, FRIDAY_KEYS, ja, NS, pt, ru, zh } from './locales.ts'
 import {
   createFridayOperations,
   detectDesktopFridayBridge,
@@ -53,6 +64,13 @@ export async function mountFriday(
   const hasDesktopShell = desktopBridge !== undefined
   const shouldOwnMic = isFloatingSurface || !hasDesktopShell
 
+  if (isFloatingSurface) {
+    ctx.effect(() => {
+      document.documentElement.dataset.fridaySurface = 'floating'
+      return () => { delete document.documentElement.dataset.fridaySurface }
+    }, 'urjarvis-friday: floating surface marker')
+  }
+
   const store = new FridayStore(isFloatingSurface, hasDesktopShell)
   const uploadAbort = new AbortController()
   const vad = shouldOwnMic
@@ -60,7 +78,11 @@ export async function mountFriday(
       if (uploadAbort.signal.aborted) return
       const result = await remote.submitAudio({ audioBase64 }, uploadAbort.signal)
       if (result.ok) {
+        store.publishRpcError(undefined)
         store.publishView(result.value)
+      } else {
+        ctx.logger.warn('urjarvis-friday: submitAudio failed: %s', result.error.message)
+        store.publishRpcError(result.error.message)
       }
     })
     : undefined
@@ -77,6 +99,44 @@ export async function mountFriday(
     ctx.effect(() => () => { uploadAbort.abort() }, 'urjarvis-friday: upload abort lifecycle')
   }
 
+  const t = ctx.locale.bind(NS)
+  const settingsOperations: FridaySettingsOperations = {
+    getSettings: async () => {
+      const result = await remote.getSettings()
+      if (!result.ok) throw new Error(result.error.message)
+      return result.value
+    },
+    updateSettings: async (patch) => {
+      const result = await remote.updateSettings(patch)
+      if (!result.ok) throw new Error(result.error.message)
+      const current = store.getSnapshot().view
+      if (current !== undefined) {
+        store.publishView({
+          ...current,
+          listeningMode: result.value.listeningMode,
+          settings: result.value,
+        })
+      }
+      return result.value
+    },
+    listAvailableModels: async () => {
+      const result = await remote.listAvailableModels()
+      if (!result.ok) throw new Error(result.error.message)
+      return result.value
+    },
+    testModelConnection: async (draft) => {
+      const result = await remote.testModelConnection(draft)
+      if (!result.ok) throw new Error(result.error.message)
+      return result.value
+    },
+    resetMemory: async () => {
+      const result = await remote.resetMemory()
+      if (!result.ok) throw new Error(result.error.message)
+      store.publishView(result.value)
+      return result.value
+    },
+  }
+
   const operations = createFridayOperations(remote, store, vad, desktopBridge, isFloatingSurface)
 
   ctx.remoteAccess.whenAccess('urjarvisFriday/watch', function* () {
@@ -86,19 +146,51 @@ export async function mountFriday(
       ended: () => new Error('urjarvis friday stream ended'),
     })
     const grant = { ended: false }
-    yield () => {
+    // One serialized controller owns mic start/stop transitions across stream frames and grant teardown.
+    let vadDesired: boolean | undefined
+    let vadChain: Promise<void> = Promise.resolve()
+    const reconcileVad = (desired: boolean): void => {
+      if (vad === undefined || grant.ended) return
+      if (vadDesired === desired) return
+      vadDesired = desired
+      vadChain = vadChain.then(async () => {
+        if (grant.ended) return
+        if (vadDesired !== desired) return
+        try {
+          if (desired) {
+            await vad.start()
+          } else {
+            await vad.stop()
+          }
+        } catch (error) {
+          ctx.logger.error('urjarvis-friday: floating mic transition failed', error)
+        }
+      })
+    }
+    const stopVad = async (): Promise<void> => {
       grant.ended = true
-      if (vad !== undefined) void vad.stop()
+      vadDesired = false
+      if (vad === undefined) return
+      await vadChain
+      await vad.stop()
+    }
+    if (isFloatingSurface) {
+      yield ctx.slots.register({
+        name: 'root',
+        priority: -100,
+        locale: NS,
+        inject: (): FridayFloatingSurfaceInjected => ({ hooks: { friday: store }, operations }),
+      }, FridayFloatingRoot)
+    }
+    yield () => {
       store.publishView(undefined)
-      return stream.dispose()
+      return Promise.all([stream.dispose(), stopVad()]).then(() => {})
     }
     void (async () => {
       for await (const frame of stream) {
         if (grant.ended) return
-        if (vad !== undefined && !frame.value.active && vad.getSnapshot().state !== 'off') {
-          void vad.stop()
-        }
         store.publishView(frame.value)
+        reconcileVad(frame.value.active)
       }
     })().catch((error: unknown) => {
       ctx.logger.error('urjarvis-friday: state stream stopped', error)
@@ -111,41 +203,28 @@ export async function mountFriday(
         locale: NS,
         inject: (): FridayBrandButtonInjected => ({ hooks: { friday: store }, operations }),
       }, FridayBrandButton))
+      yield ctx.slots.inject('settings.section', () => ctx.slots.register({
+        name: 'settings.section',
+        id: 'friday',
+        order: 15,
+        label: () => t(FRIDAY_KEYS.title),
+        locale: NS,
+        inject: (): FridaySettingsSectionInjected => ({ hooks: { friday: store }, settingsOperations }),
+      }, FridaySettingsSection))
+      yield ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
+        name: 'settings.section.icon',
+        id: 'friday',
+        locale: NS,
+      }, FridaySettingsIcon))
     }
 
-    if (isFloatingSurface || !hasDesktopShell) {
+    if (!isFloatingSurface && !hasDesktopShell) {
       yield ctx.slots.inject('shell.overlay', () => ctx.slots.register({
         name: 'shell.overlay',
         id: 'urjarvis-friday-floating-surface',
         locale: NS,
         inject: (): FridayFloatingSurfaceInjected => ({ hooks: { friday: store }, operations }),
       }, FridayFloatingSurface))
-    }
-
-    if (isFloatingSurface) {
-      let lastExitAt = 0
-      const originalExit = operations.exit.bind(operations)
-      const resumeIfIdle = (): void => {
-        if (grant.ended || document.hidden) return
-        if (Date.now() - lastExitAt < 600) return
-        if (store.getSnapshot().view?.active === true) return
-        void operations.enter().catch((error: unknown) => {
-          ctx.logger.error('urjarvis-friday: floating window resume failed', error)
-        })
-      }
-      operations.exit = async () => {
-        lastExitAt = Date.now()
-        await originalExit()
-      }
-      window.addEventListener('focus', resumeIfIdle)
-      document.addEventListener('visibilitychange', resumeIfIdle)
-      yield () => {
-        window.removeEventListener('focus', resumeIfIdle)
-        document.removeEventListener('visibilitychange', resumeIfIdle)
-      }
-      void operations.enter().catch((error: unknown) => {
-        ctx.logger.error('urjarvis-friday: floating window auto-start failed', error)
-      })
     }
   })
 

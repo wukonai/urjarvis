@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`@urjarvis/dsh-speech-to-text-urjarvis` registers an OpenAI-compatible `/v1/audio/transcriptions` recognizer into `ctx.speechToText`, defaulting to `qwen3-asr-1.7b`. It supports either an explicit `baseURL` + `apiKeyEnv` gateway (such as `https://api.wukonai.cn/v1`) or automatic credential fallback through `ctx.urjarvisAccount`, letting Web/Desktop voice input and `@urjarvis/dsh-friday` share the same remote ASR backend.
+`@urjarvis/dsh-speech-to-text-urjarvis` registers an OpenAI-compatible `/v1/audio/transcriptions` recognizer into `ctx.speechToText`, defaulting to `qwen3-asr-1.7b`. It supports either an explicit `baseURL` + `apiKeyEnv` gateway (such as `https://api.wukonai.cn/v1`) or automatic credential fallback through `ctx.urjarvisAccount`, letting Web/Desktop voice input share the same remote ASR backend.
 
 ## Table of Contents
 
@@ -58,7 +58,7 @@ When `baseURL` and `apiKeyEnv` are omitted, requests target `${urjarvisAccount.o
 
 #### What the model sees
 
-No system-prompt section or model-visible tool definition is registered by `ctx.speechToText`; only transcript text the user inserts into the composer draft or Freefall voice turns reaches the model as ordinary user input.
+No system-prompt section or model-visible tool definition is registered by `ctx.speechToText`; only transcript text the user inserts into the composer draft reaches the model as ordinary user input.
 
 #### Token effect
 

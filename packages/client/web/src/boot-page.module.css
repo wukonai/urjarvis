@@ -21,14 +21,6 @@
   --dsh-boot-brand: #f9fafb;
 }
 
-:global(html[data-friday-surface='floating']) .boot {
-  background: transparent;
-}
-
-:global(html[data-friday-surface='floating']) .card {
-  display: none;
-}
-
 .card {
   display: flex;
   flex-direction: column;

@@ -60,8 +60,6 @@ jobs:
           key: desktop-downloads-darwin-arm64-${{ hashFiles('scripts/primary-runtime/lock.json', 'apps/desktop/package.json') }}
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Build native macOS Freefall overlay client (freefall-client)
-        run: bash packages/jarvis/friday/engine/app/scripts/build-clt.sh --client-only
       - name: Stage Apple signing and notarization credentials
         env:
           MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
@@ -224,8 +222,6 @@ jobs:
           key: desktop-downloads-darwin-x64-${{ hashFiles('scripts/primary-runtime/lock.json', 'apps/desktop/package.json') }}
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Build native macOS Freefall overlay client (freefall-client)
-        run: bash packages/jarvis/friday/engine/app/scripts/build-clt.sh --client-only
       - name: Stage Apple signing and notarization credentials
         env:
           MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}

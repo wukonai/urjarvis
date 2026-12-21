@@ -39,7 +39,6 @@
     "@urjarvis/dsh-client-ui-brand-jarvis": "workspace:*",
     "@urjarvis/dsh-design-mode": "workspace:*",
     "@urjarvis/dsh-external-agents": "workspace:*",
-    "@urjarvis/dsh-friday": "workspace:*",
     "@urjarvis/dsh-genoffice": "workspace:*",
     "@urjarvis/dsh-llm-urjarvis": "workspace:*",
     "@urjarvis/dsh-orchestrator-mcp": "workspace:*",

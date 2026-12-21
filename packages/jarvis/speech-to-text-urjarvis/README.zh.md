@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`@urjarvis/dsh-speech-to-text-urjarvis` 向 `ctx.speechToText` 注册兼容 OpenAI `/v1/audio/transcriptions` 协议的语音识别提供方，默认模型为 `qwen3-asr-1.7b`。支持显式配置 `baseURL` + `apiKeyEnv` 网关（如 `https://api.wukonai.cn/v1`），也支持通过 `ctx.urjarvisAccount` 自动复用账号凭证，使 Web/Desktop 语音输入与 `@urjarvis/dsh-friday` 共用同一套远程 ASR 服务。
+`@urjarvis/dsh-speech-to-text-urjarvis` 向 `ctx.speechToText` 注册兼容 OpenAI `/v1/audio/transcriptions` 协议的语音识别提供方，默认模型为 `qwen3-asr-1.7b`。支持显式配置 `baseURL` + `apiKeyEnv` 网关（如 `https://api.wukonai.cn/v1`），也支持通过 `ctx.urjarvisAccount` 自动复用账号凭证，使 Web/Desktop 语音输入共用同一套远程 ASR 服务。
 
 ## 目录
 
@@ -58,7 +58,7 @@ kind: "package-reference"
 
 #### 模型可见内容
 
-本包不向 `ctx.speechToText` 注册系统提示词段落或模型可见工具定义；只有用户插入输入框草稿或 Freefall 语音轮次的转写文本会作为普通用户输入进入模型。
+本包不向 `ctx.speechToText` 注册系统提示词段落或模型可见工具定义；只有用户插入输入框草稿的转写文本会作为普通用户输入进入模型。
 
 #### Token 影响
 

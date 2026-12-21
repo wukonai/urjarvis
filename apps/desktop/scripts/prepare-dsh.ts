@@ -183,19 +183,6 @@ async function main(): Promise<void> {
       await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:cua-animator',
         async () => { buildCuaAnimator(DSH_OUTPUT_ROOT, target) })
     }
-    if (target.platform === 'darwin') {
-      await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:friday-client', async () => {
-        const sourceDir = resolve(APP_ROOT, '..', '..', 'packages', 'jarvis', 'friday', 'engine', 'app', '.build', 'release')
-        const destDir = join(DSH_OUTPUT_ROOT, 'node_modules', '@urjarvis', 'dsh-friday', 'engine', 'app', '.build', 'release')
-        const files = ['freefall-client', 'libFreefallCore.dylib', 'libFreefallClient.dylib']
-        if (files.every(name => existsSync(join(sourceDir, name)))) {
-          mkdirSync(destDir, { recursive: true })
-          for (const name of files) {
-            copyFileSync(join(sourceDir, name), join(destDir, name))
-          }
-        }
-      })
-    }
     if (process.platform === 'darwin' && process.env.DSH_DESKTOP_UNSIGNED !== '1') {
       const cacheDirectory = resolveMacOSSignatureCacheDirectory(process.env, BUILD_PATHS.root)
       await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'sign:dsh-native', () => signMacOSRuntime(DSH_OUTPUT_ROOT, resolveDesktopAppId(process.env), resolveMacOSSigningEnvironment(process.env), target.arch, cacheDirectory))

@@ -45,14 +45,6 @@ html[data-platform='darwin'] body {
   background: transparent;
 }
 
-/* Dedicated Electron Friday floating HUD stays transparent on every OS. */
-html[data-friday-surface='floating'],
-html[data-friday-surface='floating'] body,
-html[data-friday-surface='floating'] #root {
-  background: transparent;
-  overflow: hidden;
-}
-
 /* Menu backings paint below page content but above the native vibrancy. */
 html[data-platform='darwin'] body {
   isolation: isolate;

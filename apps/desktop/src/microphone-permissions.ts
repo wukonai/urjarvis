@@ -9,20 +9,18 @@ function applicationFrame(url: string): boolean {
 }
 
 /**
- * Handle permission requests from owned application windows (main window or floating Friday window).
+ * Handle permission requests from owned application windows.
  * Only audio microphone access from the owned main application frame is considered; every other
  * permission is explicitly denied.
  * @param session - application's browser session.
  * @param primary - current primary window contents, absent while no window is open.
- * @param secondary - optional secondary owned window contents (e.g. Friday floating HUD).
  */
 export function installMicrophonePermissions(
   session: Pick<Session, 'setPermissionCheckHandler' | 'setPermissionRequestHandler'>,
   primary: () => WebContents | undefined,
-  secondary?: () => WebContents | undefined,
 ): void {
   const ownsContents = (contents: WebContents | null): boolean =>
-    contents != null && (contents === primary() || contents === secondary?.())
+    contents != null && contents === primary()
 
   session.setPermissionCheckHandler((contents, permission, origin, details) => {
     if (permission !== 'media') return false

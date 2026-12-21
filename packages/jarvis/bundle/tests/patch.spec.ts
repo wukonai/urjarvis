@@ -102,7 +102,6 @@ describe('@urjarvis/dsh-jarvis-bundle', () => {
       ['agent-console', '@urjarvis/dsh-agent-console'],
       ['speech-to-text', '@deepseek-ai/dsh-experimental-speech-to-text'],
       ['speech-to-text-urjarvis', '@urjarvis/dsh-speech-to-text-urjarvis'],
-      ['friday', '@urjarvis/dsh-friday'],
     ]) {
       expect(row(rows, id!).name, id).toBe(packageName)
       expect(row(rows, id!).disabled, id).not.toBe(true)
@@ -113,7 +112,7 @@ describe('@urjarvis/dsh-jarvis-bundle', () => {
       language: 'auto',
     })
     expect(row(rows, 'speech-to-text-urjarvis').config).toEqual({
-      prompt: '星期五, Friday, 贾维斯, Jarvis, 最小化, 最大化, 往下滚动, 往上滚动, 下一屏, 上一屏, 停下',
+      prompt: '贾维斯, Jarvis, 最小化, 最大化, 往下滚动, 往上滚动, 下一屏, 上一屏, 停下',
     })
   })
 

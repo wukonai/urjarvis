@@ -161,8 +161,4 @@
     - id: speech-to-text-urjarvis
       name: '@urjarvis/dsh-speech-to-text-urjarvis'
       config:
-        prompt: '星期五, Friday, 贾维斯, Jarvis, 最小化, 最大化, 往下滚动, 往上滚动, 下一屏, 上一屏, 停下'
-    # Friday (packages/jarvis/friday): Skydive desktop companion & embedded Freefall WebSocket engine
-    # (zero MCP), three-tier voice router, SafetyGate confirmations, and native friday_* Jarvis tools.
-    - id: friday
-      name: '@urjarvis/dsh-friday'
+        prompt: '贾维斯, Jarvis, 最小化, 最大化, 往下滚动, 往上滚动, 下一屏, 上一屏, 停下'

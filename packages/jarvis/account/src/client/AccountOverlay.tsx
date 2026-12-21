@@ -41,6 +41,7 @@ export type AccountOverlayProps = PropsRuntime<'shell.overlay'> & PropsLocale<'u
 export function AccountOverlay({ useAccount, operations, dialogs, tracker, locale, t }: AccountOverlayProps) {
   const view = useAccount(state => state.view)
   const loginVisible = useAccount(state => state.loginVisible)
+  const loginMode = useAccount(state => state.loginMode)
   const notice = useAccount(state => state.notice)
   const rechargeVisible = useAccount(state => state.rechargeVisible)
   const order = useAccount(state => state.recharge)
@@ -48,7 +49,9 @@ export function AccountOverlay({ useAccount, operations, dialogs, tracker, local
   const maskedPhone = view?.phone ?? ''
   return <>
     {notice !== undefined && <Toast key={notice.id} text={t(NOTICE_TEXT[notice.kind])} onDone={() => { dialogs.clearNotice(notice.id) }} />}
-    {loginVisible && <SignInDialog view={view} operations={operations} close={() => { dialogs.showLogin(false) }} t={t} />}
+    {loginVisible && (
+      <SignInDialog view={view} initialMode={loginMode} operations={operations} close={() => { dialogs.showLogin(false) }} t={t} />
+    )}
     {process.env.DSH_CLIENT_JARVIS_EDITION !== 'global' && rechargeVisible && <RechargeDialog order={order} operations={operations} tracker={tracker} locale={locale} t={t}
       dismissOrder={() => { dialogs.clearRecharge() }} close={() => { dialogs.showRecharge(false) }} />}
     {process.env.DSH_CLIENT_JARVIS_EDITION !== 'global' && passwordVisible && <PasswordDialog maskedPhone={maskedPhone} operations={operations} t={t}

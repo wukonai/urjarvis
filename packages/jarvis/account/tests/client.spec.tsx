@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { AccountMenu } from '../src/client/AccountMenu.tsx'
 import { AccountOverlay } from '../src/client/AccountOverlay.tsx'
 import { AccountSection } from '../src/client/AccountSection.tsx'
+import { TrialBanner } from '../src/client/TrialBanner.tsx'
 import { RechargeDialog } from '../src/client/RechargeDialog.tsx'
 import { RECHARGE_FOLLOW_MS, rechargeDelay, rechargeTracker, type RechargeClock } from '../src/client/recharge.ts'
 import type { UrjarvisOAuthProvider, UrjarvisRechargeOrder } from '../src/types.ts'
@@ -163,6 +164,12 @@ describe('sign-in dialog', () => {
     expect(failureText('invalid-input', 'amount', t)).toBe(zh['error.amount'])
   })
 
+  it('opens directly on the register form when initialMode is register', () => {
+    render(<SignInDialog edition="cn" initialMode="register" operations={operations()} close={() => {}} t={t} />)
+    expect(screen.getByRole('heading', { name: zh['dialog.registerTitle'] })).toBeTruthy()
+    expect(screen.getByPlaceholderText(zh['placeholder.invite'])).toBeTruthy()
+  })
+
   it('closes from the close button and from Cancel', () => {
     const close = vi.fn()
     render(<SignInDialog edition="cn" operations={operations()} close={close} t={t} />)
@@ -239,9 +246,12 @@ describe('account overlay', () => {
   it('asks for sign-in when a model request needs the account', () => {
     const store = new AccountStore()
     store.publish(SIGNED_OUT)
+    store.showLogin(true, 'register')
+    expect(store.getSnapshot()).toMatchObject({ loginVisible: true, loginMode: 'register' })
     store.showLogin(false)
+    expect(store.getSnapshot()).toMatchObject({ loginVisible: false, loginMode: 'signIn' })
     store.signInRequired()
-    expect(store.getSnapshot()).toMatchObject({ loginVisible: true, notice: { kind: 'signInRequired' } })
+    expect(store.getSnapshot()).toMatchObject({ loginVisible: true, loginMode: 'signIn', notice: { kind: 'signInRequired' } })
     const id = store.getSnapshot().notice!.id
     store.clearNotice(id)
     expect(store.getSnapshot().notice).toBeUndefined()
@@ -278,15 +288,37 @@ describe('account launcher', () => {
     expect(screen.getByText(zh['signOut.description'])).toBeTruthy()
   })
 
-  it('offers sign-in while signed out', async () => {
+  it('offers sign-in and CN registration while signed out', async () => {
     const store = new AccountStore()
     store.publish(SIGNED_OUT)
     store.showLogin(false)
     launcher(store, operations())
     expect(screen.getByText(zh['menu.more'])).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: zh['menu.label'] }))
+    expect(await screen.findByRole('menuitem', { name: zh['menu.register'] })).toBeTruthy()
     fireEvent.click(await screen.findByRole('menuitem', { name: zh['menu.signIn'] }))
-    expect(store.getSnapshot().loginVisible).toBe(true)
+    expect(store.getSnapshot()).toMatchObject({ loginVisible: true, loginMode: 'signIn' })
+    cleanup()
+
+    const globalStore = new AccountStore()
+    globalStore.publish({ ...SIGNED_OUT, region: 'global', origin: 'https://wukonai.com' })
+    launcher(globalStore, operations())
+    fireEvent.click(screen.getByRole('button', { name: zh['menu.label'] }))
+    expect(screen.queryByRole('menuitem', { name: zh['menu.register'] })).toBeNull()
+    expect(await screen.findByRole('menuitem', { name: zh['menu.signIn'] })).toBeTruthy()
+  })
+
+  it('opens the register dialog from the CN menu item', async () => {
+    const store = new AccountStore()
+    store.publish(SIGNED_OUT)
+    const showLogin = vi.fn()
+    render(<AccountMenu {...({
+      wide: true, settingsOpen: false, openSettings: vi.fn(), openOnboarding: () => {},
+      useAccount: hookOf(store), operations: operations(), dialogs: { showLogin }, t,
+    } as never)} />)
+    fireEvent.click(screen.getByRole('button', { name: zh['menu.label'] }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: zh['menu.register'] }))
+    expect(showLogin).toHaveBeenCalledWith(true, 'register')
   })
 })
 
@@ -325,14 +357,60 @@ describe('account page', () => {
     expect(screen.getByRole('button', { name: zh['section.copyInvite'] })).toBeTruthy()
   })
 
-  it('offers sign-in while signed out', () => {
+  it('offers CN free-trial registration and sign-in while signed out, and only sign-in in Global edition', () => {
     const store = new AccountStore()
     store.publish(SIGNED_OUT)
     const showLogin = vi.fn()
     render(<AccountSection {...({ useAccount: hookOf(store), operations: operations(), dialogs: { showLogin, showRecharge: () => {} }, tracker: idleTracker(), locale: () => 'zh', t } as never)} />)
     expect(screen.getByText(zh['section.signedOutTitle'])).toBeTruthy()
+    expect(screen.getByText(zh['section.signedOutDescriptionCn'])).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: zh['section.registerTrial'] }))
+    expect(showLogin).toHaveBeenCalledWith(true, 'register')
     fireEvent.click(screen.getByRole('button', { name: zh['section.signIn'] }))
     expect(showLogin).toHaveBeenCalledWith(true)
+    cleanup()
+
+    const globalStore = new AccountStore()
+    globalStore.publish({ ...SIGNED_OUT, region: 'global', origin: 'https://wukonai.com' })
+    const globalShowLogin = vi.fn()
+    render(<AccountSection {...({ useAccount: hookOf(globalStore), operations: operations(), dialogs: { showLogin: globalShowLogin, showRecharge: () => {} }, tracker: idleTracker(), locale: () => 'en', t } as never)} />)
+    expect(screen.getByText(zh['section.signedOutDescription'])).toBeTruthy()
+    expect(screen.queryByText(zh['section.signedOutDescriptionCn'])).toBeNull()
+    expect(screen.queryByRole('button', { name: zh['section.registerTrial'] })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: zh['section.signIn'] }))
+    expect(globalShowLogin).toHaveBeenCalledWith(true)
+  })
+})
+
+describe('trial banner', () => {
+  it('renders for CN wide signed-out state, opens register mode, dismisses, and stays hidden otherwise', () => {
+    const store = new AccountStore()
+    store.publish(SIGNED_OUT)
+    const showLogin = vi.fn()
+    const renderBanner = (wide: boolean, targetStore: AccountStore) => render(
+      <TrialBanner {...({ wide, useAccount: hookOf(targetStore), dialogs: { showLogin }, t } as never)} />,
+    )
+
+    const { container } = renderBanner(true, store)
+    expect(screen.getByText(zh['trial.title'])).toBeTruthy()
+    expect(screen.getByText(zh['trial.description'])).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(zh['trial.title']) }))
+    expect(showLogin).toHaveBeenCalledWith(true, 'register')
+    fireEvent.click(screen.getByRole('button', { name: zh['trial.dismiss'] }))
+    expect(container.innerHTML).toBe('')
+    cleanup()
+
+    expect(renderBanner(false, store).container.innerHTML).toBe('')
+    cleanup()
+
+    const signedInStore = new AccountStore()
+    signedInStore.publish(SIGNED_IN)
+    expect(renderBanner(true, signedInStore).container.innerHTML).toBe('')
+    cleanup()
+
+    const globalStore = new AccountStore()
+    globalStore.publish({ ...SIGNED_OUT, region: 'global', origin: 'https://wukonai.com' })
+    expect(renderBanner(true, globalStore).container.innerHTML).toBe('')
   })
 })
 

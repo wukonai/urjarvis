@@ -39,6 +39,11 @@ export function AccountMenu({ wide, settingsShortcut, openSettings, settingsOpen
   const settingsWasOpen = useRef(false)
   const view = useAccount(state => state.view)
   const signedIn = view?.status === 'signed-in'
+  const isGlobal = process.env.DSH_CLIENT_JARVIS_EDITION === 'cn'
+    ? false
+    : process.env.DSH_CLIENT_JARVIS_EDITION === 'global'
+      ? true
+      : view?.region === 'global'
   useEffect(() => {
     if (settingsOpen && !settingsWasOpen.current && signedIn) void operations.refresh()
     settingsWasOpen.current = settingsOpen
@@ -60,13 +65,18 @@ export function AccountMenu({ wide, settingsShortcut, openSettings, settingsOpen
       items={[
         { id: 'settings', label: t('menu.settings'), icon: <IconSettingsOutlineRegular size={14} />,
           ...(settingsShortcut === undefined ? {} : { shortcut: settingsShortcut }) },
-        ...(signedIn ? [{ id: 'signout', label: t('menu.signOut'), icon: <LogoutIcon /> }]
-          : [{ id: 'signin', label: t('menu.signIn'), icon: <IconUserOutlineRegular size={14} /> }]),
+        ...(signedIn
+          ? [{ id: 'signout', label: t('menu.signOut'), icon: <LogoutIcon /> }]
+          : [
+            ...(!isGlobal ? [{ id: 'register', label: t('menu.register'), icon: <IconUserOutlineRegular size={14} /> }] : []),
+            { id: 'signin', label: t('menu.signIn'), icon: <IconUserOutlineRegular size={14} /> },
+          ]),
       ]}
       onClose={() => { setOpen(false) }}
       onSelect={(id) => {
         setOpen(false)
         if (id === 'settings') { trigger.current?.focus(); openSettings() }
+        else if (id === 'register') dialogs.showLogin(true, 'register')
         else if (id === 'signin') dialogs.showLogin(true)
         else setConfirmSignOut(true)
       }} />

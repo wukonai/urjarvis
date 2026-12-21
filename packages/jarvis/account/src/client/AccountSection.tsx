@@ -112,23 +112,32 @@ export function AccountSection({ useAccount, operations, dialogs, tracker, local
   const pending = useAccount(value => value.recharge?.status === 'pending')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | undefined>(undefined)
+  const isGlobal = process.env.DSH_CLIENT_JARVIS_EDITION === 'cn'
+    ? false
+    : process.env.DSH_CLIENT_JARVIS_EDITION === 'global'
+      ? true
+      : view?.region === 'global'
   if (view?.status !== 'signed-in') return (
     <section className={clsx(css.signedOut)} aria-label={t('section.nav')}>
       <div className={clsx(css.signedOutContent)}>
         <div className={clsx(css.signedOutCopy)}>
           <span className={clsx(css.signedOutTitle)}>{t('section.signedOutTitle')}</span>
-          <span className={clsx(css.signedOutDescription)} role="status">{t('section.signedOutDescription')}</span>
+          <span className={clsx(css.signedOutDescription)} role="status">
+            {isGlobal ? t('section.signedOutDescription') : t('section.signedOutDescriptionCn')}
+          </span>
         </div>
-        <Button variant="primary" className={clsx(css.signInButton)} disabled={view === undefined}
-          onClick={() => { dialogs.showLogin(true) }}>{t('section.signIn')}</Button>
+        {isGlobal
+          ? <Button variant="primary" className={clsx(css.signInButton)} disabled={view === undefined}
+            onClick={() => { dialogs.showLogin(true) }}>{t('section.signIn')}</Button>
+          : <div className={clsx(css.signedOutActions)}>
+            <Button variant="primary" className={clsx(css.signInButton)} disabled={view === undefined}
+              onClick={() => { dialogs.showLogin(true, 'register') }}>{t('section.registerTrial')}</Button>
+            <Button variant="outline" className={clsx(css.signInButton)} disabled={view === undefined}
+              onClick={() => { dialogs.showLogin(true) }}>{t('section.signIn')}</Button>
+          </div>}
       </div>
     </section>
   )
-  const isGlobal = process.env.DSH_CLIENT_JARVIS_EDITION === 'cn'
-    ? false
-    : process.env.DSH_CLIENT_JARVIS_EDITION === 'global'
-      ? true
-      : view.region === 'global'
   const enterprise = view.accountKind !== undefined && view.accountKind !== 'personal'
   const planText = enterprise ? t('plan.enterprise') : t('plan.personal')
   const refresh = async () => {

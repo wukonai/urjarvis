@@ -17,12 +17,17 @@ export interface AccountNotice {
   readonly id: number
 }
 
+/** Initial mode opened in the Mainland China sign-in dialog. */
+export type LoginDialogMode = 'signIn' | 'register'
+
 /** What the interface knows about the account. */
 export interface AccountSnapshot {
   /** Latest Host state; undefined until the first one arrives. */
   readonly view: UrjarvisAccountView | undefined
   /** Whether the sign-in dialog is open. */
   readonly loginVisible: boolean
+  /** Mode to display when the sign-in dialog opens. */
+  readonly loginMode: LoginDialogMode
   /** Latest notice, cleared once shown. */
   readonly notice: AccountNotice | undefined
   /** Whether the top-up dialog is open. */
@@ -92,7 +97,7 @@ export function accountIdentityLabel(view: UrjarvisAccountView | undefined): str
  */
 export class AccountStore implements ObservableSnapshot<AccountSnapshot> {
   private snapshot: AccountSnapshot = {
-    view: undefined, loginVisible: false, notice: undefined, rechargeVisible: false, passwordVisible: false, recharge: undefined,
+    view: undefined, loginVisible: false, loginMode: 'signIn', notice: undefined, rechargeVisible: false, passwordVisible: false, recharge: undefined,
   }
   private readonly listeners = new Set<() => void>()
   private signingOut = false
@@ -116,9 +121,10 @@ export class AccountStore implements ObservableSnapshot<AccountSnapshot> {
   publish(view: UrjarvisAccountView | undefined): void {
     const before = this.snapshot.view
     const previous = before?.status
-    let { loginVisible, notice, rechargeVisible, passwordVisible, recharge } = this.snapshot
+    let { loginVisible, loginMode, notice, rechargeVisible, passwordVisible, recharge } = this.snapshot
     if (view?.status === 'signed-in') {
       loginVisible = false
+      loginMode = 'signIn'
       const sameIdentity = before?.status === 'signed-in' && accountIdentityLabel(before) === accountIdentityLabel(view)
       if (sameIdentity && (view.invitedCount ?? 0) > (before.invitedCount ?? 0)) {
         notice = { kind: 'invited', id: ++this.notices }
@@ -129,11 +135,12 @@ export class AccountStore implements ObservableSnapshot<AccountSnapshot> {
       recharge = undefined
       if (previous === 'signed-in' && !this.signingOut) {
         loginVisible = true
+        loginMode = 'signIn'
         notice = { kind: 'expired', id: ++this.notices }
       }
       this.signingOut = false
     }
-    this.update({ view, loginVisible, notice, rechargeVisible, passwordVisible, recharge })
+    this.update({ view, loginVisible, loginMode, notice, rechargeVisible, passwordVisible, recharge })
   }
 
   /**
@@ -178,16 +185,25 @@ export class AccountStore implements ObservableSnapshot<AccountSnapshot> {
   /**
    * Open or close the sign-in dialog.
    * @param visible - whether to open it; it opens only while signed out.
+   * @param mode - dialog mode to display when opening; resets to `'signIn'` when closed.
    */
-  showLogin(visible: boolean): void {
+  showLogin(visible: boolean, mode: LoginDialogMode = 'signIn'): void {
     const loginVisible = visible && this.snapshot.view?.status === 'signed-out'
-    if (loginVisible !== this.snapshot.loginVisible) this.update({ ...this.snapshot, loginVisible })
+    const loginMode: LoginDialogMode = loginVisible ? mode : 'signIn'
+    if (loginVisible !== this.snapshot.loginVisible || loginMode !== this.snapshot.loginMode) {
+      this.update({ ...this.snapshot, loginVisible, loginMode })
+    }
   }
 
   /** A model request needed the account: tell the user, and open the dialog while signed out. */
   signInRequired(): void {
     const signedOut = this.snapshot.view?.status === 'signed-out'
-    this.update({ ...this.snapshot, loginVisible: signedOut || this.snapshot.loginVisible, notice: { kind: 'signInRequired', id: ++this.notices } })
+    this.update({
+      ...this.snapshot,
+      loginVisible: signedOut || this.snapshot.loginVisible,
+      loginMode: signedOut ? 'signIn' : this.snapshot.loginMode,
+      notice: { kind: 'signInRequired', id: ++this.notices },
+    })
   }
 
   /**

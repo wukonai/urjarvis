@@ -16,20 +16,22 @@ import type { UrjarvisAccountView } from '../types.ts'
 import { AccountMenu, type AccountMenuInjected } from './AccountMenu.tsx'
 import { AccountOverlay, type AccountOverlayInjected } from './AccountOverlay.tsx'
 import { AccountSection, type AccountSectionInjected } from './AccountSection.tsx'
+import { TrialBanner, type TrialBannerInjected } from './TrialBanner.tsx'
 import { de, en, es, fr, ja, NS, pt, ru, zh, type AccountKey } from './locales.ts'
 import { rechargeTracker } from './recharge.ts'
-import { AccountStore, accountOperations } from './store.ts'
+import { AccountStore, accountOperations, type LoginDialogMode } from './store.ts'
 
 export { AccountMenu } from './AccountMenu.tsx'
 export { AccountOverlay } from './AccountOverlay.tsx'
 export { AccountSection } from './AccountSection.tsx'
+export { TrialBanner } from './TrialBanner.tsx'
 export { failureText, openExternalUrl, SignInDialog } from './SignInDialog.tsx'
 export { SignOutDialog } from './SignOutDialog.tsx'
 export { RechargeDialog } from './RechargeDialog.tsx'
 export { rechargeDelay, rechargeTracker, RECHARGE_FOLLOW_MS } from './recharge.ts'
 export type { RechargeClock, RechargeTracker } from './recharge.ts'
 export { accountIdentityLabel, AccountStore, accountOperations, formatQuota } from './store.ts'
-export type { AccountNotice, AccountOperations, AccountSnapshot, UrjarvisAccountRemote } from './store.ts'
+export type { AccountNotice, AccountOperations, AccountSnapshot, LoginDialogMode, UrjarvisAccountRemote } from './store.ts'
 export { en, NS, zh } from './locales.ts'
 export type { AccountKey } from './locales.ts'
 
@@ -100,7 +102,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
 
   const hooks = { account: store }
   const dialogs = {
-    showLogin: (visible: boolean) => { store.showLogin(visible) },
+    showLogin: (visible: boolean, mode?: LoginDialogMode) => { store.showLogin(visible, mode) },
     clearNotice: (id: number) => { store.clearNotice(id) },
     showRecharge: (visible: boolean) => { store.showRecharge(visible) },
     showPassword: (visible: boolean) => { store.showPassword(visible) },
@@ -112,6 +114,12 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     name: 'shell.overlay', id: 'urjarvis-account', locale: NS,
     inject: (): AccountOverlayInjected => ({ operations, dialogs, tracker, locale, hooks }),
   }, AccountOverlay))
+  if (process.env.DSH_CLIENT_JARVIS_EDITION !== 'global') {
+    ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+      name: 'sidebar.footer.action', id: 'urjarvis-trial-banner', order: 10, locale: NS,
+      inject: (): TrialBannerInjected => ({ dialogs, hooks }),
+    }, TrialBanner))
+  }
   ctx.slots.inject('settings.launcher', () => ctx.slots.register({
     name: 'settings.launcher', locale: NS, inject: (): AccountMenuInjected => ({ operations, dialogs, hooks }),
   }, AccountMenu))

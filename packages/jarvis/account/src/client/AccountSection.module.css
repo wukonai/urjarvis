@@ -26,4 +26,5 @@
 .signedOutCopy { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: center; }
 .signedOutTitle { font-size: 14px; line-height: 22px; }
 .signedOutDescription { color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 18px; }
+.signedOutActions { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
 .signInButton { min-width: 72px; font-weight: 500; }

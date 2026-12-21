@@ -8,7 +8,7 @@ import { useEffect, useState, type SyntheticEvent } from 'react'
 import { Button, IconCloseOutlineRegular, IconLoadingOutlineRegular, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { UrjarvisAccountFailureCode, UrjarvisAccountView, UrjarvisOAuthProvider, UrjarvisRegion } from '../types.ts'
 import { gatewayMessageKey, type AccountKey } from './locales.ts'
-import type { AccountOperations } from './store.ts'
+import type { AccountOperations, LoginDialogMode } from './store.ts'
 import clsx from 'clsx'
 import css from './Dialog.module.css'
 
@@ -74,6 +74,8 @@ export interface SignInDialogProps {
   view?: UrjarvisAccountView | undefined
   /** Explicit locked edition override used in isolated component tests when `view` is omitted. */
   edition?: UrjarvisRegion | undefined
+  /** Initial dialog mode for the Mainland China edition (`'signIn'` or `'register'`). */
+  initialMode?: LoginDialogMode | undefined
 }
 
 /**
@@ -83,16 +85,16 @@ export interface SignInDialogProps {
  * @param props - account operations, Host view, copy, and close callback.
  * @returns the dialog.
  */
-export function SignInDialog({ operations, close, t, view, edition }: SignInDialogProps) {
+export function SignInDialog({ operations, close, t, view, edition, initialMode }: SignInDialogProps) {
   if (process.env.DSH_CLIENT_JARVIS_EDITION === 'cn') {
-    return <CnSignInDialog operations={operations} close={close} t={t} />
+    return <CnSignInDialog key={initialMode} operations={operations} close={close} t={t} initialMode={initialMode} />
   }
   if (process.env.DSH_CLIENT_JARVIS_EDITION === 'global') {
     return <GlobalSignInDialog operations={operations} close={close} t={t} view={view} />
   }
   const region: UrjarvisRegion = edition ?? view?.region ?? 'global'
   return region === 'cn'
-    ? <CnSignInDialog operations={operations} close={close} t={t} />
+    ? <CnSignInDialog key={initialMode} operations={operations} close={close} t={t} initialMode={initialMode} />
     : <GlobalSignInDialog operations={operations} close={close} t={t} view={view} />
 }
 
@@ -175,8 +177,8 @@ function GlobalSignInDialog({ operations, close, t, view }: Omit<SignInDialogPro
   </Modal>
 }
 
-function CnSignInDialog({ operations, close, t }: Pick<SignInDialogProps, 'operations' | 'close' | 't'>) {
-  const [mode, setMode] = useState<Mode>('signIn')
+function CnSignInDialog({ operations, close, t, initialMode = 'signIn' }: Pick<SignInDialogProps, 'operations' | 'close' | 't' | 'initialMode'>) {
+  const [mode, setMode] = useState<Mode>(initialMode)
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [smsCode, setSmsCode] = useState('')

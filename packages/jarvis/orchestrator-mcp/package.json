@@ -1,7 +1,7 @@
 {
   "name": "@urjarvis/dsh-orchestrator-mcp",
   "description": "URJARVIS (贾维斯) local HTTP MCP orchestrator, CLI bridge, resumable multi-agent worker manager, event-driven wake-up, and task DAG board",
-  "version": "0.4.8",
+  "version": "0.4.9",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-fs-patch",
   "description": "Pure Codex-style patch parser and LF text updater with structured match failures",
-  "version": "0.4.8",
+  "version": "0.4.9",
   "publishConfig": {
     "access": "public"
   },

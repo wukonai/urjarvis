@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-frame-forwarding",
   "description": "Native frame forwarding: transferable channels whose producer processes present frames through Desktop shared textures",
-  "version": "0.4.9",
+  "version": "0.4.10",
   "publishConfig": {
     "access": "public"
   },

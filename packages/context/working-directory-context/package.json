@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-working-directory-context",
   "description": "Required runtime context naming the Session's current working directory",
-  "version": "0.4.9",
+  "version": "0.4.10",
   "publishConfig": {
     "access": "public"
   },
